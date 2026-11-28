@@ -111,7 +111,13 @@ export default async function RoomPage({ params }: PageProps) {
     return (
       <main style={mainStyle}>
         <div style={cardStyle}>
-          <Banner text="Ván này đã kết thúc. Xem lại bằng tính năng replay hoặc tạo phòng mới." />
+          <Banner text="Ván này đã kết thúc. Bạn có thể xem lại từng nước hoặc tạo phòng mới." />
+          <Link
+            href={`/replay/${view.room.code}`}
+            style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}
+          >
+            Xem lại ván này →
+          </Link>
           <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}>
             Tạo phòng mới →
           </Link>

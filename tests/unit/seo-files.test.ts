@@ -55,6 +55,8 @@ describe('robots', () => {
     expect(disallow).toContain('/api/')
     expect(disallow).toContain('/metrics')
     expect(disallow).toContain('/r/')
+    // `/replay/[code]` cũng là link riêng tư — cùng lý do với `/r/`.
+    expect(disallow).toContain('/replay/')
   })
 
   it('trỏ tới sitemap', () => {

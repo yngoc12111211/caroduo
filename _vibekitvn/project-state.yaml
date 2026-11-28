@@ -1,5 +1,5 @@
 current_phase: solutioning
-updated_at: '2026-11-28'
+updated_at: '2026-11-29'
 
 project:
   name: CaroDuo
@@ -570,7 +570,7 @@ backlog:
   epic_count: 7
   story_count: 43
   stories_in_v1: 39
-  deferred_to_v1_1: ['7-4 Replay viewer UI (F-15)', '7-5 Rewarded ads (F-16)', '1-8 Renju ruleset + nước cấm (F-00, F-19)', '1-9 Swap2 opening protocol (F-19)']
+  deferred_to_v1_1: ['7-5 Rewarded ads (F-16)', '1-8 Renju ruleset + nước cấm (F-00, F-19)', '1-9 Swap2 opening protocol (F-19)']
   total_dev_days_v1: 56
   estimated_weeks: '14-15'
   sprint_plan:

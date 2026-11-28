@@ -99,7 +99,7 @@ describe('AC3 — mỗi trang có title/description RIÊNG', () => {
     expect(new Set(titles).size).toBe(titles.length)
   })
 
-  it('room / join / newRoom / board / home / history / leaderboard / rules đều hiện diện', () => {
+  it('mọi trang đều có key OG riêng', () => {
     expect(Object.keys(OG_PAGES).sort()).toEqual([
       'board',
       'history',
@@ -107,6 +107,7 @@ describe('AC3 — mỗi trang có title/description RIÊNG', () => {
       'join',
       'leaderboard',
       'newRoom',
+      'replay',
       'room',
       'rules',
     ])

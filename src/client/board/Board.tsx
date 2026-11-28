@@ -27,6 +27,7 @@ import type { Board as BoardState, Cell, GameState, Player, Position } from '../
 import { AccessibleGrid } from './AccessibleGrid'
 import { announcementOf, isFinished, lastMoveOf } from './board-view-state'
 import { drawBoard } from './draw'
+import { drawHighlight } from './draw-highlight'
 import { drawFocus } from './draw-focus'
 import { drawPreview } from './draw-preview'
 import { cellAtPoint, fitSide, syncCanvasSize } from './geometry'
@@ -79,6 +80,11 @@ export interface BoardProps {
   readonly pending?: Position | null
   /** Màu của quân mờ. Mặc định theo `placementPlayer`. */
   readonly pendingPlayer?: Player
+  /**
+   * Ô thắng do SERVER xác định (story 7-4). Vẽ nền + viền đậm SAU khi vẽ bàn.
+   * Không truyền ⇒ bàn bình thường. Board KHÔNG tự suy ô thắng (I1).
+   */
+  readonly highlight?: ReadonlyArray<Position>
 }
 
 export function Board({
@@ -93,6 +99,7 @@ export function Board({
   state,
   pending = null,
   pendingPlayer: pendingPlayerProp,
+  highlight,
 }: BoardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [side, setSide] = useState(0)
@@ -146,6 +153,12 @@ export function Board({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     drawBoard(ctx, { board, side, lastMove })
 
+    // Ô thắng của replay (7-4) — vẽ ngay sau bàn, TRƯỚC preview để quân mờ
+    // (nếu có) vẫn nằm trên cùng.
+    if (highlight !== undefined && highlight.length > 0) {
+      drawHighlight(ctx, { side, boardSize: board.length, cells: highlight })
+    }
+
     // Preview là state CHƯA xác nhận ⇒ vẽ sau, nằm trên cùng (D6).
     if (placement.preview !== null) {
       drawPreview(ctx, {
@@ -181,6 +194,7 @@ export function Board({
     placementPlayer,
     pending,
     pendingPlayerProp,
+    highlight,
     hasFocus,
     focusedCell,
   ])

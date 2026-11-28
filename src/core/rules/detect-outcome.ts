@@ -19,7 +19,7 @@
 
 import { otherPlayer, type Board, type Cell, type Player, type Position } from '../../shared/types'
 import type { DetectedOutcome, EndCondition, LineWinRule, RulesetSpec } from './types'
-import { RULESETS } from './rulesets'
+import { RULESETS, winRuleFor } from './rulesets'
 import type { ImplementedRulesetId } from './rulesets'
 
 // ---------------------------------------------------------------------------
@@ -329,6 +329,72 @@ export function detectOutcomeForSpec(
   if (isBoardFull(board)) return { kind: 'draw' }
 
   return { kind: 'continue' }
+}
+
+/**
+ * Các ô tạo nên chuỗi thắng của `player` đi qua `move` — để highlight ở UI
+ * replay (story 7-4). Trả `[]` nếu nước này không phải nước thắng.
+ *
+ * ── Vì sao nằm ở ĐÂY, không ở `server/repo` ───────────────────────────────
+ * "Ô nào là ô thắng" phụ thuộc `length` / `overline` / `scan` của từng ruleset
+ * (VN `_XXXXXX_` thắng theo đoạn con 5; Standard cùng thế cờ KHÔNG thắng).
+ * Viết lại phép chọn đoạn ở tầng repo là chép luật lần thứ hai — hai bản sẽ
+ * lệch nhau, và bản ở repo sẽ không có test của engine. Dùng lại `evaluateRun`
+ * và `endsOf` bảo đảm UI highlight đúng chuỗi mà engine đã phán thắng.
+ *
+ * ── Độ dài kết quả ────────────────────────────────────────────────────────
+ * Thường là 5. Với Free-style, `_XXXXXX_` thắng bằng cả chuỗi 6 ⇒ trả 6 ô —
+ * highlight đúng cái người chơi nhìn thấy, không cắt bớt cho tròn số.
+ *
+ * ── Renju 'loss' ──────────────────────────────────────────────────────────
+ * Nước đi overline của Đen Renju là THUA, nên không có "chuỗi thắng" của người
+ * đi. Trả `[]`: UI không highlight gì. Renju chưa ship ở v1 nên nhánh này chỉ
+ * để hàm không nói dối nếu v1.1 bật nó lên.
+ */
+export function winningSegment(
+  board: Board,
+  move: Position,
+  player: Player,
+  spec: RulesetSpec,
+): Position[] {
+  const rule = winRuleFor(spec, player)
+
+  for (const [dRow, dCol] of DIRECTIONS) {
+    const run = runThrough(board, move.row, move.col, dRow, dCol, player)
+    if (evaluateRun(board, run, dRow, dCol, rule) !== 'win') continue
+
+    // Đúng độ dài, hoặc overline được tính thắng ⇒ cả chuỗi là chuỗi thắng.
+    if (run.length === rule.length || rule.overline === 'wins') {
+      return cellsOfRun(run)
+    }
+
+    // `five-subsegment`: chuỗi dài hơn nhưng một đoạn con 5 thắng (luật VN).
+    const windows = run.length - rule.length + 1
+    for (let offset = 0; offset < windows; offset += 1) {
+      const startRow = run.startRow + dRow * offset
+      const startCol = run.startCol + dCol * offset
+      const endRow = startRow + dRow * (rule.length - 1)
+      const endCol = startCol + dCol * (rule.length - 1)
+      if (verdictForEnds(endsOf(board, startRow, startCol, endRow, endCol, dRow, dCol), rule) === 'win') {
+        return Array.from({ length: rule.length }, (_, i) => ({
+          row: startRow + dRow * i,
+          col: startCol + dCol * i,
+        }))
+      }
+    }
+  }
+
+  return []
+}
+
+/** Mọi ô của một `Run`, theo thứ tự từ đầu chuỗi. */
+function cellsOfRun(run: Run): Position[] {
+  const dRow = Math.sign(run.endRow - run.startRow)
+  const dCol = Math.sign(run.endCol - run.startCol)
+  return Array.from({ length: run.length }, (_, i) => ({
+    row: run.startRow + dRow * i,
+    col: run.startCol + dCol * i,
+  }))
 }
 
 /**

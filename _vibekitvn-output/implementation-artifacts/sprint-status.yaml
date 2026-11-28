@@ -57,7 +57,7 @@ development_status:
   '7-1': review
   '7-2': review
   '7-3': review
-  '7-4': deferred
+  '7-4': review
   '7-5': deferred-v1.1
   '7-6': review
 
@@ -99,7 +99,7 @@ sprint_plan:
     milestone: 'AI chơi được'
   S7:
     weeks: '14-15'
-    stories: ['7-1', '7-2', '7-3', '7-6']
+    stories: ['7-1', '7-2', '7-3', '7-4', '7-6']
     days: 6.5
     milestone: 'Sẵn sàng launch'
 
@@ -165,12 +165,12 @@ metrics:
   stories_total: 43
   stories_in_v1: 39
   stories_ready_for_dev: 0
-  stories_in_review: 39
+  stories_in_review: 40
   stories_blocked: 0
-  stories_deferred: 4
-  ac_verified: 248
+  stories_deferred: 3
+  ac_verified: 253
   ac_pending_env: 7
-  tests_passing: 1077
+  tests_passing: 1127
   coverage_core_rules: '100/100/100/100'
   total_dev_days_v1: 56
   estimated_weeks: '14-15'

@@ -1,0 +1,80 @@
+/**
+ * Trang xem lại ván — story 7-4 (F-15).
+ *
+ * ── SSR, không spinner ────────────────────────────────────────────────────
+ * Server đọc DB, `replay()` một lần, rồi render `ReplayViewer` với dữ liệu đã
+ * dựng. Client không import engine (I1), không fetch lại để "tự replay".
+ *
+ * ── `?move=N` ─────────────────────────────────────────────────────────────
+ * Query string là nguồn chỉ số nước, để link "xem lại nước thứ 12" hoạt động
+ * khi share/refresh — hash thì server không đọc được. Giá trị do người dùng
+ * sửa nên `parseMoveParam` clamp về `[0, N]`, không throw.
+ *
+ * ── 404 thay vì 500 ───────────────────────────────────────────────────────
+ * Mã sai / ván chưa kết thúc / log hỏng / luật chưa ship đều `notFound()`.
+ * Không lộ lý do nội bộ (NFR-S2), không cho xem ván đang chơi (D5).
+ */
+
+import { notFound } from 'next/navigation'
+import type { Metadata } from 'next'
+
+import { ReplayViewer } from '../../../client/replay/ReplayViewer'
+import { getDb } from '../../../server/db/pool'
+import { replayDataForCode } from '../../../server/repo/replay'
+import { ogMetadata } from '../../../shared/og-meta'
+import { isValidCode } from '../../../shared/join-code'
+import { clampMove, parseMoveParam } from '../../../shared/replay'
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { code } = await params
+  const base = ogMetadata('replay')
+  // `?move=N` sinh ra nhiều URL cùng nội dung — canonical trỏ về bản không query
+  // để Google không coi đó là N trang trùng nhau.
+  return {
+    ...base,
+    alternates: { canonical: `/replay/${code}` },
+    robots: { index: true, follow: true },
+  }
+}
+
+interface PageProps {
+  params: Promise<{ code: string }>
+  searchParams: Promise<{ move?: string | string[] }>
+}
+
+const mainStyle: React.CSSProperties = {
+  minHeight: '100svh',
+  margin: 0,
+  padding: '16px',
+  boxSizing: 'border-box',
+  background: '#f5f3ec',
+}
+
+const cardStyle: React.CSSProperties = {
+  maxWidth: 560,
+  margin: '0 auto',
+  display: 'grid',
+  gap: 12,
+}
+
+export default async function ReplayPage({ params, searchParams }: PageProps) {
+  const { code } = await params
+  if (!isValidCode(code)) notFound()
+
+  const data = await replayDataForCode(getDb(), code)
+  if (data === null) notFound()
+
+  const query = await searchParams
+  const rawMove = Array.isArray(query.move) ? query.move[0] : query.move
+  // Không có `?move=` ⇒ mở ở nước cuối (xem kết quả trước, tua lui sau).
+  const parsed = parseMoveParam(rawMove)
+  const startMove = clampMove(data, parsed ?? data.moves.length)
+
+  return (
+    <main style={mainStyle}>
+      <div style={cardStyle}>
+        <ReplayViewer data={data} startMove={startMove} />
+      </div>
+    </main>
+  )
+}

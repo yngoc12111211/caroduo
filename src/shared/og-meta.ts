@@ -52,6 +52,10 @@ export const OG_PAGES = {
     description:
       'Luật caro Việt Nam đầy đủ R1–R8: chặn hai đầu không thắng, 6 quân xét theo đoạn 5, kèm so sánh với Standard, Free-style và Renju.',
   },
+  replay: {
+    title: 'Xem lại ván caro — CaroDuo',
+    description: 'Phát lại từng nước của ván đã kết thúc, tua tới nước bất kỳ, xem nước thắng được đánh dấu.',
+  },
 } as const satisfies Record<string, OgPage>
 
 export type OgPageKey = keyof typeof OG_PAGES

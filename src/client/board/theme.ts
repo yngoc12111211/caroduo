@@ -31,6 +31,13 @@ export const BOARD_THEME = {
   /** Quân mờ lúc chờ double-tap. Dùng rgba để giữ BoardCtx không đổi (D7). */
   previewBlack: 'rgba(31, 27, 22, 0.42)',
   previewWhite: 'rgba(255, 255, 255, 0.55)',
+  /**
+   * Nền ô thắng khi replay (7-4) — vàng mờ, đọc được trên cả quân Đen/Trắng.
+   * `rgba` để giữ `BoardCtx.fillStyle` là `string` (không thêm kiểu mới).
+   */
+  winFill: 'rgba(240, 196, 60, 0.55)',
+  /** Viền ô thắng — cam đậm, tương phản với nền kem và cả hai màu quân. */
+  winBorder: '#c9761a',
 } as const
 
 export type BoardTheme = typeof BOARD_THEME

@@ -51,38 +51,48 @@ const RESULT_LABEL: Record<GameResult, string> = {
 const COLOR_LABEL = { black: 'Đen', white: 'Trắng' } as const
 
 function historyCard(game: FinishedGameView): React.ReactNode {
+  // Hai link riêng, KHÔNG lồng `<a>` trong `<a>` (HTML không hợp lệ, và trình
+  // duyệt sẽ tự tách thẻ làm link ngoài mất vùng bấm).
   return (
-    <Link key={game.id} href={game.href} style={{ ...card, textDecoration: 'none' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
-        <strong style={{ font: '700 16px/1.3 system-ui, sans-serif', color: '#1b2a22' }}>
-          Phòng {game.code}
-        </strong>
-        <span
-          style={{
-            padding: '3px 8px',
-            borderRadius: 999,
-            background: game.result === 'win' ? '#e3f5e8' : game.result === 'loss' ? '#fce8e6' : '#f0f0ee',
-            color: game.result === 'win' ? '#12602e' : game.result === 'loss' ? '#8a2b22' : '#5c6b61',
-            font: '600 12px/1.4 system-ui, sans-serif',
-          }}
-        >
-          {RESULT_LABEL[game.result]}
-        </span>
-      </div>
-      <p style={{ margin: 0, color: '#5c6b61', font: '400 14px/1.5 system-ui, sans-serif' }}>
-        Bạn là {COLOR_LABEL[game.yourColor]}
-        {game.isAi !== true ? ' · Đối thủ: người chơi' : ''}
-      </p>
-      {game.isAi && (
-        <p style={{ margin: 0, color: '#7a5600', font: '600 12px/1.4 system-ui, sans-serif' }}>
-          vs AI · không tính xếp hạng
+    <div key={game.id} style={card}>
+      <Link href={game.href} style={{ display: 'grid', gap: 6, textDecoration: 'none' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+          <strong style={{ font: '700 16px/1.3 system-ui, sans-serif', color: '#1b2a22' }}>
+            Phòng {game.code}
+          </strong>
+          <span
+            style={{
+              padding: '3px 8px',
+              borderRadius: 999,
+              background: game.result === 'win' ? '#e3f5e8' : game.result === 'loss' ? '#fce8e6' : '#f0f0ee',
+              color: game.result === 'win' ? '#12602e' : game.result === 'loss' ? '#8a2b22' : '#5c6b61',
+              font: '600 12px/1.4 system-ui, sans-serif',
+            }}
+          >
+            {RESULT_LABEL[game.result]}
+          </span>
+        </div>
+        <p style={{ margin: 0, color: '#5c6b61', font: '400 14px/1.5 system-ui, sans-serif' }}>
+          Bạn là {COLOR_LABEL[game.yourColor]}
+          {game.isAi !== true ? ' · Đối thủ: người chơi' : ''}
         </p>
-      )}
-      <p style={{ margin: 0, color: '#8a948c', font: '400 12px/1.4 system-ui, sans-serif' }}>
-        {game.ruleSet} · Bàn {game.boardSize} × {game.boardSize}
-        {game.finishedAtMs !== null ? ` · ${formatAbsoluteVi(game.finishedAtMs)}` : ''}
-      </p>
-    </Link>
+        {game.isAi && (
+          <p style={{ margin: 0, color: '#7a5600', font: '600 12px/1.4 system-ui, sans-serif' }}>
+            vs AI · không tính xếp hạng
+          </p>
+        )}
+        <p style={{ margin: 0, color: '#8a948c', font: '400 12px/1.4 system-ui, sans-serif' }}>
+          {game.ruleSet} · Bàn {game.boardSize} × {game.boardSize}
+          {game.finishedAtMs !== null ? ` · ${formatAbsoluteVi(game.finishedAtMs)}` : ''}
+        </p>
+      </Link>
+      <Link
+        href={`/replay/${game.code}`}
+        style={{ color: '#1f7a3d', font: '600 13px/1.4 system-ui, sans-serif' }}
+      >
+        Xem lại từng nước →
+      </Link>
+    </div>
   )
 }
 
