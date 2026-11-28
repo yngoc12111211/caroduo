@@ -1,0 +1,19 @@
+{
+  "name": "vibekit-tich-hop-database",
+  "title": "Tích Hợp Database – Setup Lưu Trữ Dữ Liệu Production-Ready",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 9,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 9,
+  "outputs": [
+    "schema.md – ERD + SQL + index strategy.",
+    "migrations.md – lịch sử migration.",
+    "query-patterns.md – CRUD helpers.",
+    "security.md – RLS policy + threat model + backup runbook.",
+    ".env.example template."
+  ],
+  "outputs_location": "{output_folder}/database/",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,39 @@
+category,technique_name,description
+collaborative,Brainstorming Tự Do,"Tất cả nói ra mọi ý tưởng không lọc, không phán xét. Phù hợp khi bí ý tưởng và cần khởi động phân kỳ – yêu cầu duy nhất là không bác bỏ ý nào trong vòng đầu."
+collaborative,Brain Writing Im Lặng,"Mỗi người viết ý tưởng ra giấy 5 phút, sau đó truyền cho người kế tiếp để bổ sung. Loại bỏ áp lực nói trước đám đông và cân bằng tiếng nói trong nhóm."
+collaborative,Yes-And Building,"Mỗi ý tưởng tiếp theo phải bắt đầu bằng 'có và…' để mở rộng ý người trước. Tạo nhịp tích cực, ngăn chặn phản biện sớm phá hỏng dòng chảy sáng tạo."
+collaborative,Round Robin Tốc Độ,Mỗi người 30 giây để bổ sung 1 ý tưởng vào ý người trước. Tốc độ ép buộc tránh suy nghĩ quá kỹ và giữ nhóm ở chế độ phân kỳ.
+collaborative,Role Playing Đa Vai,"Mỗi người nhập vai một stakeholder khác nhau (khách hàng, dev, sếp, đối thủ) rồi nghĩ ý tưởng từ góc nhìn đó. Mở rộng lăng kính và giúp phát hiện điều một góc nhìn không thấy."
+creative,What If Scenarios,"Đặt câu hỏi 'điều gì sẽ xảy ra nếu...' để phá vỡ giả định: 'nếu vô hạn ngân sách', 'nếu vấn đề biến mất', 'nếu phải làm trong 1 ngày'. Hữu ích khi bí ý tưởng do tư duy bị giới hạn bởi thực tại."
+creative,Analogical Thinking,Tìm song song ở lĩnh vực khác hoàn toàn rồi áp dụng giải pháp của họ. 'Sản phẩm này giống như cái gì trong tự nhiên/lịch sử/ngành khác?' tận dụng pattern đã được kiểm chứng.
+creative,Reversal & Inversion,"Lật ngược vấn đề: 'làm sao để vấn đề tệ hơn?', 'làm sao để khách hàng ghét?'. Lật câu trả lời để tìm ra giải pháp tích cực thông qua góc nhìn tiêu cực."
+creative,First Principles,"Tách bỏ giả định, quay về sự thật cốt lõi nhất, rồi xây lại từ đầu. 'Cái gì là chắc chắn đúng?' phù hợp khi cách tiếp cận hiện tại bị vướng quy ước."
+creative,Forced Connections,"Bốc 2 từ ngẫu nhiên không liên quan rồi tìm cầu nối tới vấn đề. Va chạm sáng tạo bắt buộc, kích thích kết nối thần kinh không chuẩn mực."
+creative,Time Shifting,"Hình dung giải pháp cho vấn đề ở thời đại khác: 'năm 1900 sẽ làm gì?', '100 năm tới sẽ thế nào?'. Bỏ ràng buộc kỹ thuật hiện tại và phát hiện mẫu xuyên thời gian."
+creative,Sensory Exploration,"Mô tả ý tưởng qua 5 giác quan: nó nhìn ra sao, nghe thế nào, ngửi/chạm/nếm. Mở chiều giải pháp ngoài tư duy phân tích thuần."
+deep,Five Whys,Hỏi 'tại sao' 5 lần liên tiếp để đào tới nguyên nhân gốc. Cốt lõi cho việc giải quyết vấn đề tận gốc thay vì chữa triệu chứng.
+deep,Morphological Analysis,"Liệt kê tất cả tham số của vấn đề và tất cả lựa chọn cho mỗi tham số, rồi thử các tổ hợp. Khám phá có hệ thống không gian giải pháp khi tham số rời rạc."
+deep,Provocation Technique,"Nói câu khiêu khích vô lý ('xe không có bánh', 'app không có UI') rồi đào để tìm nguyên lý có giá trị. Phá khuôn để bắt được ý tưởng đột phá."
+deep,Assumption Reversal,Liệt kê mọi giả định ngầm của vấn đề rồi lật từng cái. Mỗi lần lật là một space giải pháp mới chưa được khám phá.
+deep,Question Storming,"Chỉ tạo câu hỏi, không tạo câu trả lời, trong 10-15 phút. Đảm bảo định nghĩa đúng vấn đề trước khi giải quyết – câu hỏi đúng thường giá trị hơn câu trả lời nhanh."
+deep,Constraint Mapping,"Liệt kê mọi ràng buộc (thật + tưởng tượng), phân loại thành 'thực sự bất khả thi' vs 'có thể vượt qua'. Đa số 'không làm được' chỉ là giả định."
+structured,SCAMPER,"Áp dụng 7 phép biến đổi: Substitute (thay thế), Combine (kết hợp), Adapt (điều chỉnh), Modify (sửa đổi), Put to other use (dùng khác), Eliminate (loại bỏ), Reverse (đảo). Phù hợp khi đã có giải pháp ban đầu và cần biến thể."
+structured,Six Thinking Hats,"Phân tích vấn đề qua 6 mũ tư duy: trắng (dữ kiện), đỏ (cảm xúc), vàng (lợi ích), đen (rủi ro), xanh lá (sáng tạo), xanh dương (quy trình). Đảm bảo phân tích toàn diện không thiên vị."
+structured,Mind Mapping,"Vẽ sơ đồ tư duy từ ý tưởng trung tâm, nhánh ra theo chủ đề con và nhánh con. Trực quan hoá các kết nối và giúp não nhìn 'big picture'."
+structured,Resource Constraints,"Áp ràng buộc cực đoan: '$1 ngân sách', 'không có tech', '1 giờ giải quyết'. Ép tinh gọn ưu tiên, tìm ra lõi giá trị."
+structured,Solution Matrix,"Tạo bảng với cột là biến vấn đề, hàng là cách tiếp cận giải pháp, ô là tổ hợp. Khám phá có hệ thống không gian tổ hợp."
+theatrical,Time Travel Talk Show,"Phỏng vấn bản thân quá khứ/tương lai như khách mời show. 'Bản thân 10 năm trước sẽ nói gì?', 'Bản thân 80 tuổi sẽ khuyên gì?'. Lấy góc nhìn xuyên thời gian."
+theatrical,Alien Anthropologist,Đóng vai người ngoài hành tinh nghiên cứu Trái Đất – mọi thứ quen thuộc đều lạ. 'Tại sao con người làm thế này?' phơi bày các giả định ngầm bị xem là hiển nhiên.
+theatrical,Dream Fusion Lab,"Bắt đầu bằng giải pháp ảo tưởng tối đa ('teleport', 'đọc suy nghĩ'), rồi reverse-engineer ngược về giải pháp khả thi. Làm tham vọng trở nên hành động được."
+theatrical,Persona Journey,"Hoá thân thành archetype (đứa trẻ, bậc thầy, kẻ ngoài cuộc, kẻ lừa đảo, người mẹ). Mỗi archetype có cách giải quyết khác nhau."
+wild,Chaos Engineering,Cố tình phá vỡ ý tưởng để tìm điểm yếu và xây lại bền hơn. 'Điều gì sẽ phá huỷ giải pháp này?' giúp anti-fragile.
+wild,Anti-Solution,"Tạo cách làm vấn đề tệ hơn hoặc rõ rệt hơn. Lật câu trả lời ngược ra giải pháp tích cực, đồng thời phơi bày giả định."
+wild,Pirate Code,"Lấy thứ hiệu quả từ bất cứ đâu, remix không cần xin phép. Khuyến khích tư duy maverick, phá luật để prototype nhanh."
+wild,Zombie Apocalypse,Thiết kế giải pháp cho kịch bản sinh tồn khắc nghiệt – chỉ giữ chức năng cốt lõi. Tìm ra giá trị lõi khi tước bỏ mọi phụ kiện.
+biomimetic,Nature's Solutions,Hỏi tự nhiên đã giải quyết vấn đề tương tự thế nào trong 3.8 tỷ năm tiến hoá. Sao chép pattern sinh học đã được kiểm chứng.
+biomimetic,Ecosystem Thinking,"Phân tích vấn đề như một hệ sinh thái với quan hệ cộng sinh, kế thừa, cân bằng. Tìm cơ hội symbiosis thay vì zero-sum."
+introspective,Inner Child Conference,"Hỏi 'đứa trẻ 7 tuổi sẽ hỏi gì?'. Tận dụng tò mò trong sáng, không bị giới hạn bởi 'người lớn nói không được'."
+introspective,Shadow Work Mining,Khám phá điều bạn đang chủ động tránh né hoặc kháng cự. Block tâm lý thường che giấu insight quan trọng nhất.
+introspective,Future Self Interview,Phỏng vấn bản thân tương lai (5/10/20 năm) như cố vấn. Lấy góc nhìn dài hạn để vượt qua suy nghĩ ngắn hạn.
+cultural,Indigenous Wisdom,Mượn cách tiếp cận từ tri thức bản địa thường bị tư duy hiện đại bỏ qua. Mở kho insight đã được kiểm chứng qua nhiều thế hệ.
+cultural,Mythic Frameworks,Dùng huyền thoại + archetype làm khung phân tích. 'Câu chuyện này giống myth nào?' truy cập vô thức tập thể.

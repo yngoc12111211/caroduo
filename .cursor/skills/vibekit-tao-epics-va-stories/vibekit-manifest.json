@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-tao-epics-va-stories",
+  "title": "Tạo Epic & Story List – Phân Rã Yêu Cầu",
+  "category": "solutioning",
+  "version": "1.0.0",
+  "stages_count": 4,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 4,
+  "outputs": [
+    "{planning_artifacts}/epics-and-stories.md"
+  ],
+  "outputs_location": "{planning_artifacts}/",
+  "source_inspiration": "structural-only"
+}

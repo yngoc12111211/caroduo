@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-kiem-tra-san-sang-trien-khai",
+  "title": "Kiểm Tra Sẵn Sàng Triển Khai (Readiness Check)",
+  "category": "solutioning",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "{implementation_artifacts}/readiness-report-<date>.md"
+  ],
+  "outputs_location": "{implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

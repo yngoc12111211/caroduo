@@ -1,0 +1,17 @@
+{
+  "name": "vibekit-tom-tat-san-pham",
+  "title": "Tạo Tóm Tắt Sản Phẩm (Product Brief)",
+  "category": "analysis",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 4,
+  "prompts_count": 4,
+  "steps_count": 0,
+  "outputs": [
+    "{planning_artifacts}/product-brief-<slug>-<date>.md",
+    "{planning_artifacts}/product-brief-<slug>-distillate.md",
+    "{planning_artifacts}/product-brief-<slug>-session.yaml"
+  ],
+  "outputs_location": "{planning_artifacts}",
+  "source_inspiration": "structural-only"
+}

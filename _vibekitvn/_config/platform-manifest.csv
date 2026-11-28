@@ -1,0 +1,3 @@
+tool_id,name,target_dir,skill_count
+claude-code,Claude Code,.claude/skills,57
+cursor,Cursor,.cursor/skills,57

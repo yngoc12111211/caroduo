@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-video-ugc",
+  "title": "Video UGC - Tạo Quảng Cáo Video Tự Động",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 5,
+  "outputs": [
+    "{arcads_repo_path}/{scenario}/assets/outputs/{prefix}_v{N}.mp4"
+  ],
+  "outputs_location": "{arcads_repo_path}/{scenario}/assets/outputs/",
+  "source_inspiration": "structural-only"
+}

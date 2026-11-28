@@ -1,0 +1,743 @@
+/**
+ * WebSocket gateway — story 1-1 (ping/pong + shutdown) → story 4-1 (auth + hydrate).
+ *
+ * ── DB là nguồn sự thật (D2) ──────────────────────────────────────────────
+ * `join` luôn gọi `buildRoomView(db, code)` — SELECT + replay move_log ở server.
+ * Registry RAM chỉ caches subscribers để broadcast, KHÔNG phải state authority.
+ * Restart gateway ⇒ registry rỗng nhưng ván vẫn hydrate đúng (Gap G1).
+ *
+ * ── Không ghi DB (D5) ─────────────────────────────────────────────────────
+ * Join không tạo game, không update disconnected_at, không append move_log.
+ * Move handler là story 4-2.
+ */
+
+import { createServer, type Server as HttpServer } from 'node:http'
+import type { Duplex } from 'node:stream'
+import { WebSocket, WebSocketServer } from 'ws'
+
+import { getDb } from '../db/pool'
+import type { Db } from '../db/types'
+import { buildRoomView, findRoomForCode } from '../repo/room-lookup'
+import {
+  commitMove,
+  findPlayingGameForRoom,
+  MoveError,
+} from '../repo/moves'
+import { calibratedMove } from '../../core/ai/calibration'
+import { applyMoveForSpec } from '../../core/rules/engine'
+import { RULESETS, type ImplementedRulesetId } from '../../core/rules/rulesets'
+import type { GameState, Position } from '../../shared/types'
+import { createAiPool, type AiPool } from '../ai/pool'
+import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
+import { recordLeaderboardForGame } from '../repo/leaderboard'
+import { recordWcm } from '../repo/wcm'
+import { recordRequest } from '../repo/metrics'
+import {
+  DISCONNECT_GRACE_MS,
+  claimDisconnectWin,
+  clearDisconnected,
+  getDisconnectState,
+  graceRemainingMs,
+  markDisconnected,
+  reconcileOnStartup,
+  sweepAbandonedGames,
+} from '../repo/disconnects'
+import { createMatchRoom, playerStats } from '../repo/matches'
+import { createSessionConfig, type SessionConfig } from '../session'
+import { authenticateUpgrade, rejectUpgrade } from './auth'
+import {
+  MATCH_TIMEOUT_MS,
+  MatchQueue,
+  type QueueEntry,
+} from './match-queue'
+import { MoveRateLimiter } from './move-rate-limit'
+import {
+  parseClientMessage,
+  sendJson,
+  type ServerMessage,
+} from './protocol'
+import { RoomRegistry } from './registry'
+
+const DEFAULT_PORT = 3001
+const DEFAULT_HOST = '0.0.0.0'
+
+export interface GatewayDeps {
+  readonly db: Db
+  readonly config: SessionConfig
+  readonly port: number
+  readonly host?: string
+  /** Injectable cho test timeout 15s (4-4). */
+  readonly matchTimeoutMs?: number
+  /** Injectable cho test random màu Đen/Trắng (4-4). */
+  readonly randomInt?: (max: number) => number
+  /** Injectable cho test sinh mã phòng (4-4). */
+  readonly codeGenerator?: () => number
+  /** Injectable cửa sổ rate limit move (4-6) — test dùng window dài để không reset. */
+  readonly moveRateLimitWindowMs?: number
+  /** Grace trước khi cho "Nhận thắng" (5-2) — mặc định 60s. */
+  readonly disconnectGraceMs?: number
+  /** Chu kỳ sweep ván bỏ hoang (5-2) — mặc định 60s; test có thể tăng để tắt. */
+  readonly sweepIntervalMs?: number
+  /** Ngưỡng tự xử thắng (5-2) — mặc định 10 phút. */
+  readonly disconnectAbandonMs?: number
+  /**
+   * Tính nước AI (6-3). Production truyền pool worker ⇒ AI chạy ngoài main
+   * thread (Gap G3). Test/không truyền ⇒ gọi `calibratedMove` inline (6-5,
+   * tất định, không spawn thread). Trả `null` khi bàn đầy/ván kết thúc.
+   */
+  readonly aiCompute?: (
+    state: GameState,
+    ruleset: ImplementedRulesetId,
+  ) => Promise<Position | null>
+}
+
+export interface GatewayHandle {
+  readonly wss: WebSocketServer
+  readonly httpServer: HttpServer
+  readonly registry: RoomRegistry
+  close(): Promise<void>
+}
+
+function log(message: string, ...rest: unknown[]): void {
+  console.log(`[ws] ${message}`, ...rest)
+}
+
+function logError(message: string, ...rest: unknown[]): void {
+  console.error(`[ws] ${message}`, ...rest)
+}
+
+function broadcast(entry: { readonly players: Map<string, WebSocket> }, payload: ServerMessage): void {
+  for (const socket of entry.players.values()) sendJson(socket, payload)
+}
+
+function moveErrorMessage(code: string, reason: string | undefined): string {
+  switch (code) {
+    case 'MOVE_REJECTED': {
+      const detail =
+        reason === 'not_your_turn'
+          ? 'Chưa tới lượt của bạn.'
+          : reason === 'occupied'
+            ? 'Ô này đã có quân.'
+            : reason === 'out_of_bounds'
+              ? 'Nước đi ngoài bàn.'
+              : 'Ván đã kết thúc.'
+      return `Nước đi bị từ chối: ${detail}`
+    }
+    case 'MOVE_CONFLICT':
+      return 'Có nước đi khác vừa được ghi. Bàn sẽ được đồng bộ lại.'
+    case 'NOT_A_PLAYER':
+      return 'Bạn không phải người chơi trong ván này.'
+    case 'GAME_NOT_STARTED':
+      return 'Ván này chưa bắt đầu.'
+    case 'GAME_OVER':
+      return 'Ván đã kết thúc.'
+    case 'CORRUPT_LOG':
+      return 'Dữ liệu ván bị lỗi, không ghi được nước.'
+    case 'MOVE_RATE_LIMITED':
+      return 'Gửi quá nhiều nước đi. Vui lòng chờ vài giây.'
+    default:
+      return 'Không ghi được nước đi.'
+  }
+}
+
+/**
+ * Tạo gateway — injectable để test E2E không cần Docker (D6).
+ * Không tự gọi `main()`; caller quyết định lifecycle.
+ */
+export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
+  const host = deps.host ?? DEFAULT_HOST
+  const registry = new RoomRegistry()
+  /** code → gameId đang chơi; chỉ cache, join lại hydrate từ DB (4-1 D2). */
+  const gameIds = new Map<string, string>()
+  /** Hàng đợi ghép trận (4-4) — RAM, 1 instance. */
+  const matchQueue = new MatchQueue()
+  /** playerId → timeout handle; clear khi cancel/close/matched. */
+  const timeouts = new Map<string, ReturnType<typeof setTimeout>>()
+  /** gameId → AI reply timer; nước người mới hủy timer cũ (4-5 D4). */
+  const aiTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** F-20 AC3 — 10 move / 5s / playerId, RAM. */
+  const moveLimiter = new MoveRateLimiter(deps.moveRateLimitWindowMs)
+  const graceMs = deps.disconnectGraceMs ?? DISCONNECT_GRACE_MS
+
+  /** Gửi `peer_disconnected` tới mọi người trong phòng trừ người vừa rớt. */
+  function notifyPeerDisconnected(code: string): void {
+    broadcast(registry.get(code) ?? { players: new Map() }, {
+      type: 'peer_disconnected',
+      graceMs,
+    })
+  }
+
+  /** Xử thắng cho người còn lại + broadcast `game_over` (claim hoặc sweep). */
+  async function finishByDisconnect(
+    code: string,
+    winner: 'black' | 'white',
+    gameId: string,
+  ): Promise<void> {
+    const view = await buildRoomView(deps.db, code)
+    const entry = registry.get(code)
+    if (entry !== undefined) entry.view = view
+    gameIds.delete(code)
+    broadcast(registry.get(code) ?? { players: new Map() }, {
+      type: 'game_over',
+      code,
+      winner,
+      reason: 'disconnect',
+    })
+    log('game over by disconnect:', code, winner, gameId)
+  }
+
+  // F-08 AC4 — sweep 10 phút. `unref` để không giữ process sống (1-1 shutdown).
+  const sweepIntervalMs = deps.sweepIntervalMs ?? 60_000
+  const sweepTimer = setInterval(() => {
+    void sweepAbandonedGames(deps.db, Date.now(), deps.disconnectAbandonMs)
+      .then(async (outcomes) => {
+        for (const outcome of outcomes) {
+          const code = [...gameIds.entries()]
+            .find(([, id]) => id === outcome.gameId)?.[0]
+          if (code !== undefined) await finishByDisconnect(code, outcome.winner, outcome.gameId)
+          else log('swept abandoned game without live room:', outcome.gameId)
+        }
+      })
+      .catch((err: unknown) => logError('sweep failed:', err instanceof Error ? err.message : String(err)))
+  }, sweepIntervalMs)
+  sweepTimer.unref()
+
+  const httpServer: HttpServer = createServer((req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ status: 'ok', uptime: process.uptime() }))
+      return
+    }
+    res.writeHead(404, { 'content-type': 'text/plain' })
+    res.end('Not found')
+  })
+
+  const wss = new WebSocketServer({ noServer: true })
+
+  httpServer.on('upgrade', (request, socket: Duplex, head) => {
+    const auth = authenticateUpgrade(request, deps.config)
+    if (!auth.ok || auth.playerId === null) {
+      rejectUpgrade(socket, auth.status)
+      return
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      wss.emit('connection', ws, request, auth.playerId)
+    })
+  })
+
+  wss.on('connection', (socket: WebSocket, _request: unknown, playerId: string) => {
+    log('client connected, total =', wss.clients.size)
+
+    socket.on('message', async (data) => {
+      const parsed = parseClientMessage(data.toString())
+      if (!parsed.ok) {
+        sendJson(socket, { type: 'error', code: parsed.code, message: parsed.message })
+        return
+      }
+
+      const message = parsed.message
+      if (message.type === 'ping') {
+        sendJson(socket, { type: 'pong', ts: Date.now() })
+        return
+      }
+
+      if (message.type === 'leave') {
+        const code = registry.findCode(socket)
+        if (code === null) {
+          sendJson(socket, { type: 'error', code: 'NOT_IN_ROOM', message: 'Bạn chưa vào phòng nào.' })
+          return
+        }
+        if (registry.detach(code, playerId, socket)) {
+          broadcast(registry.get(code) ?? { players: new Map() }, {
+            type: 'peer_left',
+            count: registry.count(code),
+          })
+        }
+        return
+      }
+
+      if (message.type === 'move') {
+        const moveStartedAt = Date.now()
+        const recordMove = (status: number): void => {
+          recordRequest({
+            route: 'ws:move',
+            status,
+            durationMs: Date.now() - moveStartedAt,
+            atMs: Date.now(),
+          })
+        }
+        // F-20 AC3 — đếm TRƯỚC mọi validate (D2): nước sai lượt cũng tiêu quota.
+        if (!moveLimiter.check(playerId)) {
+          sendJson(socket, {
+            type: 'error',
+            code: 'MOVE_RATE_LIMITED',
+            message: 'Gửi quá nhiều nước đi. Vui lòng chờ vài giây.',
+          })
+          recordMove(429)
+          return
+        }
+        const code = registry.findCode(socket)
+        if (code === null) {
+          sendJson(socket, {
+            type: 'error', code: 'NOT_IN_ROOM', message: 'Vào phòng trước khi đi nước.',
+          })
+          recordMove(400)
+          return
+        }
+        const gameId = gameIds.get(code) ?? null
+        if (gameId === null) {
+          sendJson(socket, {
+            type: 'error', code: 'GAME_NOT_STARTED', message: 'Ván này chưa bắt đầu.',
+          })
+          recordMove(409)
+          return
+        }
+        try {
+          const result = await commitMove(deps.db, {
+            gameId,
+            playerId,
+            col: message.col,
+            row: message.row,
+            expectedMoveCount: message.expectedMoveCount,
+          })
+          const entry = registry.get(code)
+          if (entry !== undefined) {
+            // Refresh snapshot trong RAM để các join sau nhận state mới nhất.
+            const fresh = await buildRoomView(deps.db, code)
+            entry.view = fresh
+          }
+          const movePayload: ServerMessage = {
+            type: 'move',
+            code,
+            col: result.col,
+            row: result.row,
+            player: result.player,
+            moveNumber: result.moveNumber,
+            outcome: result.outcome,
+          }
+          broadcast(registry.get(code) ?? { players: new Map() }, movePayload)
+
+          // AI trả lời sau 80ms (4-5 D4). Hủy timer cũ nếu human vừa đi nước
+          // mới — chỉ AI nước cuối cùng được tính.
+          if (await isAiGame(deps.db, gameId)) {
+            const previousTimer = aiTimers.get(gameId)
+            if (previousTimer !== undefined) clearTimeout(previousTimer)
+            const aiTimer = setTimeout(() => {
+              aiTimers.delete(gameId)
+              void (async () => {
+                try {
+                  const fresh = await buildRoomView(deps.db, code)
+                  if (fresh.kind !== 'playing') return
+                  const ruleset: ImplementedRulesetId =
+                    RULESETS[fresh.room.ruleSet as ImplementedRulesetId] !== undefined
+                      ? fresh.room.ruleSet as ImplementedRulesetId
+                      : 'vn'
+                  // 6-3: AI chạy qua `aiCompute` (production = pool worker ngoài
+                  // main thread, Gap G3). Không truyền ⇒ fallback inline.
+                  const choice = deps.aiCompute === undefined
+                    ? calibratedMove(fresh.state, { ruleset }).move
+                    : await deps.aiCompute(fresh.state, ruleset)
+                  if (choice === null) return
+                  broadcast(registry.get(code) ?? { players: new Map() }, { type: 'ai_thinking' })
+                  const spec = RULESETS[fresh.room.ruleSet as ImplementedRulesetId] ?? RULESETS.vn
+                  if (spec === undefined) return
+                  const simulated = applyMoveForSpec(fresh.state, {
+                    ...choice,
+                    player: fresh.state.turn,
+                  }, spec)
+                  if (!simulated.ok) return
+                  const status = simulated.outcome === 'draw' ? 'draw'
+                    : simulated.outcome === 'win'
+                      ? (fresh.state.turn === 'black' ? 'black_win' : 'white_win')
+                      : 'playing'
+                  const committed = await commitAiMove(deps.db, {
+                    gameId,
+                    col: choice.col,
+                    row: choice.row,
+                    boardSize: fresh.state.boardSize,
+                    expectedMoveCount: fresh.state.moves.length,
+                    status,
+                  })
+                  if (!committed) return
+                  const aiPayload: ServerMessage = {
+                    type: 'move', code,
+                    col: choice.col, row: choice.row,
+                    player: fresh.state.turn,
+                    moveNumber: fresh.state.moves.length + 1,
+                    outcome: simulated.outcome,
+                  }
+                  broadcast(registry.get(code) ?? { players: new Map() }, aiPayload)
+                  if (simulated.outcome !== 'continue') {
+                    broadcast(registry.get(code) ?? { players: new Map() }, {
+                      type: 'game_over', code,
+                      winner: simulated.outcome === 'draw' ? 'draw' : fresh.state.turn,
+                      reason: simulated.outcome === 'draw' ? 'draw' : 'five',
+                    })
+                  }
+                } catch (err) {
+                  logError('AI reply failed:', err instanceof Error ? err.message : String(err))
+                }
+              })()
+            }, 80)
+            aiTimers.set(gameId, aiTimer)
+          }
+
+          if (result.outcome !== 'continue') {
+            const winner = result.outcome === 'draw' ? 'draw' : result.player
+            broadcast(registry.get(code) ?? { players: new Map() }, {
+              type: 'game_over',
+              code,
+              winner,
+              reason: result.outcome === 'draw' ? 'draw' : 'five',
+            })
+            // 7-1 D5 — cập nhật leaderboard tuần cho ván PvP. Helper tự bỏ qua
+            // ván AI (is_ai=true) ⇒ F-14 AC4/F-11 AC2. Không chặn broadcast.
+            void recordLeaderboardForGame(deps.db, gameId, winner).catch((err: unknown) => {
+              logError('recordLeaderboardForGame failed:', err instanceof Error ? err.message : String(err))
+            })
+            // 7-2 — WCM north-star. Cùng điều kiện is_ai=false ⇒ ván AI không tính.
+            void recordWcm(deps.db, gameId).catch((err: unknown) => {
+              logError('recordWcm failed:', err instanceof Error ? err.message : String(err))
+            })
+          }
+          recordMove(200)
+        } catch (err) {
+          if (err instanceof MoveError) {
+            sendJson(socket, {
+              type: 'error',
+              code: err.info.code,
+              message: moveErrorMessage(err.info.code, err.info.reason),
+              ...(err.info.reason === undefined ? {} : { reason: err.info.reason }),
+            })
+            recordMove(400)
+          } else {
+            logError('move commit failed:', err instanceof Error ? err.message : String(err))
+            sendJson(socket, {
+              type: 'error', code: 'INVALID_MESSAGE', message: 'Không ghi được nước đi. Thử lại.',
+            })
+            recordMove(500)
+          }
+        }
+        return
+      }
+
+      if (message.type === 'claim_win') {
+        const code = registry.findCode(socket)
+        if (code === null) {
+          sendJson(socket, {
+            type: 'error', code: 'NOT_IN_ROOM', message: 'Bạn chưa vào phòng nào.',
+          })
+          return
+        }
+        const gameId = gameIds.get(code) ?? null
+        if (gameId === null) {
+          sendJson(socket, {
+            type: 'error', code: 'GAME_NOT_STARTED', message: 'Ván này chưa bắt đầu.',
+          })
+          return
+        }
+        try {
+          const claim = await claimDisconnectWin(deps.db, gameId, playerId, graceMs)
+          if (!claim.ok) {
+            sendJson(socket, {
+              type: 'error',
+              code: claim.reason === 'too_early' ? 'CLAIM_TOO_EARLY' : 'CLAIM_REJECTED',
+              message: claim.reason === 'too_early'
+                ? 'Chưa đủ 60 giây kể từ khi đối thủ mất kết nối.'
+                : 'Không thể nhận thắng lúc này — đối thủ vẫn đang chơi.',
+              reason: claim.reason,
+            })
+            return
+          }
+          await finishByDisconnect(code, claim.winner, gameId)
+        } catch (err) {
+          logError('claim_win failed:', err instanceof Error ? err.message : String(err))
+          sendJson(socket, {
+            type: 'error', code: 'INVALID_MESSAGE', message: 'Không nhận được thắng. Thử lại.',
+          })
+        }
+        return
+      }
+
+      if (message.type === 'play_ai') {
+        try {
+          const game = await createAiGame(deps.db, {
+            humanId: playerId,
+            ruleSet: message.ruleSet,
+            boardSize: message.boardSize,
+            codeGenerator: deps.codeGenerator,
+          })
+          gameIds.set(game.code, game.gameId)
+          const view = await buildRoomView(deps.db, game.code)
+          if (view.kind !== 'playing') throw new Error('AI room không hydrate được')
+          registry.attach(game.code, playerId, socket, view)
+          sendJson(socket, { type: 'matched', code: game.code, color: game.color })
+          sendJson(socket, { type: 'snapshot', code: game.code, view })
+        } catch (err) {
+          logError('play_ai failed:', err instanceof Error ? err.message : String(err))
+          sendJson(socket, {
+            type: 'error', code: 'INVALID_MESSAGE', message: 'Không bắt đầu được ván AI. Thử lại.',
+          })
+        }
+        return
+      }
+
+      if (message.type === 'match' || message.type === 'match_cancel') {
+        if (message.type === 'match_cancel') {
+          const timer = timeouts.get(playerId)
+          if (timer !== undefined) clearTimeout(timer)
+          timeouts.delete(playerId)
+          matchQueue.remove(playerId)
+          sendJson(socket, { type: 'match_cancelled' })
+          return
+        }
+
+        try {
+          const stats = await playerStats(deps.db, playerId)
+          const entry: QueueEntry = {
+            playerId,
+            socket,
+            wins: stats.wins,
+            losses: stats.losses,
+            enqueuedAt: Date.now(),
+            ruleSet: message.ruleSet,
+            boardSize: message.boardSize,
+          }
+
+          const opponent = matchQueue.takePair(entry, entry.enqueuedAt)
+          if (opponent === null) {
+            matchQueue.add(entry)
+            sendJson(socket, { type: 'match_queued', position: matchQueue.size })
+            const timer = setTimeout(() => {
+              timeouts.delete(playerId)
+              if (!matchQueue.remove(playerId)) return
+              sendJson(socket, { type: 'match_timeout' })
+            }, deps.matchTimeoutMs ?? MATCH_TIMEOUT_MS)
+            timeouts.set(playerId, timer)
+            return
+          }
+
+          // Có đối thủ → clear timer của cả 2, gỡ entry của self nếu còn sót.
+          const selfTimer = timeouts.get(playerId)
+          if (selfTimer !== undefined) clearTimeout(selfTimer)
+          timeouts.delete(playerId)
+          const peerTimer = timeouts.get(opponent.playerId)
+          if (peerTimer !== undefined) clearTimeout(peerTimer)
+          timeouts.delete(opponent.playerId)
+          matchQueue.remove(playerId)
+
+          // playerA LUÔN là người vào queue trước (opponent) — random color
+          // nhất quán với thứ tự ghép, test injectable được (4-4 AC4).
+          const match = await createMatchRoom(deps.db, {
+            playerA: opponent.playerId,
+            playerB: playerId,
+            ruleSet: message.ruleSet,
+            boardSize: message.boardSize,
+            randomInt: deps.randomInt,
+            codeGenerator: deps.codeGenerator,
+          })
+          gameIds.set(match.room.code, match.gameId)
+
+          const view = await buildRoomView(deps.db, match.room.code)
+          if (view.kind !== 'playing') throw new Error('matched room không hydrate được')
+
+          for (const [who, ws] of [[playerId, socket], [opponent.playerId, opponent.socket]] as const) {
+            const color = who === match.blackPlayer ? 'black' : 'white'
+            registry.attach(match.room.code, who, ws, view)
+            sendJson(ws, { type: 'matched', code: match.room.code, color })
+            sendJson(ws, { type: 'peer_joined', count: registry.count(match.room.code) })
+            sendJson(ws, { type: 'snapshot', code: match.room.code, view })
+          }
+        } catch (err) {
+          logError('match failed:', err instanceof Error ? err.message : String(err))
+          sendJson(socket, {
+            type: 'error', code: 'INVALID_MESSAGE', message: 'Ghép trận thất bại. Thử lại.',
+          })
+        }
+        return
+      }
+
+      // join — hydrate TỪ DB (D2), không tin RAM.
+      try {
+        const view = await buildRoomView(deps.db, message.code)
+        if (view.kind === 'not_found') {
+          sendJson(socket, {
+            type: 'error',
+            code: 'ROOM_NOT_FOUND',
+            message: 'Không tìm thấy phòng. Kiểm tra lại mã.',
+          })
+          return
+        }
+
+        let pendingPeerDisconnected: number | null = null
+        if (view.kind === 'playing') {
+          const gameId = await findPlayingGameForRoom(deps.db, view.room.id)
+          if (gameId !== null) {
+            gameIds.set(message.code, gameId)
+            // 5-2 — chính người này quay lại ⇒ xoá dấu rớt của họ.
+            await clearDisconnected(deps.db, gameId, playerId)
+            // 5-3 D2/D3 — đối thủ vẫn đang rớt ⇒ báo với grace CÒN LẠI,
+            // không reset về 60s (sau restart gateway không có event close nào).
+            const state = await getDisconnectState(deps.db, gameId)
+            if (state?.disconnectedPlayer !== null && state?.disconnectedPlayer !== undefined &&
+                state.disconnectedPlayer !== playerId && state.disconnectedAtMs !== null) {
+              pendingPeerDisconnected = graceRemainingMs(state.disconnectedAtMs, Date.now(), graceMs)
+            }
+          }
+        } else {
+          gameIds.delete(message.code)
+        }
+
+        const previousCode = registry.findCode(socket)
+        if (previousCode !== null && previousCode !== message.code) {
+          if (registry.detach(previousCode, playerId, socket)) {
+            broadcast(registry.get(previousCode) ?? { players: new Map() }, {
+              type: 'peer_left',
+              count: registry.count(previousCode),
+            })
+          }
+        }
+
+        const replaced = registry.attach(message.code, playerId, socket, view)
+        replaced?.terminate()
+
+        sendJson(socket, { type: 'snapshot', code: message.code, view })
+        broadcast(registry.get(message.code) ?? { players: new Map() }, {
+          type: 'peer_joined',
+          count: registry.count(message.code),
+        })
+        if (pendingPeerDisconnected !== null) {
+          sendJson(socket, {
+            type: 'peer_disconnected',
+            graceMs: pendingPeerDisconnected,
+          })
+        }
+      } catch (err) {
+        logError('join hydrate failed:', err instanceof Error ? err.message : String(err))
+        sendJson(socket, {
+          type: 'error',
+          code: 'INVALID_MESSAGE',
+          message: 'Không đọc được phòng. Thử lại nhé.',
+        })
+      }
+    })
+
+    socket.on('error', (err) => logError('socket error:', err.message))
+
+    socket.on('close', (code) => {
+      const timer = timeouts.get(playerId)
+      if (timer !== undefined) clearTimeout(timer)
+      timeouts.delete(playerId)
+      matchQueue.remove(playerId)
+      const roomCode = registry.findCode(socket)
+      if (roomCode !== null && registry.detach(roomCode, playerId, socket)) {
+        const gameId = gameIds.get(roomCode) ?? null
+        if (gameId !== null) {
+          // 5-4 D4 — correspondence cho phép đóng tab giữa ván; KHÔNG mark rớt.
+          // Đọc mode từ DB (registry đã detach ⇒ không còn view ở đây) rồi mới
+          // mark — handler 'close' là sync nên phải dùng async IIFE.
+          void findRoomForCode(deps.db, roomCode)
+            .then((room) => {
+              if (room?.mode === 'correspondence') return
+              // F-08 — ghi nhận rớt để đối thủ có thể "Nhận thắng" sau 60s.
+              return markDisconnected(deps.db, gameId, playerId).then((marked) => {
+                if (marked) notifyPeerDisconnected(roomCode)
+              })
+            })
+            .catch((err: unknown) => {
+              logError('markDisconnected failed:', err instanceof Error ? err.message : String(err))
+            })
+        }
+        broadcast(registry.get(roomCode) ?? { players: new Map() }, {
+          type: 'peer_left',
+          count: registry.count(roomCode),
+        })
+      }
+      log('client disconnected, code =', code, ', total =', wss.clients.size)
+    })
+  })
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') logError(`port ${deps.port} đã bị chiếm.`)
+    else logError('http server error:', err.message)
+  })
+
+  // Gap G2 (5-3 D1) — reconcile TRƯỚC listen: client join ngay sau restart
+  // phải thấy trạng thái đúng, và crash-loop không được treo ván mãi.
+  try {
+    const reconciled = await reconcileOnStartup(
+      deps.db,
+      Date.now(),
+      deps.disconnectAbandonMs,
+    )
+    if (reconciled.length > 0) {
+      log('reconciled abandoned games on startup:', reconciled.length)
+    }
+  } catch (err) {
+    logError('startup reconcile failed:', err instanceof Error ? err.message : String(err))
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject)
+    httpServer.listen(deps.port, host, () => {
+      httpServer.off('error', reject)
+      log(`listening on ${host}:${deps.port}`)
+      resolve()
+    })
+  })
+
+  let closed = false
+  return {
+    wss,
+    httpServer,
+    registry,
+    close: async () => {
+      if (closed) return
+      closed = true
+      for (const timer of timeouts.values()) clearTimeout(timer)
+      timeouts.clear()
+      clearInterval(sweepTimer)
+      matchQueue.clear()
+      for (const client of wss.clients) client.terminate()
+      await new Promise<void>((resolve) => wss.close(() => resolve()))
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()))
+    },
+  }
+}
+
+function main(): void {
+  const config = createSessionConfig()
+  const port = Number(process.env.PORT ?? DEFAULT_PORT)
+  const host = process.env.HOST ?? DEFAULT_HOST
+
+  // 6-3 Gap G3: AI chạy trong pool 2 worker NGOÀI main thread ⇒ 3 ván AI cùng
+  // lúc không chặn move PvP (NFR-P3 p95 < 200ms).
+  const aiPool: AiPool = createAiPool({ size: 2 })
+  const aiCompute = (state: GameState, ruleset: ImplementedRulesetId): Promise<Position | null> =>
+    aiPool.compute({ state, ruleset }).then((result) => result.move)
+
+  createGateway({ db: getDb(), config, port, host, aiCompute }).then((handle) => {
+    let shuttingDown = false
+    function shutdown(signal: string): void {
+      if (shuttingDown) return
+      shuttingDown = true
+      log(`nhận ${signal}, đang shutdown...`)
+      void handle.close()
+        .then(() => aiPool.close())
+        .then(() => process.exit(0))
+      setTimeout(() => {
+        logError('shutdown quá 5s, ép thoát.')
+        process.exit(1)
+      }, 5000).unref()
+    }
+    process.on('SIGTERM', () => shutdown('SIGTERM'))
+    process.on('SIGINT', () => shutdown('SIGINT'))
+  }).catch((err: unknown) => {
+    logError('gateway failed to start:', err)
+    process.exit(1)
+  })
+}
+
+// Chỉ chạy main khi file được thực thi trực tiếp (node dist/server/ws/gateway.js).
+// `require.main` tồn tại trong CommonJS (tsconfig.server module: commonjs).
+if (require.main === module) main()

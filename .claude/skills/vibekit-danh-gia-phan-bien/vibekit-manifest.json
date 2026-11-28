@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-danh-gia-phan-bien",
+  "title": "Đánh Giá Phản Biện – Cynical Review",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "Markdown list findings (≥ 10)."
+  ],
+  "outputs_location": "in-chat",
+  "source_inspiration": "structural-only"
+}

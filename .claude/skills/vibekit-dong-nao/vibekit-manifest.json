@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-dong-nao",
+  "title": "Động Não (Brainstorming)",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 4,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 8,
+  "outputs": [
+    "{output_folder}/brainstorming/brainstorming-session-<YYYY-MM-DD>-<HHMM>.md"
+  ],
+  "outputs_location": "{output_folder}/brainstorming",
+  "source_inspiration": "structural-only"
+}

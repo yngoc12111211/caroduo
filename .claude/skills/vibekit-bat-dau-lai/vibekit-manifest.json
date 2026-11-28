@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-bat-dau-lai",
+  "title": "Bắt Đầu Lại - Session Resume",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "Context summary (in-chat)"
+  ],
+  "outputs_location": "in-chat",
+  "source_inspiration": "structural-only"
+}

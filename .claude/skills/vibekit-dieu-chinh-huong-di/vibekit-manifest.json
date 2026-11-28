@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-dieu-chinh-huong-di",
+  "title": "Điều Chỉnh Hướng Đi (Course Correction)",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 7,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 7,
+  "outputs": [
+    "{implementation_artifacts}/sprint-change-<date>-<short-desc>.md",
+    "Sprint-status.yaml updated."
+  ],
+  "outputs_location": "{implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

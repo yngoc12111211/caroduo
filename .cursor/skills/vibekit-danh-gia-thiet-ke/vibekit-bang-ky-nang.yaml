@@ -1,0 +1,6 @@
+type: skill
+name: vibekit-danh-gia-thiet-ke
+title: Đánh Giá Thiết Kế (Design Review)
+icon: 🔍
+capabilities: design review, scorecard 7 chiều, quick wins, anti-AI-slop check
+module: vbk

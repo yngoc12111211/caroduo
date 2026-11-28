@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-agent-quan-ly-du-an",
+  "title": "CuongPM – Quản Lý Sản Phẩm",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "Output theo capability."
+  ],
+  "outputs_location": "{planning_artifacts}/",
+  "source_inspiration": "structural-only"
+}

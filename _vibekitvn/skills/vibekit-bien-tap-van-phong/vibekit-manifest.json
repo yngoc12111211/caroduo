@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-bien-tap-van-phong",
+  "title": "Biên Tập Văn Phong – Copy Editor",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 4,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 4,
+  "outputs": [
+    "Bảng 3 cột in-chat."
+  ],
+  "outputs_location": "in-chat",
+  "source_inspiration": "structural-only"
+}

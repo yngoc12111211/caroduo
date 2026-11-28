@@ -1,0 +1,51 @@
+num,category,method_name,description,output_pattern
+1,collaboration,Stakeholder Round Table,Tập hợp nhiều persona để góp đa góc nhìn – cốt lõi cho việc thu thập yêu cầu và cân bằng giữa các lợi ích xung đột.,perspectives → synthesis → alignment
+2,collaboration,Expert Panel Review,Mời nhóm chuyên gia domain phân tích chuyên sâu – phù hợp khi cần độ sâu kỹ thuật và chất lượng peer-review.,expert views → consensus → recommendations
+3,collaboration,Debate Club Showdown,"Hai persona tranh luận quan điểm trái ngược, có moderator chấm điểm – phù hợp cho quyết định gây tranh cãi và tìm điểm cân bằng.",thesis → antithesis → synthesis
+4,collaboration,User Persona Focus Group,"Tập hợp các persona đại diện user phản ứng với đề xuất, chia sẻ frustration – validate tính năng và phát hiện nhu cầu chưa đáp ứng.",reactions → concerns → priorities
+5,collaboration,Time Traveler Council,Self trong quá khứ + tương lai cố vấn cho hiện tại – mạnh để có perspective về tác động dài hạn vs áp lực ngắn hạn.,past wisdom → present choice → future impact
+6,collaboration,Cross-Functional War Room,PM + engineer + designer cùng giải vấn đề – làm lộ trade-off giữa feasibility / desirability / viability.,constraints → trade-offs → balanced solution
+7,collaboration,Mentor and Apprentice,"Senior dạy junior, junior hỏi câu ngây thơ – làm lộ giả định ẩn thông qua việc giải thích.",explanation → questions → deeper understanding
+8,collaboration,Good Cop Bad Cop,Persona ủng hộ và persona phản biện luân phiên – phát hiện cả điểm mạnh để phát huy lẫn điểm yếu cần xử.,encouragement → criticism → balanced view
+9,collaboration,Improv Yes-And,Nhiều persona xây tiếp ý nhau không block – sinh hướng sáng tạo bất ngờ qua collaborative building.,idea → build → build → surprising result
+10,collaboration,Customer Support Theater,Customer giận dữ + support rep roleplay – làm lộ pain point thực và gap dịch vụ.,complaint → investigation → resolution → prevention
+11,advanced,Tree of Thoughts,Khám phá nhiều đường lập luận đồng thời rồi đánh giá chọn cái tốt nhất – phù hợp bài toán phức tạp với nhiều cách tiếp cận hợp lý.,paths → evaluation → selection
+12,advanced,Graph of Thoughts,Mô hình lập luận thành mạng các ý liên kết – phát hiện mối quan hệ ẩn cho systems thinking.,nodes → connections → patterns
+13,advanced,Thread of Thought,Duy trì lập luận xuyên suốt context dài bằng narrative thread liên tục – cốt cho RAG và giữ nhất quán.,context → thread → synthesis
+14,advanced,Self-Consistency Validation,"Sinh nhiều cách tiếp cận độc lập, so sánh độ nhất quán – cho quyết định cao stakes.",approaches → comparison → consensus
+15,advanced,Meta-Prompting Analysis,Lùi lại phân tích cấu trúc và phương pháp luận của chính approach – tối ưu prompt và problem-solving.,current → analysis → optimization
+16,advanced,Reasoning via Planning,Xây cây lập luận có world model + goal state hướng dẫn – cho strategic planning và quyết định tuần tự.,model → planning → strategy
+17,competitive,Red Team vs Blue Team,Tấn công – phòng thủ adversarial để tìm vulnerability – cho security testing và build solution robust.,defense → attack → hardening
+18,competitive,Shark Tank Pitch,Founder pitch trước investor hoài nghi – stress-test viability và buộc rõ value prop.,pitch → challenges → refinement
+19,competitive,Code Review Gauntlet,Senior dev với triết lý khác nhau review cùng code – làm lộ debate style và đạt consensus best practice.,reviews → debates → standards
+20,technical,Architecture Decision Records,Nhiều persona kiến trúc đề xuất + tranh luận lựa chọn với trade-off rõ ràng – đảm bảo quyết định có lý do và được lưu vết.,options → trade-offs → decision → rationale
+21,technical,Rubber Duck Debugging Evolved,Giải thích code cho 'duck' với độ kỹ thuật tăng dần đến khi tìm ra bug – buộc sự rõ ràng ở nhiều cấp.,simple → detailed → technical → aha
+22,technical,Algorithm Olympics,Nhiều thuật toán cạnh tranh trên cùng bài với benchmark – tìm solution tối ưu qua so sánh trực tiếp.,implementations → benchmarks → winner
+23,technical,Security Audit Personas,Hacker + defender + auditor xem hệ thống từ nhiều threat model – security review toàn diện.,vulnerabilities → defenses → compliance
+24,technical,Performance Profiler Panel,DBA + frontend + DevOps chẩn đoán slowness – tìm bottleneck full-stack.,symptoms → analysis → optimizations
+25,creative,SCAMPER Method,Áp 7 lens sáng tạo (Substitute / Combine / Adapt / Modify / Put / Eliminate / Reverse) – ideation hệ thống cho innovation.,S → C → A → M → P → E → R
+26,creative,Reverse Engineering,Đi ngược từ kết quả mong muốn về implementation path – mạnh cho goal achievement.,end state → steps backward → path forward
+27,creative,What If Scenarios,Khám phá thực tại thay thế để hiểu khả năng và hệ quả – cho contingency planning.,scenarios → implications → insights
+28,creative,Random Input Stimulus,Inject khái niệm không liên quan để spark kết nối bất ngờ – phá creative block qua lateral thinking.,random word → associations → novel ideas
+29,creative,Exquisite Corpse Brainstorm,Mỗi persona thêm vào ý chỉ thấy contribution liền trước – sinh kết hợp bất ngờ qua constrained collaboration.,contribution → handoff → contribution → surprise
+30,creative,Genre Mashup,Kết hợp 2 domain không liên quan để tìm cách tiếp cận tươi mới – innovation qua cross-pollination.,domain A + domain B → hybrid insights
+31,research,Literature Review Personas,Optimist researcher + skeptic + synthesizer review nguồn – đánh giá cân bằng chất lượng evidence.,sources → critiques → synthesis
+32,research,Thesis Defense Simulation,Student bảo vệ giả thuyết trước hội đồng – stress-test methodology và conclusion.,thesis → challenges → defense → refinements
+33,research,Comparative Analysis Matrix,Nhiều analyst chấm option theo tiêu chí có trọng số – ra quyết định cấu trúc với scoring rõ.,options → criteria → scores → recommendation
+34,risk,Pre-mortem Analysis,Hình dung thất bại tương lai rồi truy ngược nguyên nhân để phòng – mạnh cho risk mitigation trước launch.,failure scenario → causes → prevention
+35,risk,Failure Mode Analysis,Hệ thống khám phá cách mỗi component có thể fail – cho reliability engineering và safety-critical.,components → failures → prevention
+36,risk,Challenge from Critical Perspective,Đóng vai devil's advocate để stress-test ý tưởng và tìm điểm yếu – chống groupthink.,assumptions → challenges → strengthening
+37,risk,Identify Potential Risks,Brainstorm cái gì có thể đi sai trên mọi nhóm – cho project planning và deployment prep.,categories → risks → mitigations
+38,risk,Chaos Monkey Scenarios,Cố tình break để test resilience và recovery – đảm bảo hệ thống xử lý lỗi gracefully.,break → observe → harden
+39,core,First Principles Analysis,Bóc giả định để xây lại từ chân lý nền tảng – breakthrough cho innovation và bài toán tưởng impossible.,assumptions → truths → new approach
+40,core,5 Whys Deep Dive,Hỏi 'tại sao' liên tiếp để khoan tới root cause – đơn giản nhưng mạnh cho hiểu thất bại.,why chain → root cause → solution
+41,core,Socratic Questioning,Dùng câu hỏi targeted để làm lộ giả định ẩn và hướng dẫn discovery – tốt cho dạy và self-discovery.,questions → revelations → understanding
+42,core,Critique and Refine,Review hệ thống xác định strengths/weaknesses rồi cải thiện – quality check chuẩn cho draft.,strengths/weaknesses → improvements → refined
+43,core,Explain Reasoning,Đi qua từng bước thinking để show cách đi đến kết luận – cốt cho transparency.,steps → logic → conclusion
+44,core,Expand or Contract for Audience,Điều chỉnh độ chi tiết + technical depth theo audience – match content với capability người đọc.,audience → adjustments → refined content
+45,learning,Feynman Technique,Giải thích khái niệm phức tạp đơn giản như dạy trẻ – ultimate test của true understanding.,complex → simple → gaps → mastery
+46,learning,Active Recall Testing,Test hiểu biết không nhìn reference để verify kiến thức thật – phát hiện gap.,test → gaps → reinforcement
+47,philosophical,Occam's Razor Application,Tìm explanation đơn giản nhất đủ giải thích bằng cách loại bỏ phức tạp không cần – cốt cho debugging.,options → simplification → selection
+48,philosophical,Trolley Problem Variations,Khám phá ethical trade-off qua moral dilemma – hiểu giá trị và quyết định khó.,dilemma → analysis → decision
+49,retrospective,Hindsight Reflection,Hình dung nhìn lại từ tương lai để có perspective – mạnh cho project review.,future view → insights → application
+50,retrospective,Lessons Learned Extraction,Hệ thống xác định takeaway và improvement actionable – cốt cho continuous improvement.,experience → lessons → actions

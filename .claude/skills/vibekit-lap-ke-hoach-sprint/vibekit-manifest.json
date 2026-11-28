@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-lap-ke-hoach-sprint",
+  "title": "Lập Kế Hoạch Sprint",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 5,
+  "outputs": [
+    "{implementation_artifacts}/sprint-status.yaml"
+  ],
+  "outputs_location": "{implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

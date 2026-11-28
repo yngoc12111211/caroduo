@@ -1,0 +1,37 @@
+/**
+ * Tên hiển thị — story 7-1 D2. I3: SQL chỉ ở repo.
+ *
+ * ── Không lộ UUID ───────────────────────────────────────────────────────
+ * `players.display_name` đã có từ 001. Mặc định null ⇒ UI dùng
+ * `displayNameOf` ("Người chơi Ẩn danh"). Không自动 sinh tên từ UUID — kể cả
+ * 4 số cuối cũng là một phần định danh, vi phạm NFR-S1 "không render UUID".
+ */
+
+import type { Db } from '../db/types'
+
+export const MAX_DISPLAY_NAME = 24
+
+/** Trim + chặn ký tự điều khiển; trả null khi rỗng. */
+export function normalizeDisplayName(raw: string): string | null {
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim()
+  if (cleaned === '') return null
+  return cleaned.slice(0, MAX_DISPLAY_NAME)
+}
+
+export async function setDisplayName(
+  db: Db,
+  playerId: string,
+  raw: string,
+): Promise<string | null> {
+  const name = normalizeDisplayName(raw)
+  await db.query('UPDATE players SET display_name = $1 WHERE id = $2', [name, playerId])
+  return name
+}
+
+export async function getDisplayName(db: Db, playerId: string): Promise<string | null> {
+  const { rows } = await db.query<{ display_name: string | null }>(
+    'SELECT display_name FROM players WHERE id = $1',
+    [playerId],
+  )
+  return rows[0]?.display_name ?? null
+}

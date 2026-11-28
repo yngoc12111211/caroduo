@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-prfaq",
+  "title": "Lội Ngược Dòng – Thử Thách PRFAQ",
+  "category": "analysis",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 2,
+  "prompts_count": 4,
+  "steps_count": 0,
+  "outputs": [
+    "{planning_artifacts}/prfaq-<project>-<YYYY-MM-DD>.md",
+    "{planning_artifacts}/prfaq-<project>-distillate.md (nếu GO)"
+  ],
+  "outputs_location": "{planning_artifacts}",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-tao-ngu-canh-du-an",
+  "title": "Tạo Ngữ Cảnh Dự Án (project-context.md)",
+  "category": "solutioning",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "{output_folder}/project-context.md"
+  ],
+  "outputs_location": "{output_folder} (mặc định {planning_artifacts})",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,95 @@
+/**
+ * Copy thông báo kết quả — thuần văn bản, không biết luật, không biết DB.
+ *
+ * ── Vì sao KHÔNG nhận `RulesetId` ──────────────────────────────────────────
+ * `RulesetId` sống ở `core/rules/types.ts`. File này nằm ở `shared/`, mà I1 cấm
+ * `shared/` import `core/`. Thay vào đó nhận một câu hỏi duy nhất về copy:
+ * `blocksBothEnds` — luật này có chặn hai đầu không? Chỉ VN là `true`.
+ * Caller tự map, story này không cần biết ruleset là ai.
+ *
+ * ── Vì sao không thêm `reason` vào `DetectedOutcome` ───────────────────────
+ * `DetectedOutcome` là sự thật LUẬT. "5 quân liên tiếp — hai đầu không bị
+ * chặn" là cách NÓI với người chơi. Trộn hai thứ lại thì đổi copy cũng phải
+ * sửa engine + chạy lại coverage 100% của rules. Tách ra thì trang luật SEO
+ * (story 7-3) dùng lại được cùng một nguồn.
+ */
+
+import { otherPlayer, type GameStatus, type Player } from './types'
+
+export interface ResultCopy {
+  /** Tông giọng để tầng UI chọn màu/icon — KHÔNG phải dữ liệu luật. */
+  readonly tone: 'win' | 'loss' | 'draw' | 'neutral'
+  readonly title: string
+  readonly reason: string
+}
+
+/**
+ * Chuyển kết quả sang lời cho một người xem cụ thể.
+ *
+ * `viewer = null` ⇒ spectator: không dùng chữ "Bạn", chỉ nói ai thắng.
+ * `status = 'playing'` ⇒ `null`: chưa xong thì không có dialog.
+ *
+ * `stoneCount` chỉ dùng để nhận diện bàn đầy; v1 có một lý do hòa duy nhất
+ * (R5), nhưng truyền vào để sau này tách "hòa thỏa thuận" mà không đổi chữ ký.
+ */
+export function describeResult(
+  status: GameStatus,
+  viewer: Player | null,
+  blocksBothEnds: boolean,
+  stoneCount: number,
+): ResultCopy | null {
+  switch (status) {
+    case 'playing':
+      return null
+
+    case 'black_win':
+    case 'white_win': {
+      const winner: Player = status === 'black_win' ? 'black' : 'white'
+      const name = winner === 'black' ? 'Đen' : 'Trắng'
+
+      const tone: ResultCopy['tone'] =
+        viewer === null ? 'neutral' : viewer === winner ? 'win' : 'loss'
+      const title =
+        viewer === null
+          ? `${name} thắng`
+          : viewer === winner
+            ? 'Bạn thắng'
+            : 'Bạn thua'
+
+      const line = blocksBothEnds
+        ? '5 quân liên tiếp — hai đầu không bị chặn'
+        : '5 quân liên tiếp'
+      const boardNote =
+        Number.isInteger(stoneCount) && stoneCount > 0
+          ? ` · ${stoneCount} nước đã đi`
+          : ''
+
+      return { tone, title, reason: `${line}${boardNote}` }
+    }
+
+    case 'draw': {
+      const full = Number.isFinite(stoneCount) && stoneCount > 0
+      return {
+        tone: 'draw',
+        title: 'Hòa',
+        reason: full
+          ? `Bàn đầy (${stoneCount} nước), không có bên nào thắng`
+          : 'Không có bên nào thắng',
+      }
+    }
+
+    case 'abandoned':
+      // Không tự gán thắng cho viewer: PRD journey 4 để server quyết sau khi
+      // người chơi chọn "nhận thắng" hay "tiếp tục chờ". Copy trung tính.
+      return {
+        tone: viewer === null ? 'neutral' : 'loss',
+        title: viewer === null ? 'Ván kết thúc' : 'Ván đã kết thúc',
+        reason: 'Đối thủ đã rời ván',
+      }
+  }
+}
+
+/** Bên đi trước ở ván mới — luôn đổi bên (F-18 AC2). */
+export function nextFirstPlayer(current: Player): Player {
+  return otherPlayer(current)
+}

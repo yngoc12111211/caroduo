@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-che-do-nhom",
+  "title": "Chế Độ Nhóm – Party Mode",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "Thảo luận multi-agent in-chat."
+  ],
+  "outputs_location": "in-chat",
+  "source_inspiration": "structural-only"
+}

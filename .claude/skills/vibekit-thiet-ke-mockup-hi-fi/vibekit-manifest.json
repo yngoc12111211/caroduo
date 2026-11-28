@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-thiet-ke-mockup-hi-fi",
+  "title": "Thiết Kế Mockup Hi-Fi (HTML Standalone)",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "3 file HTML mockup standalone (1 winner + 2 variation), brief markdown, decisions log."
+  ],
+  "outputs_location": "{planning_artifacts}/design/mockups/",
+  "source_inspiration": "structural-only"
+}

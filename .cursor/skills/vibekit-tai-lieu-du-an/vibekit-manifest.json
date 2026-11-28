@@ -1,0 +1,24 @@
+{
+  "name": "vibekit-tai-lieu-du-an",
+  "title": "Tài Liệu Hóa Dự Án Brownfield",
+  "category": "analysis",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 0,
+  "outputs": [
+    "{project_knowledge}/index.md",
+    "{project_knowledge}/project-overview.md",
+    "{project_knowledge}/source-tree-analysis.md",
+    "{project_knowledge}/architecture.md (theo loại)",
+    "{project_knowledge}/component-inventory.md (theo loại)",
+    "{project_knowledge}/api-contracts.md (theo loại)",
+    "{project_knowledge}/data-models.md (theo loại)",
+    "{project_knowledge}/development-guide.md (theo loại)",
+    "{project_knowledge}/deep-dive-<target>.md (deep-dive mode)",
+    "{project_knowledge}/project-scan-report.json (state file)"
+  ],
+  "outputs_location": "{project_knowledge}",
+  "source_inspiration": "structural-only"
+}

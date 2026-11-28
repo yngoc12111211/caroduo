@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-agent-thiet-ke-hi-fi",
+  "title": "CuongDesign – Hi-Fi Visual Designer",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "Artifact trực quan theo capability (HTML mockup, PPTX deck, MP4 video, infographic SVG/PNG, review markdown)."
+  ],
+  "outputs_location": "{planning_artifacts}/design/",
+  "source_inspiration": "structural-only"
+}

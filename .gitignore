@@ -1,0 +1,41 @@
+# ---------- Dependencies ----------
+node_modules/
+.pnpm-store/
+
+# ---------- Build output ----------
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# ---------- Environment / secrets ----------
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# ---------- Logs ----------
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---------- Test / coverage ----------
+coverage/
+.nyc_output/
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Editor ----------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# ---------- Docker ----------
+pgdata/

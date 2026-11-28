@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-go-roi",
+  "title": "Gỡ Rối – Chẩn Đoán Lỗi & Rollback An Toàn",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 8,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 8,
+  "outputs": [
+    "debug-session.md – nhật ký phiên gỡ rối đầy đủ.",
+    "Git commit/stash/branch backup tuỳ kết quả."
+  ],
+  "outputs_location": "{output_folder}/debug-sessions/",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-tao-kien-truc",
+  "title": "Tạo Quyết Định Kiến Trúc",
+  "category": "solutioning",
+  "version": "1.0.0",
+  "stages_count": 9,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 9,
+  "outputs": [
+    "{planning_artifacts}/architecture-decision.md"
+  ],
+  "outputs_location": "{planning_artifacts}",
+  "source_inspiration": "structural-only"
+}

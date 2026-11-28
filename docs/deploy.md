@@ -1,0 +1,203 @@
+# Deploy production — CaroDuo
+
+Runbook này giả định **Ubuntu 24.04 trên Hetzner CX22** (2 vCPU, 4GB, ~$5/tháng),
+domain đã mua. Mỗi bước có **lệnh kiểm chứng** — nếu lệnh kiểm không cho kết quả
+như mô tả, đừng đi tiếp.
+
+---
+
+## 0. Chuẩn bị VPS
+
+```bash
+ssh root@<IP>
+apt update && apt upgrade -y
+# Docker + compose plugin
+curl -fsSL https://get.docker.com | sh
+docker --version && docker compose version
+# Tường lửa: chỉ mở SSH + HTTP/HTTPS
+ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
+```
+
+**Kiểm chứng:** `docker compose version` in ra `v2.x`. `ufw status` cho thấy chỉ
+22, 80, 443 là `ALLOW`.
+
+---
+
+## 1. DNS
+
+Tạo A record `caroduo.com` → IP VPS, và `www` → IP VPS (CNAME hoặc A).
+
+**Kiểm chứng:**
+
+```bash
+dig +short caroduo.com
+dig +short www.caroduo.com
+```
+
+Phải ra đúng IP VPS **trước khi** chạy compose. Nếu chưa, Let's Encrypt sẽ fail
+challenge và Caddy retry vô hạn — đây là lỗi phổ biến nhất khi deploy lần đầu.
+
+---
+
+## 2. Lấy code + cấu hình
+
+```bash
+git clone <repo> /opt/caroduo && cd /opt/caroduo
+cp .env.production.example .env
+nano .env
+```
+
+Điền: `DOMAIN`, `POSTGRES_PASSWORD` (mạnh, 32+ ký tự), `COOKIE_HMAC_SECRET`,
+`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_WS_URL`.
+
+Sinh secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+**Kiểm chứng:** `grep -c 'THAY_BANG' .env` phải ra **0**.
+
+---
+
+## 3. Build + migrate
+
+```bash
+docker compose build
+docker compose run --rm migrate
+```
+
+**Kiểm chứng:**
+
+```bash
+docker compose exec -T db psql -U caroduo -d caroduo -c '\dt'
+```
+
+Phải thấy `players`, `rooms`, `games`, `move_log`, `leaderboard_weekly`,
+`wcm_daily`, `consents`, `schema_migrations`.
+
+---
+
+## 4. Khởi động production
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+docker compose ps
+```
+
+**Kiểm chứng:**
+
+```bash
+curl -sS https://caroduo.com/health
+# {"status":"ok","db":"ok"}
+
+curl -sS -o /dev/null -w '%{http_code}\n' https://caroduo.com/rules
+# 200
+```
+
+Cert: `docker compose exec caddy ls /data/caddy/certificates` phải có thư mục
+`acme-v02.api.letsencrypt.org-directory`.
+
+---
+
+## 5. Backup hằng ngày
+
+```bash
+chmod +x scripts/backup.sh scripts/restore.sh
+mkdir -p /opt/caroduo/backups
+crontab -e
+```
+
+Thêm:
+
+```
+0 3 * * * /opt/caroduo/scripts/backup.sh >> /var/log/caroduo-backup.log 2>&1
+```
+
+**Kiểm chứng (chạy tay ngay, đừng chờ 3h sáng):**
+
+```bash
+/opt/caroduo/scripts/backup.sh
+ls -lh /opt/caroduo/backups/
+tail -5 /var/log/caroduo-backup.log
+```
+
+Phải có 1 file `.dump` vài trăm KB, log kết thúc bằng `hoàn tất`.
+
+---
+
+## 6. Diễn tập restore (làm NGAY, không để lúc cần mới thử)
+
+```bash
+# Backup hiện tại trước khi thử (để khôi phục lại nếu drill hỏng)
+/opt/caroduo/scripts/backup.sh
+/opt/caroduo/scripts/restore.sh /opt/caroduo/backups/<file-mới-nhất>.dump
+```
+
+**Kiểm chứng:** script in ra `SELECT count(*) FROM players;` với số hàng hợp lý,
+và `curl https://caroduo.com/health` trả `{"status":"ok","db":"ok"}`.
+
+> Backup chưa từng restore thử = chưa có backup. Đây là bước hay bị bỏ nhất và
+> là bước quyết định lúc sự cố.
+
+---
+
+## 7. Giám sát
+
+**UptimeRobot** (free tier đủ): thêm monitor HTTP(s) `https://caroduo.com/health`,
+interval 5 phút, alert email/Telegram. Bật **keyword check** `"status":"ok"` để
+phát hiện trường hợp trả 200 nhưng nội dung sai.
+
+Thêm monitor thứ hai cho `https://caroduo.com/metrics`, keyword `caroduo_wcm_week`.
+
+**Kiểm chứng:** bấm "Test notification" trong UptimeRobot. Sau đó
+`docker compose stop app` và đợi ≤10 phút — phải nhận được alert. Rồi
+`docker compose start app`.
+
+---
+
+## 8. Rollback
+
+**Code xấu (app lỗi sau deploy):**
+
+```bash
+cd /opt/caroduo
+git log --oneline -5          # tìm commit tốt trước đó
+git checkout <commit-tốt>
+docker compose build && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+**Dữ liệu hỏng (migration sai):**
+
+```bash
+/opt/caroduo/scripts/restore.sh /opt/caroduo/backups/<file-trước-sự-cố>.dump
+```
+
+**Kiểm chứng sau rollback:** `node scripts/health-check.mjs https://caroduo.com`
+in `4/4 tầng ok`.
+
+---
+
+## Checklist sau mỗi lần deploy
+
+```bash
+node scripts/health-check.mjs https://caroduo.com
+```
+
+- [ ] `4/4 tầng ok`
+- [ ] Mở https://caroduo.com trên điện thoại thật, tạo phòng, chơi 3 nước
+- [ ] `docker compose logs --tail=50 app` không có lỗi lặp lại
+- [ ] Backup đêm qua tồn tại và > 1KB
+
+---
+
+## Ghi chú vận hành
+
+- **Log** đã giới hạn bởi Docker (`json-file`); nếu đầy đĩa, thêm
+  `logging: { driver: json-file, options: { max-size: '10m', max-file: '3' } }`
+  cho từng service.
+- **Nâng cấp Postgres major version** không tự động — phải dump/restore, không
+  chỉ đổi tag image.
+- **Đổi `COOKIE_HMAC_SECRET`** làm mọi người chơi mất danh tính ẩn danh (cookie
+  cũ không verify được). Chỉ làm khi thật cần, và chấp nhận mất leaderboard cũ.
+- **Không commit `.env`**. Nếu lỡ commit, đổi TOÀN BỘ secret trong đó.

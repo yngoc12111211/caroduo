@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-nhin-lai",
+  "title": "Nhìn Lại – Epic Retrospective",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 7,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 7,
+  "outputs": [
+    "{implementation_artifacts}/retro-<epic-key>-<date>.md",
+    "Epic state closed."
+  ],
+  "outputs_location": "{implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-tro-giup",
+  "title": "Trợ Giúp Vibekit",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 5,
+  "outputs": [
+    "Recommendation hoặc answer in-chat."
+  ],
+  "outputs_location": "in-chat",
+  "source_inspiration": "structural-only"
+}

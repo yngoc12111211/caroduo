@@ -1,0 +1,608 @@
+current_phase: solutioning
+updated_at: '2026-11-28'
+
+project:
+  name: CaroDuo
+  slug: carodu
+  type: commercial-product
+  description: Web app chơi cờ caro online, luật Việt Nam, mobile-first, zero-friction
+
+artifacts:
+  - name: product-brief-carovi-2026-11-27.md
+    by: vibekit-tom-tat-san-pham
+    date: '2026-11-27'
+    note: Tên file còn 'carovi' (legacy), nội dung đã đổi thành CaroDuo
+  - name: product-brief-carovi-distillate.md
+    by: vibekit-tom-tat-san-pham
+    date: '2026-11-27'
+  - name: product-brief-carovi-session.yaml
+    by: vibekit-tom-tat-san-pham
+    date: '2026-11-27'
+  - name: prd.md
+    by: vibekit-tao-prd
+    date: '2026-11-28'
+    status: complete
+  - name: architecture-decision.md
+    by: vibekit-tao-kien-truc
+    date: '2026-11-28'
+    status: complete
+  - name: epics-and-stories.md
+    by: vibekit-tao-epics-va-stories
+    date: '2026-11-28'
+    status: complete
+  - name: implementation-artifacts/1-1-scaffold-repo.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'Triển khai xong. AC3/AC4/AC5/AC7 pass. AC1/AC2/AC6 chờ Docker.'
+  - name: implementation-artifacts/sprint-status.yaml
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: active
+  - name: implementation-artifacts/1-2-ci-eslint-invariant.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC1-AC7 pass, 29 test. AC8 chờ GitHub repo. Rule tự viết inv/boundaries thay cho no-restricted-imports.'
+  - name: implementation-artifacts/1-7-test-suite-rules.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 7/7, 35 test mới (258 tổng). Cổng coverage 100% cho core/rules chứng minh chặn 2 chiều. Ước lượng 3d → 1d.'
+  - name: implementation-artifacts/2-1-board-render.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 8/8, 75 test mới (333 tổng). Canvas + ResizeObserver + dpr. Kiểm bằng Chromium thật: vuông ở 320/375/768, không cuộn ngang. eslint-config-next bật, I1 vẫn chặn.'
+  - name: implementation-artifacts/2-2-double-tap-placement.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 9/9, 37 test mới (370 tổng). Máy_state thuần nhận now từ ngoài; pointerType mouse/pen = 1 click, touch = 2 lần trong 1.5s. Kiểm bằng PointerEvent trong Chromium: 0 console error.'
+  - name: implementation-artifacts/2-3-accessibility.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 10/10, 26 test mới (396 tổng). Overlay role=grid ẩn + roving tabindex + aria-live; focus ring vẽ trên canvas. Lighthouse accessibility 100. Lỗi thật: quên gắn onKeyDown vào td sau khi bỏ khỏi table.'
+  - name: implementation-artifacts/2-4-result-dialog.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 10/10, 20 test mới (416 tổng). Dialog F-18, focus trap, onResultSeen guard, đổi bên khi đấu lại. Lighthouse accessibility 100. Sửa spec: RulesetId không có trong shared ⇒ dùng blocksBothEnds.'
+  - name: implementation-artifacts/2-5-readonly-sync.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 9/9, 14 test mới (430 tổng). E2 xong 5/5. Board nhận GameState từ server, readonly ≠ inactive, client không replay/fetch. Lighthouse accessibility 100.'
+  - name: implementation-artifacts/3-1-anonymous-id.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 10/10, 49 test mới (479 tổng). Cookie httpOnly HMAC, middleware Node runtime, restore/delete endpoint. ENV1 chặn verify HTTP trên Postgres thật.'
+  - name: implementation-artifacts/3-2-create-room.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 10/10, 73 test mới (552 tổng). Mã 6 số retry 23505, 2 trục luật parity shared↔core, Renju/Swap2 chặn 400, expire room trống. ENV1 chặn happy path DB; browser không khả dụng.'
+  - name: implementation-artifacts/3-3-join-room.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 8/8, 37 test mới (589 tổng). /r/[code] SSR replay, spectator interactive=false, join form router.push, lỗi tiếng Việt, không tự join. ENV1 + browser chặn happy path.'
+  - name: implementation-artifacts/3-4-active-games.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 16 test mới (605 tổng). Homepage SSR ván dở SELECT-only, badge 7 ngày, empty state 2 nút. ENV1 chặn danh sách có ván thật.'
+  - name: implementation-artifacts/3-5-og-meta.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 4/4, 14 test mới (619 tổng). OG tĩnh 1200x630 6.5KB, metadata 5 trang riêng, env base URL. Crawler thật chờ B2 domain.'
+  - name: implementation-artifacts/3-6-room-rate-limit.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 19 test mới (638 tổng). 20 phòng/giờ/ID, 429 + Retry-After từ oldestAt, check trước ensurePlayer, migration index 004. ENV1 chặn HTTP 21 POST.'
+  - name: implementation-artifacts/4-1-ws-gateway.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 7/7, 37 test mới (675 tổng). WS auth cookie HMAC 401, hydrate DB mỗi join (Gap G1), 1 slot/player, SELECT-only, E2E WS+PGlite. ENV1 chặn standalone, p95 chưa đo.'
+  - name: implementation-artifacts/4-2-move-handler.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 27 test mới (702 tổng). commitMove validate+append optimistic WHERE move_count, tọa độ 0-based, broadcast move nhẹ + game_over, KHÔNG rate limit (4-6). Debug: NaN JSON, sai lượt, seed notation 5-in-row.'
+  - name: implementation-artifacts/4-3-optimistic-ui.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 20 test mới (722 tổng). Reducer optimistic thuần, Board vẽ pending mờ, LiveRoom WS + reconcile từ snapshot server, SSR suy màu không lộ UUID. Debug: I1 WireMessage, GameInfo thiếu player IDs.'
+  - name: implementation-artifacts/4-4-matchmaking.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 20 test mới (742 tổng). Queue RAM trong gateway, tier win rate ±20% derived, timeout 15s injectable, createMatchRoom random color. Debug: CHECK ended_at, playerA thứ tự ghép, snapshot race.'
+  - name: implementation-artifacts/4-5-ai-fallback.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 7/7, 14 test mới (756 tổng). AI heuristic thuần core/ai, flag is_ai migration 005, play_ai + reply timer 80ms, stats lọc is_ai=false. Debug: simulate opponent turn, import path, snapshot race, migrate count 5.'
+  - name: implementation-artifacts/4-6-move-rate-limit.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 5/5, 7 test mới (763 tổng). MoveRateLimiter RAM 10/5s, windowMs+now injectable, check trước validate. Debug: remaining công thức, flaky window dưới tải, listener race.'
+  - name: implementation-artifacts/5-1-reconnect.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 17 test mới (780 tổng). Backoff thuần 250ms→4s jitter, connectionReducer + awaitingResync, fast path online/visibility, resync qua join. Debug: cờ awaitingResync, helper chờ move, narrow RoomView.'
+  - name: implementation-artifacts/5-2-disconnect.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 21 test mới (801 tổng). Migration 006 disconnected_player, mark/clear/claim/sweep, sweep interval trong gateway, client banner grace. Debug: nhánh claimer là người rớt, migrate count 6, CHECK cặp disconnect.'
+  - name: implementation-artifacts/5-3-reconcile-restart.md
+    by: vibekit-tao-story
+    date: '2026-11-28'
+    status: review
+    note: 'AC 6/6, 19 test mới (820 tổng). reconcileOnStartup trước listen, graceRemainingMs thuần, join gửi peer_disconnected với grace còn lại. Debug: Promise.race reject, test 4-6 flaky dưới tải.'
+  - name: implementation-artifacts/5-4-correspondence.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 6/6, 30 test mới (850 tổng). Tạo game khi người 2 nhận ghế (POST /seat), đi nước qua POST /moves dùng chung commitMove — KHÔNG WS. Migration 007 last_move_at. SSR branch correspondence + relativeTimeVi. Debug: hookTimeout 60s do PGlite Windows, commitAiMove cũng set last_move_at, gateway đọc mode từ DB khi đóng socket.'
+  - name: implementation-artifacts/5-5-correspondence-polling.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 5/5, 19 test mới (869 tổng). GET /api/rooms/[code]/state SELECT-only trả state+status+lastMoveAtMs. correspondence-poll.ts thuần nextPollDelay/shouldRefetchOnFocus (injectable). CorrespondenceRoom setInterval 15s + visibilitychange debounce 500ms, AbortController hủy request cũ, sendingRef tạm dừng lúc POST /moves, reset state khi poll, dừng khi game over. Chưa đo ≤15s trên mạng thật (ENV1).'
+  - name: implementation-artifacts/5-6-relative-time-ui.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 4/4, 18 test mới (881 tổng). moveTimeLabel phân biệt Bạn/Đối thủ (sửa lỗi 5-4 vốn luôn nói "Đối thủ" kể cả người tự đi). formatAbsoluteVi dùng Intl vi-VN timeZone injectable (VN 19:00 / LA 05:00 cùng epoch), fallback timezone sai. CorrespondenceRoom tick 60s + title tuyệt đối, không fetch thêm. Integration: A/B/spectator cùng state nhưng nhãn khác nhau, không lộ UUID. Chưa thử trên thiết bị múi giờ thật (ENV1).'
+  - name: implementation-artifacts/6-1-ai-evaluate.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 6/6, 20 test mới (901 tổng). core/ai/evaluate.ts thuần I2: classifyThreat 8 loại (blocked_five 50đ tôn trọng luật VN), evaluateMove cộng 4 hướng + center bias, movePriority = mine + 0.9*opponent (chặn open_four > phát triển open_three, nhưng five mình > chặn five đối), evaluateBoard cho node lá 6-2. choose-move refactor dùng evaluateMove thay shapeScore private — 8 test 4-5 vẫn xanh. Không đo win-rate 40–60% (6-5).'
+  - name: implementation-artifacts/6-2-ai-minimax.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 5/5, 13 test mới (914 tổng). core/ai/minimax.ts alpha-beta depth 2, candidateLimit 10, maxNodes 6000 hard-cap. Thắng/chặn ngay xét TẤT CẢ ô trống qua engine trước khi vào cây (100/100 thay vì 90%). Tối ưu: bàn trống ⇒ trung tâm, ô ứng viên = gần quân bán kính 2 (225→40) ⇒ 699ms→74ms cho 100 lời gọi. choose-move thành wrapper mỏng. Không đo win-rate 40–60% (6-5).'
+  - name: implementation-artifacts/6-3-ai-worker-pool.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 6/6, 10 test mới (924 tổng). src/server/ai/pool.ts: createAiPool({size=2,compute?}) FIFO queue + concurrency cap + AbortSignal + AiPoolClosedError. worker.ts: minimaxMove + mulberry32(seed) (function không qua được worker boundary nên dùng seed). Gateway aiCompute injectable; main() tạo pool 2 worker thật, shutdown đóng. Test dùng compute inject không spawn thread. Smoke trên dist: 15ms/task, 6 task depth 3 ⇒ event-loop gap 2ms (Gap G3 chứng minh). Chưa đo p95 PvP thật dưới 3 ván AI (ENV1).'
+  - name: implementation-artifacts/6-4-ai-flow-excluded.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 5/5, 10 test mới (934 tổng). src/server/repo/stats.ts: AI_EXCLUDED = is_ai = false là nguồn sự thật DUY NHẤT cho 7-1/7-2; playerRecord loại AI, finishedGames gồm AI nhưng gắn isAi để gắn nhãn. Dashboard SELECT is_ai; trang /history SSR + chip vs AI (không lộ UUID). Không migration. Chưa đo WCM thật (7-2).'
+  - name: implementation-artifacts/6-5-ai-calibration.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 5/5, 14 test mới (948 tổng). AI_CALIBRATION.blunderRate=0.32 ⇒ win rate 53.8% vs người mô phỏng (script benchmark-ai.mjs, 80 ván/mức, đổi màu 50/50). blunder chỉ khi nodes>0 ⇒ thắng/chặn ngay vẫn 100%. Worker + gateway fallback dùng calibratedMove. Scrimmage chuyển ra script NGOÀI vitest (timeout 60s dưới tải PGlite 70 file). ENV1: chưa đo người thật.'
+  - name: implementation-artifacts/7-1-leaderboard-weekly.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 6/6, 15 test mới (962 tổng). weekStart UTC (CN→T2 cùng tuần), weeklyTop ORDER BY wins DESC/games ASC/player_id, myRank CTE row_number khớp top + gapToTop. recordLeaderboardForGame có AI_EXCLUDED ⇒ ván AI không tính. display_name có sẵn từ 001, API PATCH /api/player/name, trang /leaderboard SSR không lộ UUID. Gateway gọi record sau game_over (void+catch). Reset = đổi week_start, giữ lịch sử.'
+  - name: implementation-artifacts/7-2-wcm-metrics.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 5/5, 23 test mới (985 tổng). wcm_daily UPSERT theo utcDay, AI_EXCLUDED ⇒ ván AI không tính. /metrics text/plain Prometheus-lite (RED + caroduo_wcm_week), ring buffer 10k, sanitizeRoute (UUID⇒:id, 4-8 số⇒:code, bỏ query) + trần 200 nhãn ⇒ __other__. withMetrics bọc handler vì state middleware KHÔNG chia sẻ với route. Gateway đo ws:move. Verify 74 file/985 test coverage 100/100/100/100, build exit 0.'
+  - name: implementation-artifacts/7-6-deploy-production.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 6/7 (AC7 HTTPS/backup/alert thật = ENV1), 51 test mới (1077 tổng). Caddyfile.prod {$DOMAIN} KHÔNG tls internal + HSTS/3 header; docker-compose.prod.yml overlay (healthcheck app, mount prod Caddy, DOMAIN bắt buộc). /health SELECT 1 ⇒ 200 db:ok / 503 db:error / 200 db:skipped khi chưa có DATABASE_URL. backup.sh pg_dump format=custom qua compose exec -T + pg_restore --list verify + retention 14; restore.sh gõ restore; health-check.mjs 4 tầng exit 0/1/2. docs/deploy.md 9 mục đều có lệnh kiểm chứng. Verify 81 file/1077 test coverage 100/100/100/100, build exit 0 (ƒ /health).'
+  - name: implementation-artifacts/7-3-rules-page-seo.md
+    by: vibekit-tao-story
+    date: '2026-11-29'
+    status: review
+    note: 'AC 4/5 (Lighthouse thật = ENV1), 26 test mới (1026 tổng). shared/rule-sheet.ts = dữ liệu thuần, test PARITY chạy engine thật trên pattern ⇒ sửa engine mà quên trang luật là đỏ. /rules prerender tĩnh (○), JSON-LD WebPage+FAQPage, canonical. sitemap+robots chặn /r/ (mã phòng riêng tư). Thêm esbuild.jsx=automatic vào vitest để test SSR HTML.'
+
+completed_skills:
+  - vibekit-tro-giup
+  - vibekit-tom-tat-san-pham
+  - vibekit-tao-prd
+  - vibekit-tao-kien-truc
+  - vibekit-tao-epics-va-stories
+  - vibekit-tao-story
+  - vibekit-phat-trien-story
+
+decisions:
+  brand_name: CaroDuo
+  platform: Web app, mobile-first, SPA + SSR cho trang SEO
+  legal: 'Phương án B — launch quốc tế trước, không cần giấy phép G1'
+  budget: '$0-10/tháng → thực tế ~$5/tháng (Hetzner CX22)'
+  rules_vn: 'Chặn 2 đầu không thắng; chặn 1 đầu vẫn thắng (R2); overline 6+ KHÔNG tự thắng nhưng xét theo MỌI ĐOẠN CON dài 5 (R4, chốt lại 2026-11-28) ⇒ `_XXXXXX_` THẮNG, `OXXXXXXO` KHÔNG thắng — ĐÃ CHỐT bởi user'
+  rules_variants: 'Mô hình 2 trục: ruleset (vn|freestyle|standard|renju) × opening (none|swap2). v1 ship vn+freestyle+standard; renju+swap2 → v1.1. Renju bất đối xứng: Đen đúng 5 + cấm 3-3/4-4/overline, Trắng 5+ không cấm.'
+  rules_engine_model: 'RulesetSpec.black/white là LineWinRule { length, overline (wins|no-win|loss), scan (whole-run|five-subsegment), ends { open, oneBlocked, bothBlocked } }. `scan` là trục THỨ BA độc lập: VN=five-subsegment, 3 ruleset còn lại=whole-run. Không suy ra được từ overline (VN và Standard cùng no-win nhưng khác kết quả ở _XXXXXX_). Đối xứng suy ra bằng isSymmetric(), KHÔNG lưu trường. Guard implemented là type predicate ⇒ ImplementedRulesetId = vn|freestyle|standard.'
+  default_language: 'Tiếng Anh, tự phát hiện tiếng Việt'
+  revenue: 'Rewarded ads (v1) + subscription không quảng cáo (v1.5)'
+  differentiator_1: 'Luật caro Việt Nam'
+  north_star: 'Số ván hoàn thành/tuần (WCM) — mục tiêu 15.000 @ 10.000 MAU tháng 12'
+  audience_primary: 'Người Việt hải ngoại (traffic quốc tế + khao khát luật VN + sẵn sàng trả subscription)'
+
+architecture:
+  stack: 'Next.js 15 standalone + TypeScript strict + PostgreSQL 16 + ws + Docker Compose + Caddy'
+  hosting: 'Hetzner CX22 (2 vCPU, 4GB RAM, Singapore) ~$4.5/tháng'
+  realtime: 'WebSocket tự host cho PvP; polling 15s cho correspondence'
+  database: 'PostgreSQL self-host trong Docker (KHÔNG Supabase — pause sau 7 ngày idle)'
+  auth: 'Anonymous UUID trong cookie httpOnly ký HMAC-SHA256'
+  ai: 'worker_threads pool size 2 (bắt buộc — tránh chặn event loop)'
+  move_storage: 'move_log string trong bảng games (37MB/tháng vs 413MB nếu bảng moves)'
+  patterns:
+    - 'Hexagonal-lite: core/rules, core/ai, core/match là hàm thuần'
+    - 'Repository: chỉ server/repo/* chạm DB'
+    - 'Event log append-only: move_log, replay miễn phí cho F-15'
+    - 'Optimistic UI + server reconciliation'
+  db_tables: ['players', 'rooms', 'games', 'leaderboard_weekly', 'wcm_daily', 'consents']
+  db_columns_note: 'rooms có rule_set (trục A) + opening_rule (trục B) — thêm ở SC-2026-11-28-01'
+  db_schema_decisions:
+    - 'rooms.code = text + CHECK (code ~ ''^[0-9]{6}$'') — KHÔNG dùng char(6) (nhận chữ cái, đệm space)'
+    - 'rooms.code KHÔNG có UNIQUE toàn cục — dùng partial unique index WHERE status IN (''waiting'',''playing'') để tái sử dụng mã (tránh cạn 900k mã sau ~11 tháng)'
+    - 'games CÓ opening_rule (architecture thiếu) — nếu không, replay ván Swap2 sai'
+    - 'games KHÔNG có cột winner — derive từ status (black_win/white_win) + black_player/white_player. Lý do: winner ON DELETE SET NULL xung đột CHECK "thắng phải có winner" → chặn NFR-S6 xóa dữ liệu'
+    - 'players có deleted_at để anonymize (NFR-S6)'
+    - 'I6 cưỡng chế bằng DB trigger games_move_log_append_only_trg (BEFORE UPDATE, left(NEW.move_log, length(OLD.move_log)) <> OLD.move_log → RAISE EXCEPTION) — không chỉ dựa code review'
+    - 'schema_migrations(id, checksum, applied_at) — SHA-256 toàn file, phát hiện drift trước khi apply'
+    - 'move_count smallint + CHECK BETWEEN 0 AND 361 (19x19 max)'
+    - 'pg nằm trong dependencies (KHÔNG phải devDependencies) vì scripts/migrate.mjs cần nó lúc runtime production'
+    - 'Docker stage 4 riêng tên migrator — cài pnpm install --prod từ lockfile. KHÔNG COPY node_modules/pg vào runner: pnpm dùng symlink + pg cần 5 package con → gãy'
+    - 'docker-compose service migrate có profiles: [tools] để không tự chạy khi up; chạy bằng docker compose run --rm migrate'
+    - 'tsconfig.json include tests/**/*.ts — nếu không, pnpm typecheck bỏ qua test và lỗi type trong test lọt CI'
+    - 'Db interface có exec() riêng vì multi-statement không chạy qua extended protocol (query)'
+  rules_decisions:
+    - 'R4 chốt lại: VN quét MỌI đoạn con dài 5 (không phải chuỗi dài nhất) ⇒ _XXXXXX_ THẮNG, OXXXXXXO KHÔNG thắng. Lý do: giữ đúng tinh thần "chặn 2 đầu" — chỉ thua khi CẢ HAI đầu bị chặn'
+    - 'LineWinRule.scan (whole-run|five-subsegment) là trường riêng, không suy ra từ overline — VN và Standard cùng overline:no-win nhưng khác kết quả ở _XXXXXX_'
+    - 'overline có 3 giá trị (wins|no-win|loss) không phải boolean — Renju-Đen đi overline là THUA NGAY, khác "không thắng"'
+    - 'black và white dùng CHUNG reference khi đối xứng (không thể sửa một bên mà quên bên kia); Renju dùng hai object riêng'
+    - 'isSymmetric() suy ra bằng so GIÁ TRỊ từng trường, không lưu trường symmetric (bài học cột winner ở story 1-3)'
+    - 'Guard implemented là type predicate (id is ImplementedRulesetId) — nếu chỉ boolean trần thì "renju" vẫn truyền được vào code chưa implement. Kiểm chứng 2 chiều bằng @ts-expect-error'
+    - 'ImplementedRulesetId suy ra từ cờ bằng mapped type, KHÔNG viết tay danh sách — một nguồn sự thật duy nhất'
+    - 'src/core phải thêm vào tsconfig.server.json include, nếu không build:ws không emit dist/core và server chết lúc runtime'
+    - 'AC3 kiểm bằng tests/unit/ac3-type-proof.ts (@ts-expect-error) chứ không dùng file tạm — bằng chứng phải tồn tại lâu dài'
+  core_rules_files:
+    - 'src/core/rules/types.ts — kiểu engine, chỉ import type từ ../../shared/types'
+    - 'src/core/rules/rulesets.ts — RULESETS, OPENING_RULES, guard, isSymmetric, winRuleFor'
+    - 'src/core/rules/detect-outcome.ts — detectOutcome (có guard) + detectOutcomeForSpec (tầng thấp)'
+    - 'src/core/rules/notation.ts — encodeMove/decodeMove/parseMoveLog, MoveLogCorruptError'
+    - 'src/core/rules/engine.ts — initialState, applyMove/applyMoveForSpec, replay/replayForSpec'
+    - 'src/shared/types.ts — PLAYERS, BOARD_SIZES, GAME_STATUSES, Player, Board, Move, GameState'
+  move_log_format:
+    format: 'ĐÚNG 3 ký tự mỗi nước: <cột A..S><hàng 2 chữ số 01..19>. Ví dụ H08, S19, A01.'
+    base: '1-BASED cho hàng và cho hiển thị cột. Engine 0-based; quy ước chuyển đổi nằm DUY NHẤT ở notation.ts.'
+    why_fixed_length: 'Biến độ dài (H8/J10) KHÔNG phát hiện được log cụt: "H8J1" là J1 hay J10 bị cắt? Log hỏng sẽ replay thành ván KHÁC mà không báo lỗi. Độ dài cố định cho length % 3 !== 0 → chặn ngay trước khi parse.'
+    no_player_field: 'Log KHÔNG chứa ai đi. Người đi suy ra từ state.turn ⇒ định dạng không thể diễn đạt thứ tự lượt sai (loại bỏ một lớp tấn công ở tầng dữ liệu).'
+    column_letters: 'A..S liên tục, GIỮ chữ I (không bỏ như cờ vua quốc tế).'
+    size: '361 nước = 1083 ký tự. Đo thật: replay 0,7–1,9 ms.'
+  engine_decisions:
+    - 'Thứ tự kiểm tra applyMove: game_over → out_of_bounds → not_your_turn → occupied. out_of_bounds PHẢI trước occupied: board[20] là undefined, .map trên đó throw.'
+    - 'Phải kiểm Number.isInteger cho row/col: board[7.5] trả undefined chứ không throw, NaN >= boardSize là false ⇒ cả hai lọt qua nếu chỉ so sánh số học. Toạ độ này đến từ JSON qua WebSocket nên là input có thật.'
+    - 'detectOutcome phải gọi SAU khi đặt quân lên board. Gọi trước ⇒ đếm thiếu 1 quân ⇒ mọi ván đều continue, không bao giờ có người thắng.'
+    - 'Ván kết thúc thì turn KHÔNG đổi — turn nghĩa là "ai đi tiếp", ván xong thì không có tiếp. Giữ nguyên tránh UI hiện "đến lượt bạn" trên màn hình kết quả.'
+    - 'Structural sharing: chỉ copy HÀNG bị ảnh hưởng, các hàng khác giữ nguyên reference. Hệ quả tự nhiên của bàn bất biến, cho phép React.memo bỏ qua 14/15 hàng. Test dùng toBe để khẳng định.'
+    - 'replay THROW MoveLogCorruptError (khác applyMove trả Result): log hỏng = dữ liệu đã ghi sai (bug tầng ghi, migration, can thiệp DB) ⇒ phải nổi lên ầm ĩ. Nuốt lỗi ⇒ người chơi thấy bàn cờ KHÁC mà không có thông báo.'
+    - 'replayForSpec/applyMoveForSpec export riêng để story 1-8 (Renju) chỉ cần bật implemented:true, không sửa engine.'
+    - 'initialState luôn turn=black (R7). Swap2 sẽ cần initialState riêng vì nó đổi cả thứ tự lẫn người đi (story 1-9).'
+  rules_insights:
+    - 'OXXXXXO CHỈ đạt được bằng cách ĐIỀN VÀO GIỮA (qua thế trung gian OXX_XXO). Nếu Đen đi 5 quân liền từ một phía, nước thứ 5 đã là OXXXXX_ ⇒ VN thắng NGAY (R2), Trắng không kịp chặn đầu thứ hai. Đây là lý do thực tế "chặn hai đầu" hiếm gặp.'
+    - 'Hệ quả: trên bàn ĐẦY, VN KHÔNG BAO GIỜ THẮNG (mọi đầu đều bị chặn ⇒ R3). Standard/Free-style vẫn thắng. Không phải bug.'
+  architecture_doc_defects_fixed:
+    - 'P1 applyMove mẫu: thiếu tham số player; status: outcome sai kiểu (DetectedOutcome ≠ GameStatus); không kiểm out_of_bounds; đổi turn cả khi ván kết thúc. ĐÃ SỬA ở story 1-6.'
+    - 'P3 replay mẫu: regex .{2,3} HỎNG thật — "H8J8H9O15".match(/.{2,3}/g) cho ["H8J","8H9","O15"]; và ruleset.boardSize KHÔNG TỒN TẠI (board size là trục độc lập). ĐÃ SỬA ở story 1-6.'
+  next_story_notes:
+    '1-5': 'XONG — detect-outcome.ts với detectOutcome + detectOutcomeForSpec.'
+    '1-6': 'XONG — notation.ts + engine.ts. AQ4 đã trả lời (replay 361 nước < 2ms).'
+    '1-7': 'XONG — tests/unit/rules-truth-table.test.ts (35 test) + vitest.config.ts + cổng coverage 100%. Bảng chân lý là tài liệu sống của luật: đọc file này hiểu R1–R8 trong 2 phút. Khi sửa engine, dòng đỏ = biết ngay luật nào hỏng.'
+    '2-1': 'XONG — Board Canvas + geometry + draw. eslint-config-next đã bật (chỉ core-web-vitals). Trang xem thử ở /board.'
+    '2-2': 'XONG — placement.ts (máy_state thuần, now từ ngoài) + usePlacement (stateRef vì 2 chạm cùng tick) + drawPreview (rgba, vẽ sau drawBoard). 37 test + kiểm bằng PointerEvent trong Chromium.'
+    '2-3': 'XONG — overlay DOM ẩn (opacity:0, pointer-events:none) chứa table role=grid 15×15. Roving tabindex: đúng 1 ô tabindex=0, mũi tên dừng biên KHÔNG wrap, rAF refocus td mới sau setState (otherwise focus ở ô cũ). Enter/Space đi chung onPlace với pointerType mouse. aria-live polite luôn trong DOM. Focus ring vẽ ở canvas vì ring CSS bị ẩn theo opacity. Không dùng jsdom — kiểm bằng browser.press + CSSOM + Lighthouse.'
+    '2-4': 'XONG — dialog F-18. describeResult(status, viewer, blocksBothEnds, stoneCount) ở shared/ — KHÔNG nhận RulesetId vì nó nằm ở core/rules (I1). Escape/backdrop KHÔNG đóng (WCM tính khi bấm xem). onResultSeen guard useRef theo resultId chống StrictMode. Dialog render ở TRANG, Board chỉ nhận inactive => inert. Chừa slot beforeActions cho ads 7-5. Chưa ghi DB/leaderboard/WCM — chỉ callback cho 7-1/7-2.'
+    '2-5': 'XONG — E2 khép lại 5/5. Board nhận state?:GameState (additive; board giờ optional + EMPTY_BOARD fallback). lastMoveOf/announcementOf/isFinished ở board-view-state.ts thuần. Server dựng state bằng replay ở core, gửi xuống; client KHÔNG replay (I1), KHÔNG fetch/polling. readonly (interactive=false) KHÁC inactive (2-4): vẫn đọc/focus được, chỉ chặn đặt quân. Ván ended tự khóa nhưng vẫn trong tree. Route /board/readonly.'
+    '3-1': 'XONG — anonymous ID. Cookie httpOnly + HMAC-SHA256 là nguồn sự thật; localStorage CHỈ là hint khôi phục qua POST /api/session/restore (server kiểm DB rồi tự ký lại). Header x-caroduo-player do middleware set, LUÔN là UUID thuần ở cả 2 nhánh, client gửi header giả bị xóa. Next 15.5 middleware CHẠY NODE RUNTIME (runtime:nodejs) vì node:crypto không có ở Edge. Xóa dữ liệu = anonymize (deleted_at + xoá consents, GIỮ games/leaderboard). DB lazy create ở repo, middleware KHÔNG ghi DB. Chưa test HTTP restore/delete trên Postgres thật (ENV1).'
+    '3-2': 'XONG — tạo phòng. Mã 6 số crypto.randomInt + retry 23505 tối đa 5 (partial index idx_rooms_code_active cho tái dùng mã của phòng expired/finished). 2 trục luật khai báo ở shared/room-options + TEST PARITY với core/rules (giữ I1/I2). Renju/Swap2 disabled ở UI + API trả 400 not_implemented nhưng DB CHECK vẫn nhận để v1.1 bật không migration. URL từ request.nextUrl.origin, KHÔNG tin body. Không có PATCH — đổi luật = tạo phòng mới. expire = UPDATE status expired (giữ row), condition waiting + quá expires_at + NOT EXISTS games. Story này KHÔNG tự join phòng (3-3 lo). Happy path DB chưa verify vì ENV1.'
+    '3-3': 'XONG — vào phòng. /r/[code] LÀ SERVER COMPONENT: buildRoomView (SELECT-only) → replay move_log ở server → render Board; KHÔNG fetch client, KHÔNG spinner, KHÔNG tự join (4-1 lo). Nhập mã /join = client normalize + router.push, KHÔNG gọi API. Spectator = Board interactive=false (vẫn đọc được bàn, khác inactive). RoomView discriminated union: waiting/playing/finished/expired/not_found/unsupported_rule/corrupt_log — mỗi kind có banner tiếng Việt, không 500 trần. move_log format 3 ký tự A01..S19 (H08J08, KHÔNG phải H8J8; cột J=9). Không render UUID đối thủ. Happy path DB chưa verify (ENV1).'
+    '3-4': 'XONG — trang chủ danh sách ván dở. SSR dùng await headers() từ next/headers (page props KHÔNG có headers) lấy playerId từ middleware 3-1. findOngoingGames SELECT-only JOIN rooms lấy code, LIMIT 20, KHÔNG ensurePlayer, KHÔNG replay bàn. turn từ move_count % 2 (v1 opening=none), badge stale >=7 ngày so với now(). Empty state: Tạo phòng active + Chơi ngay DISABLED (matchmaking là 5-2). ENV1 thiếu DATABASE_URL ⇒ empty state thay vì 500. Link dùng lại /r/<code> của 3-3.'
+    '3-5': 'XONG — OG meta tĩnh. public/og-cover.png 1200×630 (6558 bytes) sinh bằng scripts/generate-og.mjs thuần zlib (không dependency). shared/og-meta.ts OG_PAGES + ogMetadata(key), metadataBase = NEXT_PUBLIC_SITE_URL fallback https://caroduo.com. 5 trang metadata RIÊNG (/join, /new-room, /r/[code], /board, /). generateMetadata KHÔNG query DB, không lộ UUID/trạng thái. /r/abc 404 ⇒ OGP fallback + robots noindex (đúng). Crawler thật chờ B2 domain. Debug: Windows PowerShell Set-Content làm mojibake tiếng Việt — dùng tool write hoặc node utf8.'
+    '3-6': 'XONG — rate limit tạo phòng F-20 AC2. Đếm TRỰC TIẾP từ rooms.created_by trong cửa sổ 1h (KHÔNG Redis/counter/bảng mới), index 004 (created_by, created_at DESC). Ngưỡng 20 ⇒ phòng 21 trả 429 + Retry-After tính từ min(created_at) trong cửa sổ. Check TRONG route sau validate, TRƯỚC ensurePlayer — body lỗi không tiêu quota, request bị chặn không tạo row players. Client form đã có nhánh body.note ⇒ tự hiện banner tiếng Việt, KHÔNG cần sửa. Race check-then-insert chấp nhận v1; move rate limit (F-20 AC3) là 4-6. ENV1 chặn HTTP 21 POST.'
+    '4-1': 'XONG — WS gateway. auth ở HTTP upgrade bằng cookie caroduo_pid verify HMAC chung verifyPlayerId(3-1), KHÔNG tin query/header client, sai ⇒ 401 TRƯỚC upgrade. createGateway({db,config,port}) injectable; join LUÔN buildRoomView(db,code) — RAM registry CHỈ cache subscribers, DB là nguồn sự thật ⇒ restart gateway không treo ván (Gap G1). Protocol union ping/join/leave ↔ pong/snapshot/peer_joined/peer_left/error. 1 socket/player; join lại terminate socket cũ. SELECT-only, KHÔNG tạo game. peer CHỈ gửi count, KHÔNG UUID. E2E WS thật + PGlite 10 test chạy port 0. p95 <200ms chưa đo (cần CX22). Chạy standalone cần DATABASE_URL (ENV1).'
+    '4-2': 'XONG — Move handler. commitMove(db,{gameId,playerId,col,row,expectedMoveCount}): SELECT game → replayForSpec server → validate color/turn/ô trống/status → encodeMove chunk 3 ký tự → applyMoveForSpec → UPDATE ... WHERE move_count=expected RETURNING (optimistic, AC3) + trigger I6 append-only. Client gửi col/row 0-based KHÔNG tin playerId/notation. Gateway track gameIds(code→gameId) lúc join, broadcast move nhẹ {code,col,row,player,moveNumber,outcome} + game_over {winner,reason}; MoveError map tiếng Việt. 27 test mới (702 tổng). Không rate limit 10 nước/5s (4-6), không disconnect tracking (5-1).'
+    '4-4': 'XONG — Ghép trận. Queue RAM TRONG gateway (1 instance self-hosted, restart mất queue chấp nhận v1). tierOf = round(wins/played*10) ∈ [0..10], ±2 tier ≈ ±20%, pickOpponent ưu tiên chênh nhỏ rồi chờ lâu; sau 7.5s nới ngưỡng ⇒ ghép < 15s. playerStats DERIVED từ games (KHÔNG cột wins). createMatchRoom: createRoom retry mã + INSERT game status playing + UPDATE rooms, random color injectable. Protocol match/match_cancel ↔ match_queued/matched/match_timeout/match_cancelled; timeout 15s injectable, clear trên cancel/close/matched. playerA LUÔN người vào queue trước. 20 test mới (742 tổng). Không AI (4-5).'
+    '7-6': 'XONG (chờ ENV1 deploy thật) — Production config. ⚠️ Caddyfile hiện tại LÀ DEV (localhost + tls internal): prod dùng Caddyfile.prod qua overlay docker-compose.prod.yml, site address {$DOMAIN}, KHÔNG tls internal (cert tự ký = người chơi bỏ đi), HSTS max-age=31536000 KHÔNG preload (chưa submit domain), X-Content-Type-Options/X-Frame-Options/Referrer-Policy/Permissions-Policy + -Server, hidden path chặn *.dump/*.sql, handle /ws* TRƯỚC fallback. 5 service base (có migrate profile tools chạy 1 lần) — KHÔNG phải 4. /health = GET dynamic route: repo/health.ts dbHealthy() chạy SELECT 1 catch ⇒ error KHÔNG throw; route trả 200 db:ok / 503 db:error / 200 db:skipped (khi DATABASE_URL rỗng — đúng ENV1, app tĩnh vẫn phục vụ); no-store; KHÔNG version/hostname. Backup host-side: pg_dump --format=custom QUA docker compose exec -T db (không cài client host, password không lộ ra ps), chmod 600 file/700 dir, file <1024 byte = hỏng, pg_restore --list verify TRƯỚC retention 14 (backup không verify = backup giả). restore.sh bắt gõ restore, verify trước stop app+ws, restart + SELECT count(*). health-check.mjs check 4 tầng: /health, /rules keyword Luật caro, /metrics keyword caroduo_wcm_week, /robots.txt keyword Sitemap — exit 0/1/2, KHÔNG dependency. ⚠️ HAI LỖI KHI TEST: (1) detect CLI bằng file://${argv[1].replace(/\\/g,"/")} ⇒ file://C:/... thiếu dấu / trên Windows ⇒ dùng pathToFileURL(argv[1]).href; (2) execFileSync chạy CLI trong worker vitest CHẶN event loop ⇒ server test không trả lời ⇒ 4/4 HỎNG giả ⇒ dùng execFile async. Không có bash trên Windows nên test backup bằng kiểm if/fi + LF, bash -n để trên VPS. 51 test mới (1077 tổng). Verify 81 file/1077 test coverage 100/100/100/100, build exit 0 (ƒ /health). docs/deploy.md 9 mục 0..8 MỖI mục có lệnh kiểm chứng, nhấn mạnh DNS trước compose (Let''s Encrypt fail challenge nếu chưa trỏ) + diễn tập restore NGAY. Story review KHÔNG done: AC7 HTTPS thật/backup đêm đầu/alert khi kill container cần Docker+VPS+domain (ENV1), ENV2 Git chưa cài ⇒ chưa commit/snapshot.'
+    '7-3': 'XONG — Trang luật + SEO (F-17). src/shared/rule-sheet.ts: RULE_ROWS (R1..R8, pattern X/O/_ 5-8 ký tự, outcome win/no-win/draw/info), COMPARISON_ROWS (5 tình huống × 4 luật), RULESET_SUMMARIES (4 luật, available khớp implemented), parsePattern, outcomeLabel — literal ở shared vì I1/I2 cấm shared import core. tests/unit/rule-sheet.test.ts DỰNG BÀN THẬT từ pattern rồi chạy detectOutcomeForSpec ⇒ trang luật KHÔNG THỂ lệch engine: _XXXXX_ win, OXXXXX_ win (R2), OXXXXXO no-win (R3), _XXXXXX_ VN win/Standard no-win (R4), Free-style win. src/app/rules/page.tsx: SSR tĩnh, đúng 1 h1 + 5 h2, bảng có caption + scope col/row, minh hoạ CSS border-radius:50% (KHÔNG ảnh ⇒ crawler đọc được, không asset pipeline), JSON-LD @graph WebPage + FAQPage (chỉ câu win/no-win, bỏ R7/R8 info), canonical /rules, robots index. og-meta key rules. src/app/sitemap.ts (/ , /rules, /leaderboard, /join) + src/app/robots.ts (allow /, disallow /api/ /metrics /r/) — /r/ chặn 2 lớp vì mã phòng riêng tư, index là phơi ván người khác. HẠ TẦNG: vitest esbuild mặc định classic runtime ⇒ ReferenceError React is not defined khi renderToStaticMarkup; thêm esbuild:{jsx:"automatic"} vào vitest.config.ts (không ảnh hưởng Next build). 26 test mới (1026 tổng). Verify 77 file/1026 test coverage 100/100/100/100, build exit 0 (○ /rules, ○ /robots.txt, ○ /sitemap.xml). Smoke next start: title/h1/desc/canonical/R1-R8/so sánh/JSON-LD đều đúng. ⚠️ Lighthouse SEO ≥95 CHƯA đo (cần Chrome + domain thật, B2). ⚠️ Chưa có hreflang — v1 chỉ tiếng Việt dù launch quốc tế; làm bản EN phải thêm alternates.languages.'
+    '7-2': 'XONG — WCM + /metrics (NFR-O3/O4). src/server/repo/wcm.ts: utcDay(at)=toISOString().slice(0,10) UTC, recordWcm(db,gameId,endedAt) SELECT games WHERE is_ai=false (AI_EXCLUDED từ 6-4) AND status IN (black_win,white_win,draw) rồi UPSERT wcm_daily(day,matches) ⇒ ván AI/chưa xong trả false, không tăng. wcmForDay, wcmForWeek dùng weekStart() import từ leaderboard 7-1 (KHÔNG viết lại). src/server/repo/metrics.ts: ring buffer MAX_SAMPLES=10000 durations, requests/errors(>=500)/byRoute. sanitizeRoute BẮT BUỘC: UUID_RE⇒:id, CODE_SEGMENT_RE /\\d{4,8}⇒:code, split("?")[0], slice 80 — nếu chỉ slice thì mỗi request /api/rooms/<uuid> tạo nhãn mới ⇒ nổ cardinality RAM + /metrics công khai phơi UUID/mã phòng. MAX_ROUTES=200, vượt thì gom __other__. src/server/repo/metrics-wrap.ts withMetrics(route,handler) — BỌC HANDLER chứ KHÔNG middleware: middleware Next chạy bundle runtime riêng, module state không chia sẻ với route /metrics ⇒ số luôn 0. Đã áp /api/rooms + /api/rooms/[code]/state; WS move tự ghi route ws:move (200/400/409/429/500). src/app/metrics/route.ts GET text/plain force-dynamic, DB chưa cấu hình ⇒ wcm=0 vẫn 200. Gateway: recordWcm cạnh recordLeaderboardForGame sau game_over, void+catch. 23 test mới (985 tổng). Verify 74 file/985 test coverage 100/100/100/100, build exit 0 (ƒ /metrics). ⚠️ Bộ đếm RAM per-process: restart về 0, không gộp nhiều instance — đúng v1 1 VPS; scale ngang phải đổi Prometheus thật.'
+    '7-1': 'XONG — Leaderboard tuần (F-14). src/server/repo/leaderboard.ts: weekStart(now)=thứ Hai 00:00 UTC (dùng Date.UTC + (day+6)%7, KHÔNG timezone local), weeklyTop(db,now,limit=50,viewerId) ORDER BY wins DESC, games ASC, player_id ASC, myRank(db,pid,now) CTE row_number CÙNG tiêu chí ⇒ rank khớp, gapToTop = wins(rank50)-wins(you) clamp≥0, inTop. recordGameResult UPSERT (week_start,player_id) wins/games. recordLeaderboardForGame(db,gameId,winner,endedAt) query games ... WHERE is_ai=false (dùng AI_EXCLUDED từ 6-4) ⇒ ván AI trả false. Reset tuần = PK partition theo week_start, KHÔNG xoá ⇒ lịch sử tự giữ. src/server/repo/names.ts: normalizeDisplayName trim+chặn control+max24+rỗng⇒null. players.display_name có sẵn từ 001 (KHÔNG cần migration 008 như spec ban đầu). API PATCH /api/player/name lấy playerId từ PLAYER_HEADER middleware. Trang /leaderboard SSR top50 + rank bạn + link; og-meta key leaderboard. Gateway sau broadcast game_over: void recordLeaderboardForGame(...).catch(logError) — không await để không trễ broadcast. View có playerId để tính isYou nhưng KHÔNG render ra HTML. 15 test mới (962 tổng). Verify 71 file/962 test coverage 100/100/100/100, build exit 0. Chưa test E2E gateway→bảng tăng (helper đã test trực tiếp). 7-2 WCM dùng chung AI_EXCLUDED.'
+    '6-5': 'XONG — AI calibration (F-12 AC2). core/ai/benchmark.ts playScrimmage(black,white,{ruleset,boardSize,maxPlies,firstPlayer}) chạy MỌI nước qua applyMoveForSpec (engine nguồn sự thật, luật VN đúng). core/ai/average-player.ts: averagePlayerMove(state,rng,opts) thắng ngay 95%, chặn 85%, top-3 trọng số [0.65,0.25,0.10] + chặn 0.6×; seededRng mulberry32. core/ai/calibration.ts: AI_CALIBRATION={depth:2,candidateLimit:10,maxNodes:6000,blunderRate:0.32}; calibratedMove(state,opts) gọi minimaxMove rồi blunder (chọn nước top-4 KHÁC nước tốt nhất) CHỈ khi nodes>0 VÀ không còn nước thắng/chặn ngay ⇒ F-12 AC3/AC4 vẫn 100%. minimax.ts export candidateMoves + constants. Worker.ts + gateway fallback đổi sang calibratedMove (profile có tác dụng production). ĐO: node scripts/benchmark-ai.mjs trên dist, 80 ván/mức đổi màu 50/50: rate 0⇒81.3%, 0.2⇒60%, 0.3⇒48.8%, 0.32⇒53.8% (CHỌN), 0.4⇒50%, 0.5⇒41.3%. ⚠️ NGƯỜI MÔ PHỎNG, không phải người thật (ENV1) — cần đo lại sau launch. Scrimmage KHÔNG nằm trong vitest: thử 60/40/12 ván đều timeout 60s dưới tải 70 file PGlite + nghẽn RPC worker onTaskUpdate, dù chạy riêng ~9s; chuyển hẳn ra script. 14 test mới (948 tổng). Verify 70 file/948 test coverage 100/100/100/100, build exit 0. Nếu data thật AI thắng >60% ⇒ chỉ tăng blunderRate, không đụng engine/evaluate.'
+    '6-4': 'XONG — AI game flow excluded + nhãn vs AI (F-11 AC2/AC3). src/server/repo/stats.ts: AI_EXCLUDED = is_ai = false — HẰNG DUY NHẤT, leaderboard 7-1 + WCM 7-2 BẮT BUỘC import, KHÔNG tự viết WHERE riêng. playerRecord(db,pid): wins/losses/draws CHỈ ván người (thắng AI không tăng wins). finishedGames(db,pid,limit=30): ván ĐÃ KẾT THÚC gồm CẢ ván AI (người cần thấy lịch sử) nhưng mỗi dòng có isAi để UI gắn nhãn; result tính từ góc nhìn người; không trả UUID player/đối thủ (chỉ id game làm key); sort ended_at DESC NULLS LAST. OngoingGameView thêm isAi; dashboard SELECT g.is_ai. /history SSR SELECT-only render chip vs AI · không tính xếp hạng, chỉ Đen/Trắng + Thắng/Thua/Hòa, có link từ trang chủ. og-meta thêm key history. Không migration (is_ai từ 005, ended_at từ 001). 10 test mới (934 tổng). Chưa đo WCM thật (7-2).'
+    '6-3': 'XONG — AI worker pool (Gap G3, NFR-P3). src/server/ai/pool.ts: createAiPool({size=2, workerPath?, compute?}) ⇒ {compute(req,signal?), stats(), close()}. Lane = 1 worker (hoặc closure compute khi test), queue FIFO chung, tối đa size task chạy đồng thời. compute(): reject AiPoolClosedError nếu đã close, AiAbortedError nếu signal aborted; abort task đang CHỜ ⇒ loại khỏi queue không chiếm worker; task đang chạy thì để xong rồi bỏ kết quả. close() reject task chờ + terminate worker, idempotent. worker.ts: parentPort.on message → runAiRequest (minimaxMove), rng = mulberry32(rngSeed) vì function không structured-clone qua thread; chỉ đăng ký listener khi parentPort≠null nên import được từ unit test. Gateway: GatewayDeps.aiCompute?(state,ruleset) ⇒ Promise<Position|null>; KHÔNG truyền ⇒ fallback chooseMove inline (13 test WS cũ không spawn thread); main() tạo pool 2 worker thật + truyền aiCompute, shutdown đóng pool. Smoke trên dist: 1 task 15ms, 3 song song OK, 6 task depth 3 ⇒ max event-loop gap 2ms ⇒ inline sẽ chặn hàng trăm ms, pool giữ PvP p95<200ms. 10 test mới (924 tổng). Chưa đo p95 PvP thật dưới tải 3 ván AI (ENV1).'
+    '6-2': 'XONG — AI minimax + alpha-beta (F-12). core/ai/minimax.ts HÀM THUẦN I2: minimaxMove(state,{ruleset,depth=2,maxNodes=6000,candidateLimit=10,rng}) ⇒ {move,nodes}. 3 tầng: (1) thắng ngay + (2) chặn ngay xét TẤT CẢ ô trống qua applyMoveForSpec (engine = nguồn sự thật) ⇒ 100/100 thay vì 90%; (3) alpha-beta depth 2 trên top-N theo movePriority, node lá evaluateBoard, sentinel ±1M cho thắng/draw=0. Tối ưu quan trọng: bàn trống ⇒ trung tâm ngay (không dựng cây 225 ô), ô ứng viên = GẦN quân đã có bán kính 2 (225→40 ở trung cuộc, bán kính 2 để không bỏ nước nhảy tạo threat kép) — bước thắng/chặn VẪN xét tất cả ô trống nên AC không suy giảm; 100 lời gọi 699ms→74ms. Tie-break movePriority + rng injectable. choose-move.ts thành wrapper mỏng giữ chữ ký 4-5 (thêm depth/maxNodes optional). 13 test mới (914 tổng). Chưa đo win-rate 40–60% vs người (6-5).'
+    '6-1': 'XONG — AI evaluate heuristic (F-12). src/core/ai/evaluate.ts HÀM THUẦN I2 (chỉ import shared/types): DIRECTIONS 4 hướng, THREAT_KIND 8 loại, THREAT_SCORE (five 1M / open_four 100k / four 10k / open_three 3k / three 300 / open_two 100 / blocked_five 50 / none 0). blocked_five = 5 mà CẢ 2 đầu bị chặn ⇒ KHÔNG thắng theo luật VN (D2). classifyThreat(length, openEnds), threatAt (threat cao nhất 4 hướng), evaluateMove (threat + center bias, ô chiếm ⇒ -Infinity), movePriority = mine + 0.9*opponent (hệ số 0.9: five mình 1M > five đối 900k; open_four đối 90k > open_three mình 3k), evaluateBoard cho node lá 6-2 (opponentWeight injectable, weight=1 phản đối xứng). KHÔNG import engine — evaluate là ước lượng, engine vẫn là nguồn sự thật. choose-move.ts refactor: bỏ shapeScore private + DIRECTIONS + board type, dùng evaluateMove; emptyCells lấy state.boardSize (đúng bàn 19×19). Logic thắng/chặng bằng engine GIỮ NGUYÊN ⇒ 8 test 4-5 vẫn xanh. 20 test mới (901 tổng).'
+    '5-6': 'XONG — Relative time UI + timezone (F-09 AC4). shared/relative-time.ts: moveTimeLabel(lastPlayer, viewer, ms, now) ⇒ "Bạn/Đối thủ đã đi X trước." (sửa lỗi 5-4 luôn ghi "Đối thủ" ngay cả khi chính người xem vừa đi), spectator (viewer=null) ⇒ "Đối thủ". formatAbsoluteVi(ms, tz?) dùng Intl.DateTimeFormat vi-VN dateStyle:medium timeStyle:short — epoch ms là UTC tuyệt đối, KHÔNG tự cộng giờ nên miễn DST; cùng epoch 2026-07-01T12:00Z ⇒ VN 19:00, LA 05:00, UTC 12:00. timezone sai ⇒ fallback hệ thống không crash. CorrespondenceRoom: timeLine dùng moveTimeLabel, setInterval 60s chỉ set nowTick (KHÔNG fetch thêm — poll 15s của 5-5 lo dữ liệu), <p title> mốc tuyệt đối. Không sửa /r/[code] vì đã truyền playerColor+lastMoveAtMs+state ⇒ SSR và hydrate cùng nhãn. 18 test mới (881 tổng).'
+    '5-5': 'XONG — Polling correspondence. GET /api/rooms/[code]/state SELECT-only (buildRoomView replay + findLastMoveAtMs), CHỈ cho phòng correspondence, response KHÔNG lộ UUID/playerId. client/room/correspondence-poll.ts: POLL_INTERVAL_MS 15000 + FOCUS_DEBOUNCE_MS 500, nextPollDelay/shouldRefetchOnFocus thuần injectable (pattern reconnect). CorrespondenceRoom: setInterval poll + visibilitychange refetch ngay khi tab ẩn ≥500ms, AbortController hủy request trễ, sendingRef tạm dừng trong lúc POST /moves, dispatch reset thay serverState (KHÔNG tự replay I1), dừng hẳn khi status≠playing/unmount. 19 test mới (869 tổng). Chưa đo 15s trên mạng thật (ENV1).'
+    '5-4': 'XONG — Correspondence mode (F-09). Phòng waiting chưa có game ⇒ SSR hiện nút CorrespondenceSeat → POST /api/rooms/[code]/seat: joinCorrespondenceGame tạo game + 2 slot TRONG 1 transaction (UPDATE rooms WHERE waiting AND NOT EXISTS game chặn double), màu joiner do server randomInt(0,2). Đi nước qua POST /api/rooms/[code]/moves dùng CHUNG commitMove 4-2 (KHÔNG WS, trả GameState server replay, 400/403/409 map MoveError). Migration 007 games.last_move_at + backfill, set ở commitMove VÀ commitAiMove. shared/relative-time.ts thuần + SSR findLastMoveAtMs (SELECT-only). Gateway close đọc mode từ DB (không registry) ⇒ KHÔNG markDisconnected ván correspondence. expireStaleRooms không đụng ván playing ⇒ sống ≥7 ngày. 30 test mới (850 tổng). Debug: hookTimeout 30→60s do PGlite Windows, seed thắng phải H08A08I08B08J08C08K08D08+L08. Chưa verify HTTP thật với Postgres (ENV1).'
+    '5-3': 'XONG — Reconcile sau WS restart (Gap G2). repo/disconnects.ts thêm disconnectedAtMs (EXTRACT(EPOCH)*1000) + graceRemainingMs THUẦN (max(0, ...)) + reconcileOnStartup uỷ quyền sweepAbandonedGames. gateway: reconcile ĐỒNG BỘ TRƯỚC listen() (crash-loop không treo ván), lỗi reconcile chỉ log không chặn listen; join tính pendingPeerDisconnected = grace CÒN LẠI và gửi peer_disconnected SAU snapshot (không reset 60s sau restart vì không có event close nào). 19 test mới (820 tổng). Cũng sửa test 4-6 flaky: bỏ sleep 300ms, poll MOVE_RATE_LIMITED tới 10s. Cần Git để commit (ENV2).'
+    '5-2': 'XONG — Đối thủ mất kết nối. Migration 006 thêm games.disconnected_player (001 đã có disconnected_at nhưng KHÔNG biết ai rớt ⇒ sweep sau restart không suy được người thắng) + CHECK cặp cùng NULL/cùng có. repo/disconnects.ts: markDisconnected (bỏ qua ván AI/đã kết thúc/ngoài ván, không ghi đè), clearDisconnected (chỉ xoá dấu của chính mình), claimDisconnectWin (grace 60s + claimer KHÔNG phải người đang rớt, kiểm trong 1 UPDATE nguyên tử), sweepAbandonedGames (10 phút, idempotent). Gateway hook close/join + claim_win + setInterval sweep 60s (unref, clear khi close). Client banner đếm ngược + 2 nút. 21 test mới (801 tổng). Grace/sweep chỉ verify bằng injectable (ENV1).'
+    '5-1': 'XONG — Reconnect. client/room/reconnect.ts THUẦN: backoffDelay 250ms×2 chặn 4s full-jitter (tổng 3 lần đầu 1750ms < NFR-P7 3s), connectionReducer connecting|online|reconnecting|offline + awaitingResync + resyncNotice. LiveRoom: vòng mở socket có backoff + timer ref + connectRef cho fast path window online/visibilitychange; banner theo phase; onPlace khi socket đóng ⇒ OFFLINE (KHÔNG xếp hàng move offline v1). resync = gọi lại join, server hydrate DB (KHÔNG client replay). Cleanup gỡ onclose trước close. 17 test mới (780 tổng). Chưa đo 3s trên mạng thật (ENV1).'
+    '4-6': 'XONG — Rate limit nước đi. MoveRateLimiter sliding window RAM 10 move/5s/playerId, windowMs + now injectable. Gateway check NGAY sau parse TRƯỚC findCode/commitMove (đếm cả nước sai lượt — chống spam). Error MOVE_RATE_LIMITED; ping/join/match KHÔNG đếm; AI reply KHÔNG qua limiter. E2E cần window dài (60s) để không flaky dưới tải full verify. 7 test mới (763 tổng).'
+    '4-5': 'XONG — AI fallback. core/ai/choose-move.ts heuristic THUẦN: thắng ngay → chặn đối thủ (simulate với turn đổi tạm, KHÔNG đụng state gốc) → shape+center bias, RNG injectable. Migration 005 games.is_ai (KHÔNG dùng white_player NULL làm flag vì anonymize). play_ai ⇒ createAiGame(room+game, human=Đen, AI white=NULL, is_ai=true) + matched/snapshot <1s. Sau move human timer 80ms → chooseMove → commitAiMove optimistic → broadcast ai_thinking + move; timer cũ bị hủy. playerStats lọc is_ai=false. LiveRoom hiện nút Chơi với AI / Tiếp tục chờ sau match_timeout. 14 test mới (756 tổng). Chưa đo win-rate 40–60% (F-12 AC2) bằng scrimmage, chưa worker_threads (đo <100ms).'
+    '4-3': 'XONG — Optimistic UI. client/room/optimistic-board.ts reducer thuần place/confirm/reject/reset + noticeFor (shared types only). Board prop pending vẽ quân mờ qua drawPreview có sẵn, enabled=false khi pending. LiveRoom WS same-origin (cookie httpOnly tự gửi), snapshot/move/peer/error; move ⇒ gửi join lại lấy state server KHÔNG tự dựng. /r/[code] SSR findGamePlayers + verify cookie để suy màu (KHÔNG render UUID), render LiveRoom cho playing. I1 chặn import ServerMessage ⇒ định nghĩa WireMessage local. 20 test mới (722 tổng). Không reconnect (5-1), chưa browser snapshot (ENV2). Ghi chú kỹ thuật cũ: mọi nước đi qua applyMove, reason serialize thẳng ra WS; move_count và move_log khớp nhau đã kiểm ở 4-2 (UPDATE atomic + trigger I6 append-only).'
+    '1-8': 'Renju: đổi implemented thành true trong RULESETS là type tự mở rộng, detect-outcome/engine sẽ không compile cho tới khi có nhánh Renju — đúng như mong muốn. Nhánh overline:loss ĐÃ có và đã test qua spec giả (story 1-5). Nước cấm 3-3/4-4 CHƯA có logic.'
+    '7-4': 'Replay viewer: state tại bước i = replay(log.slice(0, i*3), ruleset, boardSize). Đã đo: 361 nước < 2ms nên replay lại từ đầu cho mỗi bước là chấp nhận được.'
+  detect_outcome_decisions:
+    - 'cellAt trả undefined cho NGOÀI BÀN, null cho ô trống, quân cho ô có quân — ba trạng thái riêng. Gộp ngoài-bàn vào trống thì biên bàn thành "trống" và R3 sai'
+    - 'Biên bàn tính là BỊ CHẶN. Hệ quả: 5 quân chạm cả hai biên ⇒ VN không thắng (chặn 2 đầu)'
+    - 'Quân MÌNH cũng tính là chặn. Bắt buộc để OXXXXXXO không thắng ở VN — nếu không, mọi đoạn con 5 thành chặn-1-đầu và VN báo thắng sai'
+    - 'Xét HẾT 4 hướng rồi mới quyết, không dừng ở kết quả đầu. Ưu tiên loss > win > no-win (RIF: nước cấm thua kể cả khi đồng thời tạo 5)'
+    - 'Chỉ xét 4 đường đi qua nước đi ⇒ chi phí O(1), không phụ thuộc kích thước bàn. Đo thật: p95 0.004ms worst case trên 19x19'
+    - 'HỆ QUẢ TOÁN HỌC: trên bàn ĐẦY, VN KHÔNG BAO GIỜ THẮNG (mọi đầu đều bị chặn ⇒ R3). Standard/Free-style vẫn thắng. Không phải bug — đã có 2 test khẳng định'
+    - 'detectOutcomeForSpec export riêng để test được nhánh overline:loss bằng spec giả (Renju chưa implement)'
+    - 'Test hiệu năng đo theo LÔ 200 lần, không từng lần gọi — performance.now() overhead ~50-100ns làm số dưới 1us vô nghĩa'
+  coverage_policy:
+    scope: 'CHỈ src/core/rules/** — 100/100/100/100 (statements/branches/functions/lines)'
+    not_applied_to: 'server/, client/, app/ — đặt 100% ở đó sẽ phản tác dụng (khuyến khích test dòng default không bao giờ chạy, đo thực thi chứ không đo hành vi)'
+    excluded: 'src/core/rules/types.ts — file chỉ có type/interface, v8 báo 0% vì không có gì để đếm, không phải thiếu test'
+    why_exception: 'core/rules là differentiator #1 (D2), logic thuần không I/O/async/thời gian, bề mặt nhỏ (~900 dòng / 4 file) ⇒ mọi nhánh đều test được'
+    enforcement: 'pnpm verify = lint && typecheck && test:coverage. test:coverage dùng vitest run --coverage. `test` (không coverage) giữ để dev loop nhanh.'
+    gotcha: 'pnpm test:coverage CHỈ đúng khi chạy toàn bộ suite. Chạy subset (vitest run <file> --coverage) sẽ đỏ vì threshold toàn cục 100% so với chỉ file được nạp. Dev loop dùng `pnpm test` hoặc `vitest run <file>` không cờ coverage.'
+    proof_two_ways: 'Thêm nhánh chết `if (spec.id === ''vn'' && spec.black.length === 6)` vào rulesets.ts (điều kiện không bao giờ đúng ⇒ hành vi không đổi, 214 test vẫn xanh) ⇒ exit 1, lines 99.55 / branches 99.37, chỉ đúng rulesets.ts:300-301. Xoá ⇒ 100/100/100/100, exit 0.'
+  truth_table:
+    file: 'tests/unit/rules-truth-table.test.ts — 35 test'
+    shape: 'TABLE 14 dòng: R1×4 (ngang/dọc/chéo↘/chéo↙), R2×3 (chặn trái/chặn phải/Trắng đối xứng), R3×1, R4×4 (_XXXXXX_, OXXXXXXO, OXXXXXX_, _XXXXXXO), R6×2 (ngang+dọc, hai chéo). R5/R7/R8 nằm ở describe riêng vì không phải thế cờ.'
+    each_row_has: 'rule, name, moves (thứ tự nước đi hợp lệ), view {row,col}, pattern (ảnh chụp vùng), expect (Record<ImplementedRulesetId, win|continue|draw>), winner?'
+    two_paths: 'Mỗi dòng chạy CẢ applyMove tuần tự trên bàn 15×15 VÀ detectOutcome trên bàn nhỏ dựng từ pattern. Lệch nhau ⇒ đỏ. detectOutcome xanh mà applyMove sai vẫn là sản phẩm sai.'
+    third_assertion: 'renderView(state.board, view, ...) phải bằng pattern.join("\n") — ảnh chụp phải khớp bàn thật. Đây là thứ khiến moves và pattern không thể lệch nhau. Khi viết bảng, assertion này bắt được 2 lỗi của chính tác giả (gán sai màu cho dòng "Trắng thắng", thiếu quân chặn ở (7,3)).'
+    coverage_guard: 'PRD_RULES = [R1..R8]; test kiểm new Set([...TABLE.map(r=>r.rule), ...SEPARATE_RULES]) phủ đủ. Thêm R9 vào PRD mà quên test ⇒ CI đỏ.'
+    r8_trick: 'Bàn 25×25 KHÔNG có trong BOARD_SIZES — nếu ai hard-code === 15 hay === 19 thì test đỏ. Kèm grep source khẳng định detect-outcome.ts không chứa boardSize / BOARD_SIZES / === 15 / === 19.'
+    r8_shape_note: 'Thế cờ R8 phải dựng ở GIỮA bàn (cách biên ≥2 ô). Đặt sát biên thì "biên = bị chặn" làm kết quả phụ thuộc kích thước bàn — đúng thứ R8 nói không được xảy ra.'
+    perf: '14 dòng × 3 ruleset = 1.31–1.70 ms. Ngưỡng 200 ms ⇒ biên ~120×.'
+    reachability_note: 'Thế cờ overline KHÔNG dựng được bằng cách nối dài chuỗi: mọi 6-chuỗi đều chứa một 5-chuỗi mà đầu xa là quân thứ 6 ⇒ OXXXXX_, và VN/Standard đều tuyên thắng. Phải ĐIỀN VÀO GIỮA (như OXXXXXO ở story 1-6). Vì vậy mỗi dòng có `moves` tường minh thay vì chỉ `pattern`.'
+  notation_decisions:
+    - 'decodeMove(chunk, boardSize, moveIndex = -1) — moveIndex là tham số, KHÔNG bắt lỗi rồi bọc lại. Nhờ đó parseMoveLog không có try/catch nào và không có nhánh chết (AC3 story 1-7).'
+    - 'Nhánh chết phải xoá bằng cách ĐỔI API, không bằng cách xoá dòng: xoá try/catch thì mất moveIndex ⇒ lỗi báo "nước thứ mấy" không còn. Đưa moveIndex vào tham số thì nhánh chết không còn chỗ tồn tại.'
+    - 'ESLint KHÔNG có no-unused-vars và tsc KHÔNG có noUnusedLocals ⇒ code chết phải phát hiện bằng mắt hoặc bằng coverage. Đây là cách dòng 207-208 của notation.ts sống sót qua story 1-6.'
+  board_decisions:
+    - 'Ô (cell), KHÔNG phải giao điểm: caro VN chơi trên giấy ô ly, quân chiếm một ô vuông. Vì vậy cellAtPoint là chia lấy nguyên, không phải tìm giao điểm gần nhất.'
+    - 'Tách 3 tầng: geometry.ts (toán thuần) → draw.ts (nhận BoardCtx hẹp) → Board.tsx (ResizeObserver + dpr). Hai tầng đầu test 100% không cần DOM; tầng 3 kiểm bằng Chromium thật.'
+    - 'cellAtPoint trả null khi ngoài bàn, KHÔNG kẹp về ô biên: kẹp khiến chạm ra ngoài bàn lại đặt được quân ở ô biên — nước đi người dùng không muốn, và ngón tay che mất nên họ không thấy.'
+    - 'BoardCtx.fillStyle phải là string | CanvasGradient | CanvasPattern (kiểu rộng của DOM), KHÔNG phải string. Interface "hẹp" phải hẹp về số thành viên, không được hẹp về kiểu thành viên — nếu không CanvasRenderingContext2D không gán được (lỗi TS2345 đã gặp thật).'
+    - 'Đo bằng ResizeObserver trên chính canvas, không phải window.innerWidth: innerWidth sai khi xoay ngang (event resize đến trước khi layout xong), khi bàn phím ảo mở, và khi canvas nằm trong container có padding.'
+    - 'Backing store = round(cssSide × dpr) + ctx.setTransform(dpr,0,0,dpr,0,0) ⇒ mọi toạ độ trong draw.ts là CSS px, không nhân dpr ở từng lệnh.'
+    - 'Đường kẻ bằng fillRect(x, y, 1, len), không phải stroke: cellSize thường lẻ (320/15 = 21,333) nên stroke cho đường 2px mờ; fillRect cho 1px đều và đếm được trong test.'
+    - 'Viền ngoài = tô kín canvas bằng màu đường kẻ rồi tô đè ruột giấy thụt 1px. Kẻ ở x=0 với 1px chỉ còn nửa đường (canvas cắt). Cách này sắc nét hơn và ít lệnh hơn (2n so với 2n+3).'
+    - 'Bàn luôn vuông bằng CSS aspect-ratio 1/1 + max-width: min(100%, 100svh), với dòng fallback 100vh cho Safari < 15.4. svh không đổi khi thanh địa chỉ ẩn/hiện nên bàn không "nhảy".'
+    - 'Bán kính quân = 0,42 × cellSize: nhỏ hơn 0,5 để còn thấy đường kẻ (chuẩn caro giấy); ở 320px bàn 19 quân vẫn ~14px đường kính.'
+    - 'Trang (không phải component) quyết định container rộng bao nhiêu: trang biết chrome của mình, component thì không. Board lấp đầy container.'
+    - 'Vẽ lại từ đầu mỗi lần state đổi, không vẽ tăng dần: 361 quân đo được 0,257ms/lần (biên ~195× so với ngân sách 50ms). Tối ưu tăng dần sẽ thêm state, thêm bug, không đo được lợi ích.'
+    - 'drawBoard bỏ qua khi side <= 0 hoặc board rỗng — dùng !(side > 0) để bắt cả NaN (NaN > 0 là false, còn NaN <= 0 cũng false nên sẽ lọt).'
+  placement_decisions:
+    - 'Máy_state placementReducer nhận `now` từ BÊN NGOÀI, không tự gọi performance.now(): mọi mốc thời gian là số cố định trong test, không cần vi.useFakeTimers() (dễ làm test khác chạy sai nếu dọn không sạch).'
+    - 'Dùng pointerType (mouse|pen|touch) để quyết định 1 hay 2 lần chạm, KHÔNG dùng "ontouchstart" in window: laptop cảm ứng có cả hai, điện thoại có thể cắm chuột.'
+    - 'Hết 1,5s xoá CẢ pending LẪN preview: nếu chỉ xoá pending thì quân mờ vẫn hiện, người chơi chạm vào và không hiểu tại sao không đặt.'
+    - 'Chạm ô khác chỉ DỜI preview, khởi động lại timer; không đặt quân ở ô cũ. Chạm ngoài bàn/ô có quân ⇒ bỏ qua hoàn toàn, không huỷ preview đang có.'
+    - 'usePlacement dùng stateRef làm nguồn đọc trong handler: useState cập nhật bất đồng bộ, hai chạm trong cùng tick sẽ đọc state cũ (pending = null) ⇒ double-tap không bao giờ thành công.'
+    - 'Timer cũ phải clear mỗi lần re-arm, nếu không chạm A rồi chạm B sẽ có 2 timer và timer A expire xoá cả preview của B.'
+    - 'dispatchRef trung gian cho phép timer gọi lại dispatch mà không tự tham chiếu bên trong useCallback.'
+    - 'Preview vẽ bằng hàm RIÊNG drawPreview sau drawBoard (không thêm tham số preview vào drawBoard): preview là state CHƯA xác nhận, không được lẫn vào state bàn; test cũ của 2-1 không đổi.'
+    - 'Màu preview dùng rgba(...) trong fillStyle, KHÔNG dùng globalAlpha: giữ BoardCtx không đổi, stub test không phải sửa.'
+    - 'Board = ReadonlyArray<ReadonlyArray<Cell>> — ở tầng demo phải copy MỌI hàng (current.map(row => [...row])) rồi mới gán; chỉ copy hàng đích thì TS2542. Không đổi kiểu chung chỉ để tiện demo.'
+    - 'Trang preview tách client component riêng để page.tsx giữ là server component — kiểm tương tác trong Chromium không cần dựng luồng phòng.'
+  accessibility_decisions:
+    - 'Canvas có aria-hidden="true"; overlay table role=grid là nguồn ngữ nghĩa DUY NHẤT. Không giữ role="img" trên canvas — screen reader sẽ đọc trùng.'
+    - 'Không dùng role="application" — bật chế độ chặn phím tắt của screen reader (NVDA skip-link). role="grid" đúng chuẩn WAI-ARIA cho bàn ô.'
+    - 'Dùng opacity:0 + pointer-events:none, KHÔNG dùng display:none/visibility:hidden/clip-path trên grid — các giá trị đó loại element khỏi accessibility tree hoặc bị một số screen reader bỏ qua.'
+    - 'aria-label trên td, KHÔNG dùng text trong td — text bị đọc liên tục khi duyệt bảng; aria-label chỉ đọc khi focus vào ô.'
+    - 'CoordinateLabel tách sang shared/notation-lite.ts vì I1 cấm client import core/rules. Test đối chiếu encodeMove trên mọi ô 15/19 là cầu nối — nếu một bên đổi, test đỏ.'
+    - 'Mũi tên dừng ở biên, KHÔNG wrap — wrap làm mất phương hướng. Home/End = cột, PageUp/PageDown = hàng.'
+    - 'focusKeyDown làm hàm nhận key:string để gọi trực tiếp từ KeyboardEvent; trả boolean cho tầng gọi preventDefault().'
+    - 'Sau setState của focus, PHẢI requestAnimationFrame rồi .focus() td mới. Nếu quên, focus vẫn ở td cũ và mũi tên tiếp theo tính sai.'
+    - 'Gắn onKeyDown vào td, KHÔNG gắn vào table: handler cần (event,row,col). Lỗi TS2322 khi đặt nhầm đã dẫn tới việc bỏ handler mà không gắn lại — tsc xanh nhưng phím không chạy.'
+    - 'Vòng focus vẽ bằng 4 fillRect 2px màu #d0402a SAU drawPreview; dùng fillRect thay strokeRect vì cellSize lẻ làm stroke mờ. Tránh arc để không nhầm với vòng nước cuối.'
+    - 'next start cache bundle — sau rebuild phải restart process thì browser mới thấy code mới. Reload tab là chưa đủ.'
+  result_decisions:
+    - 'RulesetId nằm ở core/rules/types.ts, KHÔNG có trong shared. describeResult ở shared/ nhận blocksBothEnds:boolean thay vì RulesetId — nếu nhận RulesetId là phá I1 ngay. Caller (story 3-2) tự map rulesetId === vn.'
+    - 'Lý do thắng là COPY, không phải dữ liệu luật. Không thêm reason vào DetectedOutcome — đổi copy A/B ở story 7-3 sẽ phải sửa engine + chạy lại coverage rules.'
+    - 'Góc nhìn người chơi là prop viewer: Player|null, không tự đọc cookie ở client (I4). Spectator ⇒ tone neutral, title không có chữ Bạn.'
+    - 'abandoned KHÔNG tự gán thắng cho viewer — server quyết sau khi người chơi chọn nhận thắng/tiếp tục chờ (PRD journey 4, story 5-x).'
+    - 'Escape và backdrop click KHÔNG đóng dialog. WCM tính khi người chơi bấm xem kết quả — đóng nhầm thì không đếm được (PRD north-star).'
+    - 'onResultSeen guard bằng useRef theo resultId — React StrictMode chạy effect 2 lần ở dev, không guard thì story 7-2 đếm đôi.'
+    - 'Focus trap tự viết 15 dòng (chỉ 2 nút). Tab từ nút cuối → đầu, Shift+Tab từ đầu → cuối. Không cài focus-trap-react.'
+    - 'Dialog render ở TRANG, không nhét vào Board. Board chỉ nhận inactive => inert + aria-hidden + chặn pointer. spectator (interactive=false) vẫn đọc được bàn, khác inactive.'
+    - 'Chừa prop beforeActions:ReactNode cho rewarded ad story 7-5 — story 2-4 không import SDK, không fetch, không ghi DB.'
+    - 'Test copy kiểm tone + từ khoá, KHÔNG khớp nguyên câu — story 7-3 sẽ A/B test; khoá cứng làm đổi copy là đỏ hàng chục test vô nghĩa.'
+  session_decisions:
+    - 'PRD F-13 nói localStorage + cookie fallback, NHƯNG localStorage không ký ⇒ không phải credential. Chốt: cookie httpOnly HMAC là nguồn sự thật; localStorage chỉ là HINT, server kiểm DB rồi tự set cookie đã ký ở POST /api/session/restore.'
+    - 'Middleware Next 15.5 chạy NODE RUNTIME (export const config = { runtime: "nodejs" }) — Edge Runtime không có node:crypto/Buffer, build fail ngay. Đây là lý do chốt next@15.5.29 (Node middleware stable). Không đổi sang Web Crypto: async + mất timingSafeEqual.'
+    - 'Header x-caroduo-player do middleware gán LUÔN là UUID THUẦN ở cả 2 nhánh; cookie mới chứa <uuid>.<hmac>. Middleware headers.delete() header từ client TRƯỚC khi tự set — nếu không attacker gửi header giả chiếm ID (A4).'
+    - 'UPDATE/DELETE không có RETURNING ⇒ pg & PGlite trả rows: [] (gotcha mới). Detect no-op phải có RETURNING id, nếu không luôn tưởng player không tồn tại.'
+    - 'PowerShell Invoke-WebRequest KHÔNG gửi Cookie header (restricted) — tưởng middleware verify sai. Luôn dùng curl.exe khi kiểm Cookie/Set-Cookie trên Windows.'
+    - 'randomUUID() có kiểu template literal `${string}-${string}-...` — signPlayerId nhận string + validate runtime bằng regex v4, nếu không route handler truyền string từ body bị TS2345.'
+    - 'Xoá dữ liệu = ANONYMIZE (deleted_at + display_name NULL + xoá consents), KHÔNG xoá games/leaderboard — FK ON DELETE CASCADE ở leaderboard sẽ mất row của đối thủ; schema có deleted_at chính vì vậy.'
+    - 'Middleware KHÔNG ghi DB. ensurePlayer lazy chỉ gọi ở route cần ghi — nếu gọi ở middleware, mỗi page view là 1 write.'
+    - 'sameSite=lax (không Strict) — link Zalo/Facebook mở browser ngoài không gửi cookie Strict, phá F-04. secure bật ở production (NFR-S4), tắt ở dev để Chromium lưu được cookie.'
+    - 'Config HMAC fail-fast ở production, dev sinh secret ngẫu nhiên mỗi boot (cookie hết hạn khi restart dev — chấp nhận). Không có secret cứng.'
+  room_decisions:
+    - 'Mã phòng = crypto.randomInt(0, 1_000_000) + padStart(6,"0") — GIỮ leading zero. Math.random không đủ entropy. Không loại bỏ 0 đầu (giảm không gian mã vô ích).'
+    - 'KHÔNG select-then-insert: cứ INSERT, gặp 23505 thì retry tối đa 5 lần; partial unique index idx_rooms_code_active là nguồn chặn cuối. Lỗi KHÔNG phải 23505 ném ngay — không nuốt.'
+    - 'Partial index ⇒ mã phòng finished/expired được tái dùng ngay (tránh cạn ~11 tháng). expireStaleRooms set status=expired, KHÔNG xóa row — xóa row làm mất mã + lịch sử.'
+    - '2 trục ruleset × opening khai báo ở shared/room-options dạng literal + TEST PARITY với core/rules/rulesets.ts. Shared KHÔNG import core (I1/I2) — parity test là mạng lưới an toàn; lệch id/cờ implemented là đỏ ngay.'
+    - 'Renju/Swap2 disabled ở UI + API trả 400 not_implemented, NHƯNG DB CHECK vẫn cho phép — v1.1 bật lên không cần migration. Chặn ở server, không tin client.'
+    - 'URL phòng lấy từ request.nextUrl.origin — KHÔNG lấy từ body client (attacker có thể gửi link độc hại cho nạn nhân).'
+    - 'Không có PATCH/PUT /api/rooms. F-19 AC3 đang chơi không đổi luật — body roomId bị bỏ qua hoàn toàn, muốn đổi thì tạo phòng mới.'
+    - 'Story 3-2 CHỈ tạo phòng + trả link; KHÔNG tự join — 3-3 xử lý GET /r/[code]. Tránh làm thừa story sau.'
+    - 'expire condition: status=waiting + expires_at<now + NOT EXISTS(games). Phòng playing không bị cắt dù quá hạn; ván correspondence cần GIA HẠN expires_at mỗi nước đi ở story 5-x.'
+    - 'Route test helper phải gọi POST(request), không chỉ tạo NextRequest — sai này làm 28/29 test fail expected undefined. PGlite freshDb mỗi test ⇒ muốn test retry phải tạo sẵn phòng chiếm mã.'
+  join_decisions:
+    - 'F-04 AC1 "vào thẳng bàn" ⇒ /r/[code] PHẢI là server component resolve DB + replay trong cùng request. Không render shell rồi client fetch (có spinner = vi phạm).'
+    - 'Nhập mã = client normalize + router.push("/r/"+code). KHÔNG có API trung gian — mã sai do /r/[code] báo (một nguồn thông báo duy nhất).'
+    - 'RoomView discriminated union: waiting/playing/finished/expired/not_found/unsupported_rule/corrupt_log. viewFor() thuần tách khỏi SQL để unit test; replay ném MoveLogCorruptError ⇒ banner "dữ liệu lỗi", KHÔNG 500 trần.'
+    - 'Spectator dùng Board interactive=false (2-5): vẫn focus/đọc được bàn, KHÁC inactive (dùng cho dialog kết quả). Không truyền onPlace.'
+    - 'Story 3-3 KHÔNG tự INSERT game / tự join — room waiting vẫn status waiting, games count=0 sau GET. Join thật + WS là 4-1.'
+    - 'move_log format 3 KÝ TỰ/nước A01..S19 — H08J08 là Đen H08, Trắng J08 (cột J = 9, A=0). Viết H8J8 là corrupt. Đọc notation.ts trước khi viết test replay, đừng đoán.'
+    - 'Không render games.black_player/white_player (UUID anonymous) ra HTML công khai — chỉ "Đen/Trắng" hoặc "khán giả".'
+  dashboard_decisions:
+    - 'Server component page props CHỈ có params/searchParams — muốn headers phải `await headers()` từ next/headers (async ở Next 15). Không nhận qua props optional (tsc không bắt, runtime luôn null).'
+    - 'Trang chủ là entry point: nếu thiếu DATABASE_URL thì render empty state, KHÔNG 500 trần. Có DB nhưng query fail vẫn ném (không giấu lỗi thật).'
+    - 'findOngoingGames SELECT-only: JOIN rooms lấy code, LIMIT 20, KHÔNG gọi ensurePlayer (lazy create chỉ khi route cần ghi — 3-1 D5), KHÔNG replay bàn (tốn CPU vô ích).'
+    - 'turn suy từ move_count % 2 (v1 opening=none Đen đi trước); Swap2 v1.1 sẽ cần lưu turn riêng — đừng hard-code ở client.'
+    - 'Badge 7 ngày so sánh bằng Date trong repo với now() truyền vào — unit test thuần isStale(startedAt, now), không phụ thu đồng hồ client.'
+    - 'Chỉ lấy game có rooms.status IN (waiting,playing): 3-3 viewFor trả expired nếu room đóng, link /r/<code> sẽ hỏng.'
+    - 'F-22 AC2 muốn nút "Chơi ngay" nhưng matchmaking là story 5-2 — render button disabled + "sắp ra mắt", KHÔNG link 404. 5-2 thay bằng link thật.'
+  og_decisions:
+    - 'OG là TĨNH — 1 ảnh brand cho mọi phòng. Không sinh ảnh theo mã: B2 domain chưa mua, crawler dynamic tốn tài nguyên, và không lộ trạng thái ván qua preview.'
+    - 'Ảnh PNG sinh bằng Node thuần (zlib + CRC32 + bitmap font 5x7), KHÔNG dependency sharp/canvas. Commit ảnh sẵn, script chỉ chạy lại khi đổi brand.'
+    - 'metadataBase từ NEXT_PUBLIC_SITE_URL, fallback https://caroduo.com. Khi mua domain chỉ đổi env — KHÔNG sửa metadata code.'
+    - 'Mỗi page export metadata riêng; layout chỉ fallback. /r/[code] dùng ogMetadata("room"), KHÔNG query DB trong generateMetadata.'
+    - 'verify tsc: openGraph.images là union OGImage | OGImage[] — expect(Array.isArray()) KHÔNG narrow type; dùng if (!Array.isArray) throw guard.'
+    - 'Windows PowerShell Set-Content -Encoding UTF8 làm mojibake tiếng Việt + thêm BOM. Sửa file bằng tool write hoặc node readFileSync/writeFileSync utf8 — KHÔNG qua PowerShell.'
+  rate_limit_decisions:
+    - 'Rate limit tạo phòng đếm TRỰC TIẾP từ rooms WHERE created_by=$1 AND created_at >= now()-1h — KHÔNG Redis/counter/bảng. Multi-instance + restart an toàn, $0 chi phí. Index partial (created_by, created_at DESC).'
+    - 'Ngưỡng 20/giờ/ID: count >= 20 ⇒ chặn phòng thứ 21. 429 + header Retry-After = ceil((1h - age(oldest))/1000), min 1, clamp 3600 nếu clock skew.'
+    - 'Thứ tự route: 401 → 400 validate → 429 rate → ensurePlayer → createRoom. Request lỗi KHÔNG tiêu quota; request bị chặn KHÔNG tạo row players.'
+    - 'Race check-then-insert chấp nhận v1 (abuse prevention, không phải thanh toán). F-20 AC3 (10 nước/5s) và AC4 (flag win streak) là story 4-6 — KHÔNG làm ở 3-6.'
+    - 'Mock route test PhẢI mock mọi repo mới mà route import — thêm roomRateStatus vào rooms-route.test.ts nếu không 29 test cũ fail.'
+    - 'Migration test hard-code danh sách file/index/count — thêm migration ⇒ update db-migrate.test.ts (4 migration, 8 index).'
+  ws_decisions:
+    - 'WS server ĐỘC LẬP với Next middleware ⇒ phải tự parse cookie + verifyPlayerId ở HTTP upgrade. Không tin ?playerId= hay x-caroduo-player do client gửi. Sai ⇒ 401 TRƯỚC handleUpgrade (không phải 1008 sau khi mở socket).'
+    - 'RAM registry CHỈ cache subscribers; join LUÔN buildRoomView(db, code) ⇒ DB là nguồn sự thật. Restart gateway registry rỗng nhưng ván vẫn hydrate đúng (Gap G1).'
+    - '1 socket/player: join lại ⇒ gateway gọi replaced?.terminate(). Registry chỉ TRẢ socket cũ, KHÔNG tự terminate (tách trách nhiệm rõ).'
+    - 'Protocol message peer CHỈ gửi {type,count} — KHÔNG UUID đối thủ (NFR-S2). Parser bỏ field lạ là đúng (không tin client).'
+    - 'createGateway(deps) inject Db + config + port=0 ⇒ E2E WS thật chạy không Docker. main() riêng wire getDb().'
+    - 'E2E join test phải khớp code trong DB với code gửi — codeGenerator cố định 123456 trong mỗi freshDb. Lỗi ROOM_NOT_FOUND dễ nhầm với lỗi hydrate.'
+    - 'viewFor(room playing, game=null) trả waiting — kind playing CẦN game. Đừng kỳ vọng playing chỉ từ room.status.'
+    - 'commitMove dùng UPDATE ... WHERE move_count = expected RETURNING để chặn double-submit (F-06 AC3) — KHÔNG cần advisory lock. DB trigger I6 là append-only cuối cùng.'
+    - 'Client gửi col/row 0-based + expectedMoveCount; KHÔNG gửi chuỗi notation hay playerId. Parser bỏ field lạ. encodeMove CHỈ server.'
+    - 'Seed log tay cho test thắng: H08A08I08B08J08C08K08D08 (Đen H/I/J/K, Trắng A/B/C/D) rồi L08 ⇒ 5-in-row. Mỗi chunk 3 ký tự, player luân phiên.'
+    - 'JSON.stringify(NaN) = null ⇒ test parser dùng "col":null thay vì NaN.'
+    - 'Optimistic pending CHỈ là lớp phủ: serverState.board KHÔNG bao giờ bị ghi. confirm/reset thay toàn bộ state từ server snapshot.'
+    - 'I1 client chỉ import shared/ + React — KHÔNG import ServerMessage từ server/ws/protocol. LiveRoom defines local WireMessage tối giản.'
+    - 'SSR suy màu người xem qua findGamePlayers(db,roomId) + verifyPlayerId(cookie) — KHÔNG render UUID. GameInfo không có player IDs.'
+    - 'Matchmaking: playerA LUÔN người vào queue TRƯỚC (opponent), playerB là client kích hoạt ghép — random color injectable dễ đoán. Không đảo.'
+    - 'Queue RAM trong gateway là đủ cho v1 self-hosted 1 instance; restart mất queue, 5-1 reconnect lo phần còn lại. Không Redis.'
+    - 'Seed games trong test phải có ended_at khi status ended — CHECK games_status_time_consistent.'
+    - 'E2E matched/snapshot: cài TẤT CẢ waitFor TRƯỚC khi send match — gateway gửi matched rồi snapshot liên tiếp.'
+    - 'AI simulate nước đối thủ PHẢI đổi state.turn tạm (object mới) — engine chặn move.player ≠ turn. Không tự đếm 5, dùng chung applyMoveForSpec để tôn trọng luật VN chặn 2 đầu.'
+    - 'Flag ván AI là cột is_ai riêng, KHÔNG dùng white_player IS NULL — anonymize NFR-S6 cũng làm player thật NULL.'
+    - 'Migration test hard-code Ở 2 chỗ: danh sách applied VÀ schema_migrations count — thêm 005 ⇒ cả 2 thành 5.'
+    - 'AI reply timer 80ms: hủy timer cũ khi human đi nước mới, chỉ nước cuối được tính. commitAiMove có WHERE is_ai=true AND move_count=expected.'
+    - 'Reconnect: resync LUÔN là gọi lại `join` (server hydrate DB), client KHÔNG replay. Notice nước bị lỡ cần cờ `awaitingResync` set ở `open` khi attempt>0 — kiểm `phase===''reconnecting''` bên trong snapshot là SAI vì snapshot tới sau open.'
+    - 'Cleanup LiveRoom: gỡ `socket.onclose = null` TRƯỚC `socket.close()` — nếu không sẽ kích backoff sau unmount.'
+    - 'E2E: gateway KHÔNG gửi snapshot sau move — muốn snapshot phải gửi `join` (giống client reconcile).'
+    - 'Test narrow `RoomView`: kiểm `kind === ''playing''` trước khi đọc `.state`; `view.state` không optional trong union.'
+  client_eslint:
+    - 'eslint-config-next@15.5.29 vẫn ở định dạng eslintrc ⇒ phải qua FlatCompat của @eslint/eslintrc. Chỉ bật next/core-web-vitals, KHÔNG bật next/typescript (kéo theo no-explicit-any/no-unsafe-* → hàng trăm cảnh báo về kiểu của pg/PGlite mà không bắt lỗi thật; tsc --noEmit đã mạnh hơn).'
+    - 'inv/boundaries phải đặt SAU compat.extends(...) để không bị config Next ghi đè. Kiểm bằng eslint --print-config: react-hooks/rules-of-hooks = 2, inv/boundaries = 2.'
+    - 'Coverage threshold vẫn CHỈ áp cho src/core/rules/** — client/board không bị gate 100%. Test UI có chi phí cao hơn nhiều so với giá trị của 100%.'
+
+invariants:
+  - 'client/ KHÔNG được import core/rules (ESLint no-restricted-imports)'
+  - 'core/ KHÔNG được import gì ngoài shared/types'
+  - 'Chỉ server/repo/* được chạy SQL'
+  - 'Mọi nước đi validate ở server trước khi broadcast'
+  - 'app/(marketing)/* KHÔNG import client/board/*'
+  - 'move_log chỉ append, không UPDATE'
+
+feature_summary:
+  total: 24
+  p0: 17
+  p1: 6
+  p2: 1
+
+known_contradictions:
+  - issue: 'PRD Q5: 10.000 MAU vượt Supabase free tier 200 kết nối'
+    resolution: 'GIẢI QUYẾT — correspondence dùng polling thay WebSocket, số socket đồng thời còn ~90-120 ở 10k MAU'
+    status: resolved_by_architecture
+  - issue: 'PRD dự đoán vượt trần ở tháng 12; thực tế Supabase Realtime vượt ở tháng 8 (message quota 2M)'
+    resolution: 'GIẢI QUYẾT — không dùng Supabase Realtime, tự host WebSocket'
+    status: resolved_by_architecture
+  - issue: 'AI chặn event loop, vi phạm NFR-P3 (p95 < 200ms)'
+    resolution: 'GAP G3 — bắt buộc dùng worker_threads pool size 2'
+    status: must_fix_in_implementation
+
+open_questions:
+  - id: AQ1
+    question: 'CX22 chịu được bao nhiêu socket thật?'
+    validate_by: 'Benchmark 500 kết nối giả, đo RAM + latency'
+    deadline: 'Trước launch'
+  - id: AQ2
+    question: 'RTT Hetzner Singapore → VN thực tế?'
+    validate_by: 'Đo từ HN/ĐN/HCM tới VPS test'
+    deadline: 'Trước launch'
+  - id: AQ3
+    question: 'Ad network nào duyệt được cho nội dung 15-17 tuổi?'
+    validate_by: 'Đọc chính sách AdSense/AdMob, nộp đơn sớm'
+    deadline: 'Trước code F-16'
+  - id: AQ4
+    question: 'move_log chịu được ván 19x19 dài 225 nước?'
+    validate_by: 'Test sinh 225 nước, đo kích thước + thời gian replay'
+    deadline: 'Trước code F-00'
+  - id: AQ5
+    question: 'Next.js standalone + WS cùng container ổn định 24h?'
+    validate_by: 'PoC chạy cả hai trong 1 Dockerfile'
+    deadline: 'Tuần 1'
+  - id: PRD_Q1
+    question: 'Tên miền caroduo.com đã mua chưa?'
+    deadline: 'Trước code F-05 (OG preview)'
+  - id: PRD_Q4
+    question: 'Rule sheet R2 (chặn 1 đầu vẫn thắng) + R4 (overline không thắng) — user xác nhận chưa?'
+    deadline: 'TRƯỚC KHI CODE F-00'
+    status: resolved
+    resolution: 'Chốt 2026-11-28: R2 = THẮNG, R4 = KHÔNG thắng (phải đúng 5).'
+
+next_skills:
+  - vibekit-tao-thiet-ke-ux
+  - vibekit-tao-epics-va-stories
+  - vibekit-phat-trien-story
+
+backlog:
+  path: _vibekitvn-output/planning-artifacts/epics-and-stories.md
+  path_choice: 'B — Cân bằng (E1–E6 + E7 một phần)'
+  epic_count: 7
+  story_count: 43
+  stories_in_v1: 39
+  deferred_to_v1_1: ['7-4 Replay viewer UI (F-15)', '7-5 Rewarded ads (F-16)', '1-8 Renju ruleset + nước cấm (F-00, F-19)', '1-9 Swap2 opening protocol (F-19)']
+  total_dev_days_v1: 56
+  estimated_weeks: '14-15'
+  sprint_plan:
+    - { sprint: S1, weeks: '1-3', focus: 'E1 Nền tảng + Engine (1)', days: 11.5, milestone: 'Engine 3 ruleset chạy được' }
+    - { sprint: S2, weeks: '4-5', focus: 'E1 (2) + E2 Bàn cờ (1)', days: 6, milestone: 'Engine 3 ruleset pass 100%' }
+    - { sprint: S3, weeks: '6-7', focus: 'E2 Kết quả + E3 Phòng', days: 9, milestone: 'Tạo phòng + vào bằng link' }
+    - { sprint: S4, weeks: '8-9', focus: 'E4 PvP (1)', days: 8, milestone: 'Hai người chơi được với nhau thật', risk: 'Sprint nặng nhất về tích hợp' }
+    - { sprint: S5, weeks: '10-11', focus: 'E4 (2) + E5 (1)', days: 7.5, milestone: 'Reconnect + correspondence' }
+    - { sprint: S6, weeks: '12-13', focus: 'E5 (2) + E6 AI', days: 7.5, milestone: 'AI chơi được' }
+    - { sprint: S7, weeks: '14-15', focus: 'E7 Meta + Deploy', days: 6.5, milestone: 'Sẵn sàng launch' }
+
+blockers_before_sprint_1:
+  - id: B1
+    item: 'Xác nhận rule sheet R2 (chặn 1 đầu vẫn thắng) + R4 (overline 6+ không thắng)'
+    why: 'Story 1-5 không viết được nếu không chốt. Sai ở đây thì cả E1 sai.'
+    owner: user
+    hard_block: false
+    status: resolved
+    resolution: 'Chốt 2026-11-28: R2 = THẮNG, R4 = KHÔNG thắng (phải đúng 5).'
+  - id: B2
+    item: 'Mua tên miền caroduo.com'
+    why: 'Story 3-5 (OG meta) và 7-3 (SEO) cần domain thật'
+    owner: user
+    hard_block: false
+  - id: B3
+    item: 'PoC AQ5 — Next.js standalone + WS cùng container chạy ổn 24h'
+    why: 'Nếu fail, phải đổi cấu trúc Docker trước khi scaffold (story 1-1)'
+    owner: user_or_ai
+    hard_block: true
+
+prd_corrections_needed:
+  - 'Assumption A7 trong PRD ghi 8-10 tuần — thực tế 14-15 tuần (sau khi thêm biến thể luật). ĐÃ CẬP NHẬT trong PRD 2026-11-28.'
+  - 'PRD §8.0 gọi "Gomoku" nhưng định nghĩa là Free-style (overline thắng) — ĐÃ SỬA 2026-11-28: tách Standard (overline không thắng) vs Free-style (overline thắng).'
+  - 'PRD §8.0 mô tả Renju thiếu bất đối xứng Đen/Trắng — ĐÃ SỬA: Đen đúng 5, Trắng 5+.'
+  - 'Swap2 không phải ruleset mà là giao thức khai cuộc — ĐÃ SỬA: mô hình 2 trục (ruleset × opening).'

@@ -1,0 +1,8 @@
+type: skill
+name: vibekit-tao-pitch-deck
+title: Tạo Pitch Deck (HTML Slide Deck)
+icon: 📊
+capabilities: >-
+  pitch deck 14 slide, story arc fundraise, HTML 1920x1080 standalone, speaker
+  notes, PNG export
+module: vbk

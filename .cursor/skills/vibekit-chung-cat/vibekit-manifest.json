@@ -1,0 +1,17 @@
+{
+  "name": "vibekit-chung-cat",
+  "title": "Chưng Cất – Lossless Document Distillation",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 4,
+  "agents_count": 2,
+  "prompts_count": 0,
+  "steps_count": 4,
+  "outputs": [
+    "Single: `{output_path}` hoặc `{primary_source_dir}/{base-name}-distillate.md`.",
+    "Split: folder `{output_path-or-primary}/{base-name}-distillate/` với `_index.md` + `NN-{slug}.md`.",
+    "(--validate) `{distillate-name}-validation-report.md` cạnh distillate."
+  ],
+  "outputs_location": "Cạnh primary source hoặc `{output_path}` user chỉ định.",
+  "source_inspiration": "structural-only"
+}

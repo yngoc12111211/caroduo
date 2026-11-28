@@ -1,0 +1,17 @@
+{
+  "name": "vibekit-phat-trien-story",
+  "title": "Phát Triển Story – Triển Khai Story Theo Spec",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 10,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 10,
+  "outputs": [
+    "Story file đã đóng (Status=review).",
+    "Sprint-status.yaml cập nhật.",
+    "Code + test mới (đường dẫn xem File List của story)."
+  ],
+  "outputs_location": "{implementation_artifacts}",
+  "source_inspiration": "structural-only"
+}

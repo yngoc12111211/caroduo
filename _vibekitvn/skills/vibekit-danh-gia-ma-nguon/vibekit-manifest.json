@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-danh-gia-ma-nguon",
+  "title": "Đánh Giá Mã Nguồn (Code Review)",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 4,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 4,
+  "outputs": [
+    "Báo cáo review actionable (in-chat hoặc save vào `{implementation_artifacts}/review-<date>.md` nếu user yêu cầu).",
+    "Prompt files cho degraded mode (nếu áp dụng)."
+  ],
+  "outputs_location": "in-chat hoặc {implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

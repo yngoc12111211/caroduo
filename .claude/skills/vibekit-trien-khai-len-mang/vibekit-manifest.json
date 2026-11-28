@@ -1,0 +1,17 @@
+{
+  "name": "vibekit-trien-khai-len-mang",
+  "title": "Triển Khai Lên Mạng – Đưa App Từ Localhost Ra Public URL",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 8,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 8,
+  "outputs": [
+    "deploy-log.md – nhật ký deploy đầy đủ.",
+    "dns-config.md – DNS records nếu có domain custom.",
+    "URL public truy cập được + HTTPS + analytics."
+  ],
+  "outputs_location": "{output_folder}/deploy-log/",
+  "source_inspiration": "structural-only"
+}

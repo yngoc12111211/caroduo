@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-trang-thai-sprint",
+  "title": "Trạng Thái Sprint",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 5,
+  "outputs": [
+    "Tóm tắt status (interactive) hoặc structured data (data/validate)."
+  ],
+  "outputs_location": "in-chat hoặc structured return",
+  "source_inspiration": "structural-only"
+}

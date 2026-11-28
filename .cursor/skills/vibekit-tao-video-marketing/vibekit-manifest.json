@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-tao-video-marketing",
+  "title": "Tạo Marketing Video (HTML Animation 60fps → MP4)",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "1 file HTML animation, capture script Playwright, FFmpeg encode script, storyboard, thumbnail, QC checklist, decisions."
+  ],
+  "outputs_location": "{planning_artifacts}/videos/",
+  "source_inspiration": "structural-only"
+}

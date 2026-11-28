@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "vibekit-tai-lieu-du-an/project-scan-report",
+  "title": "Project Scan Report",
+  "type": "object",
+  "required": [
+    "timestamp",
+    "mode",
+    "scan_level",
+    "current_step",
+    "completed_steps",
+    "status"
+  ],
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_updated": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "initial_scan",
+        "full_rescan",
+        "deep_dive"
+      ]
+    },
+    "scan_level": {
+      "type": "string",
+      "enum": [
+        "quick",
+        "deep",
+        "exhaustive"
+      ]
+    },
+    "autonomous": {
+      "type": "boolean"
+    },
+    "resume_mode": {
+      "type": "boolean"
+    },
+    "current_step": {
+      "type": "string"
+    },
+    "completed_steps": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cached_project_types": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "target_path": {
+      "type": "string",
+      "description": "Bắt buộc khi mode=deep_dive"
+    },
+    "target_name": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "in_progress",
+        "complete",
+        "cancelled",
+        "error"
+      ]
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "Đường dẫn file đã sinh tương đối với project_knowledge"
+      }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

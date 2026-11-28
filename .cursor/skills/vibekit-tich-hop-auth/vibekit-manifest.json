@@ -1,0 +1,19 @@
+{
+  "name": "vibekit-tich-hop-auth",
+  "title": "Tích Hợp Auth – Setup Đăng Nhập / Đăng Ký An Toàn",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 8,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 8,
+  "outputs": [
+    "auth-flow.md – flow diagram + 5 flow đã ship + middleware list.",
+    "providers.md – cấu hình OAuth providers + redirect URL whitelist.",
+    "rbac.md – matrix roles × permissions + helper code.",
+    "security.md – rate limit + MFA + audit log + threat model checklist.",
+    ".env.example template."
+  ],
+  "outputs_location": "{output_folder}/auth/",
+  "source_inspiration": "structural-only"
+}

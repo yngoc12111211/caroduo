@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-chinh-sua-prd",
+  "title": "Chỉnh Sửa PRD",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 5,
+  "outputs": [
+    "PRD file đã update (path do user cung cấp).",
+    "Backup `<original>.legacy-backup.md` (chỉ khi convert legacy)."
+  ],
+  "outputs_location": "Theo `prd_path` user cung cấp.",
+  "source_inspiration": "structural-only"
+}

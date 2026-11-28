@@ -1,0 +1,47 @@
+# ============================================================
+# Caddyfile.prod — CaroDuo production
+#
+# Khác Caddyfile (dev) ở BA điểm quan trọng:
+#   1. Domain lấy từ {$DOMAIN} — không hard-code, không sửa file khi đổi domain.
+#   2. KHÔNG `tls internal`. Prod phải dùng Let's Encrypt thật, nếu không
+#      trình duyệt cảnh báo và người chơi bỏ đi ngay.
+#   3. Có security headers + chặn truy cập file ẩn.
+#
+# Chạy:  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Cần:   DOMAIN=caroduo.com trong .env
+# ============================================================
+
+{$DOMAIN} {
+	# ---------- Security headers ----------
+	# HSTS: ép HTTPS 1 năm. `preload` chỉ bật khi domain đã submit — bật sớm
+	# mà chưa chắc chạy HTTPS vĩnh viễn là tự khoá mình ra ngoài.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		-Server
+	}
+
+	# Chặn file ẩn / backup lọt vào web root
+	@hidden path /.* /#* *.sql *.dump *.bak
+	respond @hidden 404
+
+	# WebSocket route TRƯỚC — `handle` để Caddy không đảo thứ tự directive.
+	handle /ws* {
+		reverse_proxy ws:3001
+	}
+
+	# Mọi request còn lại → Next.js
+	handle {
+		reverse_proxy app:3000
+	}
+
+	encode zstd gzip
+
+	log {
+		output stdout
+		format console
+	}
+}

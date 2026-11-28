@@ -1,0 +1,17 @@
+{
+  "name": "vibekit-phat-trien-nhanh",
+  "title": "Phát Triển Nhanh – Rapid Implementation",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 5,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 5,
+  "outputs": [
+    "Code + test mới.",
+    "Commit message gợi ý.",
+    "(Optional) Story file File List + Change Log updated."
+  ],
+  "outputs_location": "Inline trong codebase + tóm tắt in-chat.",
+  "source_inspiration": "structural-only"
+}

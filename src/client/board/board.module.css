@@ -1,0 +1,32 @@
+/*
+ * Bàn cờ luôn vuông và không bao giờ gây cuộn ngang.
+ *
+ * `max-width: min(100%, 100svh)` là mấu chốt: điện thoại nằm ngang thì chiều
+ * cao nhỏ hơn chiều rộng, và nếu chỉ có `width: 100%` thì bàn sẽ cao hơn màn
+ * hình ⇒ phải cuộn dọc để thấy hết bàn.
+ *
+ * Hai dòng `max-width` là cố ý: trình duyệt bỏ qua dòng có đơn vị nó không
+ * hiểu. Safari < 15.4 không biết `svh`, nên rơi về `vh`. Safari mới dùng `svh`
+ * — đơn vị không đổi khi thanh địa chỉ ẩn/hiện, nên bàn cờ không "nhảy".
+ */
+.wrapper {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-width: min(100%, 100vh);
+  max-width: min(100%, 100svh);
+  margin-inline: auto;
+  /* Bỏ hiệu ứng double-tap-zoom của trình duyệt: story 2-2 dùng chính
+   * double-tap để đặt quân. */
+  touch-action: manipulation;
+  /* Không cho bôi đen khi kéo ngón tay trên bàn. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}

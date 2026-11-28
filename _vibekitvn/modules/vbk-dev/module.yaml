@@ -1,0 +1,67 @@
+code: vbk-dev
+name: "VibeKit-VN – Phát triển Sản phẩm"
+description: "Bộ skill AI cho phân tích, lập kế hoạch, solutioning và triển khai sản phẩm."
+default_selected: true
+
+# Biến từ Core được kế thừa khi cài cùng module Core:
+#   user_name, communication_language, document_output_language, output_folder
+
+project_name:
+  prompt: "Tên dự án hiển thị trong artifact (PRD, story, retro...) là gì?"
+  default: "{directory_name}"
+  result: "{value}"
+
+user_skill_level:
+  prompt:
+    - "Mức độ quen thuộc của bạn với quy trình phát triển sản phẩm?"
+    - "AI sẽ điều chỉnh độ chi tiết khi giải thích theo mức này."
+  default: "intermediate"
+  result: "{value}"
+  single-select:
+    - value: "beginner"
+      label: "Mới bắt đầu – cần giải thích thuật ngữ + ví dụ"
+    - value: "intermediate"
+      label: "Đã quen – chỉ cần nhắc ngữ cảnh khi cần"
+    - value: "expert"
+      label: "Thành thạo – vào thẳng vấn đề, bỏ giải thích nền"
+
+planning_artifacts:
+  prompt: "Artifact giai đoạn lập kế hoạch (động não, tóm tắt sản phẩm, PRD, UX, kiến trúc, epics) ghi vào thư mục nào?"
+  default: "{output_folder}/planning-artifacts"
+  result: "{project-root}/{value}"
+
+implementation_artifacts:
+  prompt: "Artifact giai đoạn triển khai (sprint status, stories, code review, retrospective) ghi vào thư mục nào?"
+  default: "{output_folder}/implementation-artifacts"
+  result: "{project-root}/{value}"
+
+project_knowledge:
+  prompt: "Kiến thức dài hạn của dự án (tài liệu thảo luận, nghiên cứu, tham chiếu domain) lưu vào thư mục nào?"
+  default: "docs"
+  result: "{project-root}/{value}"
+
+directories:
+  - "{planning_artifacts}"
+  - "{implementation_artifacts}"
+  - "{project_knowledge}"
+  - "{output_folder}/brainstorming"
+
+id: vbk-dev
+ten: "Kỹ năng Phát triển Sản phẩm VibeKit-VN"
+phien_ban: "1.0.0"
+ngon_ngu: vi
+mo_ta: "Domain dev – quy trình 4 phase từ phân tích đến triển khai."
+
+quy_tac:
+  - "Không ghi bí mật, token hoặc dữ liệu nhạy cảm vào artifact."
+  - "Mỗi skill có mục tiêu rõ ràng trước khi thực thi."
+
+nhom:
+  - id: analysis
+    ten: "Phân tích"
+  - id: planning
+    ten: "Lập kế hoạch"
+  - id: solutioning
+    ten: "Thiết kế giải pháp"
+  - id: implementation
+    ten: "Triển khai"

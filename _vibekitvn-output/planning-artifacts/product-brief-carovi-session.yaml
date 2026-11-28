@@ -1,0 +1,95 @@
+skill: vibekit-tom-tat-san-pham
+mode: guided
+version: 1.0
+started_at: '2026-11-27T23:00:00.000Z'
+completed_at: '2026-11-27T23:25:00.000Z'
+
+project:
+  name: CaroDuo
+  slug: carovi
+  type: commercial-product
+  description: Web app chơi cờ caro online mobile-first, luật Việt Nam
+
+stages_completed:
+  - stage: 1
+    name: Hiểu Mục Tiêu
+    status: completed
+    outputs:
+      - 4 câu hỏi chốt mục đích, nền tảng, chế độ chơi, differentiator
+  - stage: 2
+    name: Khám Phá Ngữ Cảnh
+    status: completed
+    agents_used:
+      - web-researcher (inline fallback - 3 truy vấn web search)
+    fallback_reason: subagent web-researcher không spawn riêng, chạy inline theo graceful degradation
+    outputs:
+      - 8 đối thủ khảo sát
+      - benchmark monetization Appodeal/Tenjin/Applixir 2025-2026
+      - quy định pháp lý NĐ 147/2024/NĐ-CP (G1/G2/G3/G4)
+  - stage: 3
+    name: Khai Vấn Có Hướng Dẫn
+    status: completed
+    outputs:
+      - 3 câu hỏi chốt thị trường, monetization, nguồn lực
+  - stage: 4
+    name: Soạn Nháp & Phản Biện
+    status: completed
+    agents_used:
+      - skeptic-reviewer
+      - opportunity-reviewer
+    agent_sessions:
+      skeptic: ses_de2322f86ffegxgDi5td0ZYBDp
+      opportunity: ses_de2322f85ffeViwGbXoH5xD7qJ
+    outputs:
+      - 5 critical_gaps
+      - 5 untested_assumptions
+      - 5 unacknowledged_risks
+      - 5 vague_areas
+      - 6 suggested_improvements
+      - 3 untapped_value
+      - 3 positioning_opportunities
+      - 3 strategic_partnerships
+  - stage: 5
+    name: Hoàn Thiện
+    status: completed
+    outputs:
+      - product-brief-carovi-2026-11-27.md
+      - product-brief-carovi-distillate.md
+      - product-brief-carovi-session.yaml
+
+artifacts:
+  brief: _vibekitvn-output/planning-artifacts/product-brief-carovi-2026-11-27.md
+  distillate: _vibekitvn-output/planning-artifacts/product-brief-carovi-distillate.md
+  session: _vibekitvn-output/planning-artifacts/product-brief-carovi-session.yaml
+
+decisions:
+  - id: D1
+    decision: Nền tảng v1 là web app mobile-first, không phải native app
+    rationale: Zero-friction là differentiator cốt lõi; user để AI quyết định nền tảng
+  - id: D2
+    decision: Đưa "luật caro VN" lên differentiator #1, hạ "giao diện đẹp" xuống #3
+    rationale: Giao diện copy được trong vài ngày; luật + định vị văn hóa tạo hào bền hơn
+    user_confirmed: false
+    note: Cần user xác nhận
+  - id: D3
+    decision: Cắt AI từ 3 mức xuống 1 mức, replay xuống bản cơ bản
+    rationale: Scope 4 tuần không khả thi cho solo dev; ước tính thực tế 6-8 tuần
+  - id: D4
+    decision: Đưa leaderboard nhẹ vào v1 thay vì v1.5
+    rationale: Skeptic chỉ ra đây là hào bảo vệ duy nhất; để v1.5 thì quá muộn
+  - id: D5
+    decision: Sửa mục tiêu ARPDAU từ $0.03 xuống $0.004 (VN) / $0.025 (quốc tế)
+    rationale: Tính lại unit economics — $0.03 ở VN cần 60-150 ad/ngày, bất khả thi
+
+open_questions_blocking:
+  - Pháp lý: chọn A (lập DN + G1) / B (quốc tế trước) / C (chạy xám)
+  - Tên thương hiệu + domain
+  - Ngân sách hạ tầng/tháng
+  - Rule sheet luật VN: biến thể nào là chuẩn
+  - Dòng thu thứ hai: subscription / cosmetic / battle pass
+  - Xác nhận D2 (thay đổi differentiator)
+
+next_skills:
+  - vibekit-tao-prd
+  - vibekit-prfaq
+  - vibekit-nghien-cuu-thi-truong

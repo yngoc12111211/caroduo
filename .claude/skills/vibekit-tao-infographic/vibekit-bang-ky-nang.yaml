@@ -1,0 +1,8 @@
+type: skill
+name: vibekit-tao-infographic
+title: Tạo Infographic & Data Visualization (HTML Standalone)
+icon: 📈
+capabilities: >-
+  5 archetype clean-room, A3/A4 portrait, inline SVG chart, print-friendly, PNG
+  export
+module: vbk

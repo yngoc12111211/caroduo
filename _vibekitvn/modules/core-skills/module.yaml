@@ -1,0 +1,54 @@
+code: core
+name: "VibeKit-VN Core Module"
+description: "Module cốt lõi – cấu hình chung và các kỹ năng nền cho mọi quy trình."
+
+header: "Thiết lập VIBEKIT-VN Core"
+subheader: |
+  Các giá trị dưới đây được mọi skill, workflow và agent của VIBEKIT-VN đọc khi chạy.
+  Chỉnh một lần lúc install, có thể sửa lại sau ở `_vibekitvn/core/config.yaml`.
+
+# ──────────────── Câu hỏi cấu hình installer ────────────────
+
+user_name:
+  prompt: "Trong hội thoại, AI xưng hô với bạn bằng tên nào?"
+  default: "bạn"
+  result: "{value}"
+
+communication_language:
+  prompt: "Ngôn ngữ thoại chính khi AI trả lời bạn là gì?"
+  default: "Tiếng Việt"
+  result: "{value}"
+
+document_output_language:
+  prompt: "Khi sinh artifact (PRD, tài liệu, story...), AI viết bằng ngôn ngữ nào?"
+  default: "Tiếng Việt"
+  result: "{value}"
+
+output_folder:
+  prompt: "Đặt artifact của VIBEKIT-VN vào thư mục nào (tính tương đối với project root)?"
+  default: "_vibekitvn-output"
+  result: "{project-root}/{value}"
+
+# ──────────────── Metadata module (giữ tương thích cũ) ────────────────
+
+id: core-skills
+ten: "Kỹ năng lõi VibeKit-VN"
+phien_ban: "0.5.0-rebuild"
+ngon_ngu: vi
+mo_ta: "Module rewrite độc lập chứa skill và tài nguyên phụ tiếng Việt."
+
+quy_tac:
+  - "Không ghi bí mật, token hoặc thông tin đăng nhập vào artifact."
+  - "Ưu tiên đầu ra có thể kiểm chứng được, gắn giả định khi thiếu dữ liệu."
+  - "Giữ thuật ngữ kỹ thuật khi cần (PRD, UX, ADR, E2E…)."
+  - "Mọi skill phải tham chiếu đúng các file phụ trong agents/, prompts/, steps/."
+
+nhom:
+  - id: foundation
+    ten: "Nền tảng"
+  - id: editing
+    ten: "Biên tập"
+  - id: review
+    ten: "Đánh giá"
+  - id: orchestration
+    ten: "Điều phối"

@@ -1,0 +1,39 @@
+code: vbk-marketing
+name: "VibeKit-VN – Marketing & Content"
+description: "Bộ skill tạo content marketing: video UGC, video animation, infographic, pitch deck."
+default_selected: true
+
+brand_name:
+  prompt: "Tên brand/sản phẩm chính cho artifact marketing là gì?"
+  default: "{directory_name}"
+  result: "{value}"
+
+marketing_artifacts:
+  prompt: "Artifact marketing (UGC script, pitch deck, infographic, video assets) ghi vào thư mục nào?"
+  default: "{output_folder}/marketing-artifacts"
+  result: "{project-root}/{value}"
+
+brand_assets_path:
+  prompt: "Thư mục chứa logo, guideline, ảnh sản phẩm là gì?"
+  default: "assets"
+  result: "{project-root}/{value}"
+
+directories:
+  - "{marketing_artifacts}"
+  - "{brand_assets_path}"
+
+# ──────────────── Metadata module ────────────────
+
+id: vbk-marketing
+ten: "Kỹ năng Marketing VibeKit-VN"
+phien_ban: "1.0.0"
+ngon_ngu: vi
+mo_ta: "Domain marketing – tạo nội dung quảng bá sản phẩm."
+
+quy_tac:
+  - "Không ghi bí mật, token hoặc dữ liệu nhạy cảm vào artifact."
+  - "Mỗi skill có audience + intent rõ ràng trước khi tạo content."
+
+nhom:
+  - id: content
+    ten: "Tạo nội dung"

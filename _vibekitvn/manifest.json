@@ -1,0 +1,298 @@
+{
+  "version": "1.2.2",
+  "build_time": "2026-07-05T02:59:38.802Z",
+  "skill_count": 57,
+  "skills": [
+    {
+      "name": "vibekit-bien-tap-cau-truc",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-bien-tap-van-phong",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-che-do-nhom",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-chung-cat",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-danh-gia-phan-bien",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-danh-muc-tai-lieu",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-dong-nao",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-khai-thac-nang-cao",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-phan-manh-tai-lieu",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-san-truong-hop-dac-biet",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-tro-giup",
+      "module": "core-skills",
+      "phase": null
+    },
+    {
+      "name": "vibekit-nghien-cuu-ky-thuat",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-nghien-cuu-linh-vuc",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-nghien-cuu-thi-truong",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-agent-bien-tap-ky-thuat",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-agent-phan-tich",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-prfaq",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-tai-lieu-du-an",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-tom-tat-san-pham",
+      "module": "vbk-dev",
+      "phase": "1-analysis"
+    },
+    {
+      "name": "vibekit-agent-quan-ly-du-an",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-agent-thiet-ke-hi-fi",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-agent-thiet-ke-ux",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-chinh-sua-prd",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-danh-gia-thiet-ke",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-kiem-tra-prd",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-tao-prd",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-tao-thiet-ke-ux",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-thiet-ke-mockup-hi-fi",
+      "module": "vbk-dev",
+      "phase": "2-plan-workflows"
+    },
+    {
+      "name": "vibekit-agent-kien-truc",
+      "module": "vbk-dev",
+      "phase": "3-solutioning"
+    },
+    {
+      "name": "vibekit-kiem-tra-san-sang-trien-khai",
+      "module": "vbk-dev",
+      "phase": "3-solutioning"
+    },
+    {
+      "name": "vibekit-tao-epics-va-stories",
+      "module": "vbk-dev",
+      "phase": "3-solutioning"
+    },
+    {
+      "name": "vibekit-tao-kien-truc",
+      "module": "vbk-dev",
+      "phase": "3-solutioning"
+    },
+    {
+      "name": "vibekit-tao-ngu-canh-du-an",
+      "module": "vbk-dev",
+      "phase": "3-solutioning"
+    },
+    {
+      "name": "vibekit-agent-lap-trinh",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-bat-dau-lai",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-danh-gia-ma-nguon",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-danh-gia-phan-bien-ma-nguon",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-dieu-chinh-huong-di",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-ghi-nho",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-go-roi",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-lap-ke-hoach-sprint",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-nhin-lai",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-phat-trien-nhanh",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-phat-trien-story",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-qa-tao-kiem-thu-e2e",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-san-truong-hop-dac-biet-ma-nguon",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-tao-story",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-tich-hop-ai",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-tich-hop-auth",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-tich-hop-database",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-trang-thai-sprint",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-trien-khai-len-mang",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-xem-truoc-checkpoint",
+      "module": "vbk-dev",
+      "phase": "4-implementation"
+    },
+    {
+      "name": "vibekit-tao-infographic",
+      "module": "vbk-marketing",
+      "phase": "content"
+    },
+    {
+      "name": "vibekit-tao-pitch-deck",
+      "module": "vbk-marketing",
+      "phase": "content"
+    },
+    {
+      "name": "vibekit-tao-video-marketing",
+      "module": "vbk-marketing",
+      "phase": "content"
+    },
+    {
+      "name": "vibekit-video-ugc",
+      "module": "vbk-marketing",
+      "phase": "content"
+    }
+  ],
+  "watermark": {
+    "license_fingerprint": "717a6f0475080977",
+    "machine_id": "b0efe95b92bab1b0",
+    "applied_at": "2026-11-27T16:00:38.605Z",
+    "files_stamped": 494
+  }
+}

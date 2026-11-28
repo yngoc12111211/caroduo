@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-bien-tap-cau-truc",
+  "title": "Biên Tập Cấu Trúc – Structural Editor",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 4,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 4,
+  "outputs": [
+    "Báo cáo recommendation in-chat (hoặc save nếu user yêu cầu)."
+  ],
+  "outputs_location": "in-chat",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-khai-thac-nang-cao",
+  "title": "Khai Thác Nâng Cao – Elicitation Methods",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "Section content đã nâng cấp (trả về caller).",
+    "Applied methods log."
+  ],
+  "outputs_location": "in-memory return (indirect) hoặc hiển thị (direct)",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,41 @@
+# ============================================================
+# docker-compose.prod.yml — overlay cho production
+#
+# Chạy:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Overlay (không phải file riêng) để base compose là một nguồn sự thật: dev và
+# prod chỉ khác nhau ở đây, nên không có chuyện "prod thiếu service mà dev có".
+# ============================================================
+
+services:
+  app:
+    # Healthcheck để compose biết app thật sự phục vụ được, không chỉ "container
+    # đang chạy". Caddy phụ thuộc vào `service_healthy` bên dưới.
+    healthcheck:
+      test:
+        - 'CMD'
+        - 'node'
+        - '-e'
+        - "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  caddy:
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN bắt buộc trong .env}
+    depends_on:
+      app:
+        condition: service_healthy
+      ws:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

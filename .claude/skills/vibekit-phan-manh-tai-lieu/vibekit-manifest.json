@@ -1,0 +1,16 @@
+{
+  "name": "vibekit-phan-manh-tai-lieu",
+  "title": "Phân Mảnh Tài Liệu (Document Sharding)",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "{target_folder}/index.md + {target_folder}/<NN>-<slug>.md",
+    "(Optional) {archive_path}/<original>.md"
+  ],
+  "outputs_location": "User-specified target folder",
+  "source_inspiration": "structural-only"
+}

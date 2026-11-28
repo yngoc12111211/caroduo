@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-san-truong-hop-dac-biet-ma-nguon",
+  "title": "Săn Trường Hợp Đặc Biệt - Edge Case Hunter",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "{implementation_artifacts}/edge-case-findings.md"
+  ],
+  "outputs_location": "{implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

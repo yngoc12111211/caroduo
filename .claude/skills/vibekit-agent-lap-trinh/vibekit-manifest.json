@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-agent-lap-trinh",
+  "title": "CuongDev – Senior Developer",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 3,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 3,
+  "outputs": [
+    "Code + test theo capability."
+  ],
+  "outputs_location": "Codebase + {implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

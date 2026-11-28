@@ -1,0 +1,58 @@
+/**
+ * Overlay accessibility — ẩn nhưng vẫn focus được và nằm trong tree.
+ *
+ * `opacity: 0` KHÔNG loại element khỏi accessibility tree (khác
+ * `visibility:hidden`/`display:none`). `pointer-events: none` chỉ chặn chuột,
+ * không chặn bàn phím. Không clip — một số screen reader bỏ qua element bị clip.
+ */
+
+.grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cell {
+  /* Không dùng clip/visibility:hidden — xem ghi chú đầu file. */
+  outline: none;
+  padding: 0;
+  margin: 0;
+}
+
+.cell:focus-visible {
+  /* Vòng này bị ẩn theo opacity:0 của bảng; Board.tsx vẽ vòng tương đương
+   * lên canvas bằng drawFocus. Giữ rule này để browser/screen reader có tín
+   * hiệu focus chuẩn. */
+  outline: 2px solid #d0402a;
+  outline-offset: -2px;
+  transition: outline-color 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell:focus-visible {
+    transition: none;
+  }
+}
+
+/**
+ * Vùng thông báo cho screen reader. KHÔNG ẩn bằng display:none — dùng kỹ
+ * thuật visually-hidden chuẩn: vẫn nằm trong tree, chỉ không chiếm chỗ nhìn.
+ */
+.live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

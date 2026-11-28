@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-qa-tao-kiem-thu-e2e",
+  "title": "QA Tạo Test E2E",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "Test files mới + {implementation_artifacts}/tests/test-summary.md"
+  ],
+  "outputs_location": "Codebase + {implementation_artifacts}/tests/",
+  "source_inspiration": "structural-only"
+}

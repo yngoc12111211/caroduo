@@ -1,0 +1,30 @@
+version: 1.2.2
+installed_at: '2026-11-27T16:00:39.275Z'
+tools:
+  - claude-code
+  - cursor
+modules:
+  - vbk-dev
+  - core
+  - vbk-marketing
+answers:
+  project-root: C:\Users\DARK\Desktop\thinhml
+  output_folder: _vibekitvn-output
+  planning_artifacts: _vibekitvn-output/planning-artifacts
+  implementation_artifacts: _vibekitvn-output/implementation-artifacts
+  project_knowledge: docs
+  communication_language: Tiếng Việt
+  document_output_language: Tiếng Việt
+  user_name: bạn
+project-root: C:\Users\DARK\Desktop\thinhml
+output_folder: _vibekitvn-output
+planning_artifacts: _vibekitvn-output/planning-artifacts
+implementation_artifacts: _vibekitvn-output/implementation-artifacts
+project_knowledge: docs
+communication_language: Tiếng Việt
+document_output_language: Tiếng Việt
+user_name: bạn
+paths:
+  skills: _vibekitvn/skills
+  output: _vibekitvn-output
+  config: _vibekitvn/_config

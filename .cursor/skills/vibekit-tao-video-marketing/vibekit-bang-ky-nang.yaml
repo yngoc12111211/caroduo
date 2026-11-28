@@ -1,0 +1,8 @@
+type: skill
+name: vibekit-tao-video-marketing
+title: Tạo Marketing Video (HTML Animation 60fps → MP4)
+icon: 🎬
+capabilities: >-
+  HTML 60fps animation, Playwright capture, FFmpeg MP4, 3 ratio social, 4 scene
+  story arc
+module: vbk

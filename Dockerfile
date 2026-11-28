@@ -1,0 +1,114 @@
+# syntax=docker/dockerfile:1
+
+# ============================================================
+# CaroDuo — multi-stage Dockerfile cho Next.js 15 standalone + WS gateway
+#
+# 3 stage: deps → builder → runner
+# Kết quả: 1 image chứa CẢ app lẫn ws. Chạy 2 container từ cùng image,
+# khác nhau ở CMD. Nhờ vậy chỉ build 1 lần, layer dùng chung.
+# ============================================================
+
+# ---------- Stage 1: deps ----------
+FROM node:22-alpine AS deps
+
+# libc6-compat: cần cho một số native module trên Alpine
+RUN apk add --no-cache libc6-compat
+
+WORKDIR /app
+
+# Copy riêng lockfile + manifest để tận dụng Docker layer cache.
+# Chừng nào 2 file này chưa đổi, stage deps không chạy lại.
+COPY package.json pnpm-lock.yaml ./
+
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+
+# --frozen-lockfile: fail nếu lockfile lệch package.json (đảm bảo build tất định)
+RUN pnpm install --frozen-lockfile
+
+
+# ---------- Stage 2: builder ----------
+FROM node:22-alpine AS builder
+
+RUN apk add --no-cache libc6-compat
+
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+
+# Next.js telemetry: tắt để build không gọi mạng ra ngoài
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Build Next.js (output: standalone) + biên dịch WS gateway sang dist/
+RUN pnpm build
+
+
+# ---------- Stage 3: runner ----------
+FROM node:22-alpine AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Không chạy bằng root — giảm thiệt hại nếu container bị chiếm
+RUN addgroup --system --gid 1001 nodejs \
+ && adduser --system --uid 1001 nextjs
+
+# --- Next.js standalone ---
+# .next/standalone chứa server.js + node_modules đã tree-shake
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+
+# ⚠️ GOTCHA: standalone KHÔNG tự copy 2 thứ dưới đây.
+# Quên = trang trả HTTP 200 nhưng MẤT TOÀN BỘ CSS/JS, không có lỗi rõ ràng.
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+
+# --- WS gateway ---
+# dist/server/ws/gateway.js + node_modules của ws.
+# Vì standalone đã có sẵn node_modules, chỉ cần copy thêm dist.
+COPY --from=builder --chown=nextjs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/ws ./node_modules/ws
+
+USER nextjs
+
+EXPOSE 3000 3001
+
+# Mặc định chạy app. Container ws override bằng `command: ["node","dist/server/ws/gateway.js"]`
+CMD ["node", "server.js"]
+
+
+# ---------- Stage 4: migrator ----------
+# ⚠️ VÌ SAO CẦN STAGE RIÊNG, KHÔNG DÙNG LẠI RUNNER
+#
+# `pnpm db:migrate` cần `pg`. Nhưng `pg` KHÔNG nằm trong `.next/standalone`
+# (Next.js chỉ bundle những gì app import — migrate không phải một phần của app).
+#
+# Và KHÔNG thể `COPY node_modules/pg` vào runner: pnpm dùng symlink
+# (`node_modules/pg` → `node_modules/.pnpm/pg@8.23.1/node_modules/pg`) và `pg`
+# cần thêm 5 package con (pg-pool, pg-protocol, pg-types, pgpass,
+# pg-connection-string). Copy riêng thư mục `pg` cho ra symlink gãy hoặc module
+# thiếu — chỉ lộ ra khi chạy migrate thật.
+#
+# Cách đúng: một stage tự nhất quán, cài `--prod` từ lockfile → node_modules
+# đầy đủ và tự khớp. Stage này KHÔNG chứa Next.js app, chỉ chứa công cụ migrate.
+FROM node:22-alpine AS migrator
+
+WORKDIR /app
+
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+
+# Chỉ prod dependencies — `--frozen-lockfile` để build tất định.
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --prod --frozen-lockfile
+
+# dist/ chứa migrate.js + pg-adapter.js đã biên dịch.
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/db ./db
+COPY --from=builder /app/scripts/migrate.mjs ./scripts/migrate.mjs
+
+USER node
+
+CMD ["node", "scripts/migrate.mjs"]

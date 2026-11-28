@@ -1,0 +1,227 @@
+/**
+ * Vào phòng bằng link — story 3-3 AC1.
+ *
+ * ── SSR resolve, KHÔNG spinner trung gian ─────────────────────────────────
+ * Route này là server component: đọc DB + replay + render Board trong cùng
+ * request. Client không fetch, không replay (I1). `notFound()` cho mã sai.
+ *
+ * ── Không tự join / không tạo game ────────────────────────────────────────
+ * `buildRoomView` CHỈ đọc. Join thật + WS là story 4-1. Ở đây room waiting
+ * hiện bàn trống + nhãn "Đang chờ đối thủ…".
+ */
+
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { headers } from 'next/headers'
+import { ogMetadata } from '../../../shared/og-meta'
+
+import { Board } from '../../../client/board/Board'
+import { CorrespondenceRoom } from '../../../client/room/CorrespondenceRoom'
+import { CorrespondenceSeat } from '../../../client/room/CorrespondenceSeat'
+import { LiveRoom } from '../../../client/room/LiveRoom'
+import { getDb } from '../../../server/db/pool'
+import { buildRoomView, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
+import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
+import { roomLabel } from '../../../shared/room-options'
+import { isValidCode } from '../../../shared/join-code'
+import type { RoomInfo } from '../../../server/repo/room-view'
+import type { BoardSize } from '../../../shared/types'
+
+export const metadata = ogMetadata('room')
+
+interface PageProps {
+  params: Promise<{ code: string }>
+}
+
+const mainStyle: React.CSSProperties = {
+  minHeight: '100svh',
+  margin: 0,
+  padding: '16px',
+  boxSizing: 'border-box',
+  background: '#f5f3ec',
+}
+
+const cardStyle: React.CSSProperties = {
+  maxWidth: 560,
+  margin: '0 auto',
+  display: 'grid',
+  gap: 12,
+}
+
+const bannerStyle: React.CSSProperties = {
+  padding: '14px 16px',
+  borderRadius: 10,
+  border: '1px solid #d7b36a',
+  background: '#fff8e6',
+  color: '#5a430c',
+  font: '500 15px/1.5 system-ui, sans-serif',
+}
+
+function settingsLine(room: RoomInfo): string {
+  const ruleSet = room.ruleSet as Parameters<typeof roomLabel>[0]['ruleSet']
+  const opening = room.openingRule as Parameters<typeof roomLabel>[0]['opening']
+  return `${roomLabel({ ruleSet, opening })} · Bàn ${room.boardSize as BoardSize} × ${room.boardSize as BoardSize}`
+}
+
+export default async function RoomPage({ params }: PageProps) {
+  const { code: rawCode } = await params
+  if (!isValidCode(rawCode)) notFound()
+
+  const view = await buildRoomView(getDb(), rawCode)
+
+  if (view.kind === 'not_found') notFound()
+
+  if (view.kind === 'expired') {
+    return (
+      <main style={mainStyle}>
+        <div style={cardStyle}>
+          <Banner text="Phòng này đã hết hạn hoặc đã kết thúc. Bạn có thể tạo phòng mới để chơi tiếp." />
+          <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}>
+            Tạo phòng mới →
+          </Link>
+        </div>
+      </main>
+    )
+  }
+
+  if (view.kind === 'unsupported_rule') {
+    return (
+      <main style={mainStyle}>
+        <div style={cardStyle}>
+          <Banner text="Luật của phòng này sắp có ở v1.1. Hiện bạn có thể tạo phòng với luật Caro Việt Nam, Free-style hoặc Standard." />
+          <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}>
+            Tạo phòng khác →
+          </Link>
+        </div>
+      </main>
+    )
+  }
+
+  if (view.kind === 'corrupt_log') {
+    return (
+      <main style={mainStyle}>
+        <div style={cardStyle}>
+          <Banner text="Ván này có dữ liệu lỗi, tạm thời không xem được. Vui lòng tạo phòng mới — lỗi đã được ghi nhận." />
+        </div>
+      </main>
+    )
+  }
+
+  if (view.kind === 'finished') {
+    return (
+      <main style={mainStyle}>
+        <div style={cardStyle}>
+          <Banner text="Ván này đã kết thúc. Xem lại bằng tính năng replay hoặc tạo phòng mới." />
+          <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}>
+            Tạo phòng mới →
+          </Link>
+        </div>
+      </main>
+    )
+  }
+
+  // waiting | playing — playing render LiveRoom (4-3), waiting vẫn board tĩnh.
+  const isPlaying = view.kind === 'playing'
+  const isCorrespondence = view.room.mode === 'correspondence'
+
+  // Xác định màu của người xem từ cookie ĐÃ KÝ — KHÔNG tin header do client gửi,
+  // KHÔNG render UUID ra HTML (NFR-S2). Khán giả ⇒ null.
+  let playerColor: 'black' | 'white' | null = null
+  let lastMoveAtMs: number | null = null
+  if (isPlaying) {
+    const headerList = await headers()
+    const config = createSessionConfig()
+    const cookieHeader = headerList.get('cookie') ?? undefined
+    const rawCookie = cookieHeader?.split(';').map((part) => {
+      const index = part.indexOf('=')
+      return index > 0 && part.slice(0, index).trim() === COOKIE_NAME
+        ? part.slice(index + 1).trim()
+        : null
+    }).find((value) => value !== null) ?? undefined
+    const verified = verifyPlayerId(rawCookie, config)
+    if (verified.ok && verified.playerId !== null) {
+      const game = await findGamePlayers(getDb(), view.room.id)
+      if (game !== null) {
+        if (game.black === verified.playerId) playerColor = 'black'
+        else if (game.white === verified.playerId) playerColor = 'white'
+      }
+    }
+    if (isCorrespondence) lastMoveAtMs = await findLastMoveAtMs(getDb(), view.room.id)
+  }
+  return (
+    <main style={mainStyle}>
+      <div style={cardStyle}>
+        <header style={{ display: 'grid', gap: 4 }}>
+          <h1 style={{ margin: 0, font: '700 22px/1.2 system-ui, sans-serif', color: '#1b2a22' }}>
+            Phòng {view.room.code}
+          </h1>
+          <p style={{ margin: 0, color: '#5c6b61', font: '400 14px/1.5 system-ui, sans-serif' }}>
+            {settingsLine(view.room)}
+          </p>
+        </header>
+
+        <p
+          role="status"
+          style={{
+            margin: 0,
+            padding: '10px 12px',
+            borderRadius: 8,
+            background: isPlaying ? '#eef4ef' : '#fff8e6',
+            color: isPlaying ? '#1b2a22' : '#5a430c',
+            font: '500 14px/1.5 system-ui, sans-serif',
+          }}
+        >
+          {isPlaying
+            ? playerColor === null
+              ? 'Đang có ván — bạn xem với tư cách khán giả, không chen vào được.'
+              : isCorrespondence
+                ? `Đánh theo lượt — bạn là ${playerColor === 'black' ? 'Đen' : 'Trắng'}. Đi xong có thể đóng tab.`
+                : `Bạn là ${playerColor === 'black' ? 'Đen' : 'Trắng'} trong ván này. Chạm để đi.`
+            : isCorrespondence
+              ? 'Đánh theo lượt — vào chơi rồi mời bạn bè qua link này. Không cần online cùng lúc.'
+              : 'Đang chờ đối thủ… Chia sẻ mã hoặc link này để mời bạn bè.'}
+        </p>
+
+        {isPlaying ? (
+          isCorrespondence ? (
+            <CorrespondenceRoom
+              code={view.room.code}
+              initialState={view.state}
+              playerColor={playerColor}
+              lastMoveAtMs={lastMoveAtMs}
+            />
+          ) : (
+            <LiveRoom
+              code={view.room.code}
+              initialState={view.state}
+              playerColor={playerColor}
+            />
+          )
+        ) : (
+          <Board
+            state={undefined}
+            interactive={false}
+            label={`Bàn phòng ${view.room.code}`}
+          />
+        )}
+
+        {!isPlaying && isCorrespondence ? (
+          <CorrespondenceSeat code={view.room.code} />
+        ) : null}
+
+        {!isPlaying && (
+          <input
+            readOnly
+            value={`${process.env.NEXT_PUBLIC_SITE_URL ?? ''}/r/${view.room.code}`}
+            aria-label="Link phòng"
+            style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #c7d2c9', font: '400 14px system-ui, sans-serif' }}
+          />
+        )}
+      </div>
+    </main>
+  )
+}
+
+function Banner({ text }: { text: string }) {
+  return <p role="alert" style={bannerStyle}>{text}</p>
+}

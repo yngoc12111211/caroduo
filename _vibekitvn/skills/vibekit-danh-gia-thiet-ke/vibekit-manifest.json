@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-danh-gia-thiet-ke",
+  "title": "Đánh Giá Thiết Kế (Design Review)",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "Báo cáo markdown design review (1 file/artifact, theo template cố định)."
+  ],
+  "outputs_location": "{planning_artifacts}/design-review/",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-nghien-cuu-thi-truong",
+  "title": "Nghiên Cứu Thị Trường",
+  "category": "analysis",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "{planning_artifacts}/market-research/<target>-<YYYY-MM-DD>.md"
+  ],
+  "outputs_location": "{planning_artifacts}/market-research",
+  "source_inspiration": "structural-only"
+}

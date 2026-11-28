@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-kiem-tra-prd",
+  "title": "Kiểm Tra PRD – PRD Validator",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 14,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 14,
+  "outputs": [
+    "{implementation_artifacts}/prd-validation-<date>.md"
+  ],
+  "outputs_location": "{implementation_artifacts}/",
+  "source_inspiration": "structural-only"
+}

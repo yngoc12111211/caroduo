@@ -1,0 +1,33 @@
+# Sprint Status Template
+
+**Mục đích:** Template tham chiếu cho cấu trúc sprint-status.yaml.
+
+## Cấu Trúc
+
+```yaml
+# generated: {{date}}
+# last_updated: {{date}}
+# project: {{project_name}}
+# tracking_system: file-system
+# story_location: {{story_location}}
+#
+# STATUS DEFINITIONS:
+# Epic: backlog | in-progress | done
+# Story: backlog | ready-for-dev | in-progress | review | done
+# Retro: optional | done
+
+generated: {{date}}
+last_updated: {{date}}
+project: {{project_name}}
+project_key: NOKEY
+tracking_system: file-system
+story_location: {{story_location}}
+
+development_status:
+  epic-1: backlog
+  1-1-{{slug}}: backlog
+  1-2-{{slug}}: backlog
+  epic-1-retrospective: optional
+  epic-2: backlog
+  # ...
+```

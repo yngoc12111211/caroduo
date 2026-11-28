@@ -1,0 +1,23 @@
+{
+  "name": "vibekit-tich-hop-ai",
+  "title": "Tích Hợp AI / LLM API",
+  "category": "implementation",
+  "version": "1.0.0",
+  "stages_count": 8,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 8,
+  "outputs": [
+    "File `lib/ai.ts` (client wrapper sẵn dùng).",
+    "File `lib/ai.config.ts` (model + temperature defaults).",
+    "File `lib/ai.pricing.ts` (price config + estimateCost helper).",
+    "Folder `prompts/` (system + user template + examples).",
+    "Endpoint `app/api/<use-case>/route.ts` với rate-limit + retry.",
+    "Folder `tests/fixtures/ai/` (mock data).",
+    "Bảng `ai_logs` (DB) hoặc `logs/ai-usage.jsonl`.",
+    "Cron alert script khi cost vượt budget.",
+    "Checklist 8 mục đã verify trước khi public."
+  ],
+  "outputs_location": "{output_folder}/tich-hop-ai",
+  "source_inspiration": "structural-only"
+}

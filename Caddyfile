@@ -1,0 +1,35 @@
+# ============================================================
+# Caddyfile — local development
+#
+# `tls internal` = Caddy tự sinh CA riêng và cấp cert.
+# Lần đầu mở https://localhost trình duyệt sẽ cảnh báo
+# NET::ERR_CERT_AUTHORITY_INVALID cho tới khi bạn trust root CA của Caddy.
+#
+# Cách trust (chọn 1):
+#   Windows : docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
+#             rồi double-click → Install Certificate → Local Machine → Trusted Root CA
+#   macOS   : docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
+#             sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain root.crt
+# ============================================================
+
+localhost, 127.0.0.1 {
+	tls internal
+
+	# WebSocket phải route TRƯỚC — dùng `handle` không phải `route`
+	# để Caddy không áp directive sai thứ tự.
+	handle /ws* {
+		reverse_proxy ws:3001
+	}
+
+	# Mọi request còn lại → Next.js
+	handle {
+		reverse_proxy app:3000
+	}
+
+	encode zstd gzip
+
+	log {
+		output stdout
+		format console
+	}
+}

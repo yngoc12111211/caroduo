@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-san-truong-hop-dac-biet",
+  "title": "Săn Trường Hợp Đặc Biệt – Edge Case Hunter",
+  "category": "core",
+  "version": "1.0.0",
+  "stages_count": 4,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 4,
+  "outputs": [
+    "JSON array findings."
+  ],
+  "outputs_location": "Return value (caller consume)",
+  "source_inspiration": "structural-only"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-nghien-cuu-ky-thuat",
+  "title": "Nghiên Cứu Kỹ Thuật (Technical Research)",
+  "category": "analysis",
+  "version": "1.0.0",
+  "stages_count": 6,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 6,
+  "outputs": [
+    "{planning_artifacts}/tech-research/<topic>-<YYYY-MM-DD>.md"
+  ],
+  "outputs_location": "{planning_artifacts}/tech-research",
+  "source_inspiration": "structural-only"
+}

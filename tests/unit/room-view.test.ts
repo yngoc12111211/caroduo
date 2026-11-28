@@ -1,0 +1,126 @@
+/**
+ * Story 3-3 AC3/AC4/AC5/AC7 — room view thuần (không DB).
+ * DB integration nằm ở room-lookup.test.ts (PGlite).
+ */
+
+import { describe, it, expect } from 'vitest'
+
+import {
+  toGameState,
+  viewFor,
+  type GameInfo,
+  type RoomInfo,
+} from '../../src/server/repo/room-view'
+import type { BoardSize } from '../../src/shared/types'
+
+function room(overrides: Partial<RoomInfo> = {}): RoomInfo {
+  return {
+    id: '11111111-2222-4333-8444-555555555555',
+    code: '123456',
+    mode: 'realtime',
+    ruleSet: 'vn',
+    openingRule: 'none',
+    boardSize: 15,
+    status: 'waiting',
+    ...overrides,
+  }
+}
+
+function game(overrides: Partial<GameInfo> = {}): GameInfo {
+  return {
+    id: '22222222-3333-4444-8555-666666666666',
+    roomId: '11111111-2222-4333-8444-555555555555',
+    ruleSet: 'vn',
+    openingRule: 'none',
+    boardSize: 15,
+    moveLog: 'H08J08',
+    status: 'playing',
+    ...overrides,
+  }
+}
+
+describe('AC3 — not_found / expired', () => {
+  it('không có room ⇒ not_found', () => {
+    expect(viewFor(null, null)).toEqual({ kind: 'not_found' })
+  })
+
+  it.each(['expired', 'finished'] as const)('room %s ⇒ expired (banner hết hạn)', (status) => {
+    expect(viewFor(room({ status }), null)).toEqual({ kind: 'expired' })
+  })
+})
+
+describe('AC4 — spectator', () => {
+  it('game playing ⇒ kind=playing, state dựng từ move_log, KHÔNG có onPlace', () => {
+    const view = viewFor(room(), game())
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.state.board[7]?.[7]).toBe('black')
+    expect(view.state.board[7]?.[9]).toBe('white')
+    expect(view.state.turn).toBe('black')
+    expect(view.state.status).toBe('playing')
+    expect(view.state.moves).toHaveLength(2)
+  })
+
+  it('game đã kết thúc ⇒ finished, không render bàn chơi', () => {
+    const view = viewFor(room({ status: 'playing' }), game({ status: 'black_win' }))
+    expect(view.kind).toBe('finished')
+  })
+
+  it('room waiting, chưa có game ⇒ waiting (KHÔNG tự join)', () => {
+    expect(viewFor(room(), null)).toEqual({ kind: 'waiting', room: room() })
+  })
+})
+
+describe('AC5 — board size', () => {
+  it.each([15, 19] as BoardSize[])('%s×%s ⇒ state.boardSize đúng, board.length đúng', (size) => {
+    const view = viewFor(room({ boardSize: size }), game({ boardSize: size }))
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.state.boardSize).toBe(size)
+    expect(view.state.board).toHaveLength(size)
+  })
+})
+
+describe('AC7 — rule/support', () => {
+  it('rule_set=renju ⇒ unsupported_rule, KHÔNG gọi replay', () => {
+    const view = viewFor(room({ ruleSet: 'renju' }), game({ ruleSet: 'renju' }))
+    expect(view.kind).toBe('unsupported_rule')
+  })
+
+  it('opening_rule=swap2 ⇒ unsupported_rule', () => {
+    const view = viewFor(room({ openingRule: 'swap2' }), game({ openingRule: 'swap2' }))
+    expect(view.kind).toBe('unsupported_rule')
+  })
+
+  it('freestyle / standard được replay bình thường', () => {
+    for (const ruleSet of ['freestyle', 'standard'] as const) {
+      const state = toGameState(game({ ruleSet }))
+      expect(typeof state).not.toBe('string')
+    }
+  })
+})
+
+describe('AC3 — corrupt log', () => {
+  it('log cụt (H08J0) ⇒ corrupt_log, không ném 500', () => {
+    const view = viewFor(room(), game({ moveLog: 'H08J0' }))
+    expect(view.kind).toBe('corrupt_log')
+  })
+
+  it('log có ký tự lạ ⇒ corrupt_log', () => {
+    const view = viewFor(room(), game({ moveLog: 'H08Z08' }))
+    expect(view.kind).toBe('corrupt_log')
+  })
+
+  it('log nước đi bị từ chối (cùng ô 2 lần) ⇒ corrupt_log', () => {
+    const view = viewFor(room(), game({ moveLog: 'H08H08' }))
+    expect(view.kind).toBe('corrupt_log')
+  })
+
+  it('log rỗng ⇒ bàn trống hợp lệ (KHÔNG phải corrupt)', () => {
+    const state = toGameState(game({ moveLog: '' }))
+    expect(typeof state).not.toBe('string')
+    if (typeof state === 'string') throw new Error('expected state')
+    expect(state.moves).toHaveLength(0)
+    expect(state.turn).toBe('black')
+  })
+})

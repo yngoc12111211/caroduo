@@ -1,0 +1,15 @@
+{
+  "name": "vibekit-tao-thiet-ke-ux",
+  "title": "Tạo Đặc Tả Thiết Kế UX",
+  "category": "planning",
+  "version": "1.0.0",
+  "stages_count": 15,
+  "agents_count": 0,
+  "prompts_count": 0,
+  "steps_count": 15,
+  "outputs": [
+    "{planning_artifacts}/ux-design-specification.md"
+  ],
+  "outputs_location": "{planning_artifacts}",
+  "source_inspiration": "structural-only"
+}

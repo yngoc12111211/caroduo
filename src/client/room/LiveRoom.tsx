@@ -1,0 +1,385 @@
+'use client'
+
+/**
+ * Phòng chơi trực tiếp — story 4-3 D3/D4, reconnect 5-1.
+ *
+ * ── SSR trước, WS sau ─────────────────────────────────────────────────────
+ * Server component `/r/[code]` đã replay + render bàn. Component này hydrate
+ * lên, mở WS same-origin (browser tự gửi cookie `caroduo_pid` httpOnly), join
+ * phòng và lấy `snapshot` MỚI NHẤT từ server. Client KHÔNG replay (I1) — chỉ
+ * dùng `GameState` server gửi xuống.
+ *
+ * ── Optimistic ────────────────────────────────────────────────────────────
+ * Chạm ô ⇒ reducer `place` NGAY (quân mờ). `move` từ server ⇒ `confirm` thay
+ * toàn bộ state. `error` ⇒ `reject` xóa mờ + notice tiếng Việt.
+ *
+ * ── Reconnect (5-1) ───────────────────────────────────────────────────────
+ * Socket đóng ⇒ backoff 250ms→4s (jitter), tối đa 8 lần. Mỗi lần nối lại chỉ
+ * gửi `join` — server hydrate từ DB nên state luôn là mới nhất, kèm thông báo
+ * "đã đồng bộ lại N nước bị lỡ". `online`/`visibilitychange` bỏ qua chờ.
+ */
+
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+
+import type { GameState, Position } from '../../shared/types'
+import { Board } from '../board/Board'
+import {
+  createOptimisticBoard,
+  optimisticReducer,
+} from './optimistic-board'
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  backoffDelay,
+  connectionReducer,
+  createConnectionState,
+} from './reconnect'
+/**
+ * Chỉ các message client CẦN — định nghĩa lại ở đây để giữ I1 (client không
+ * import server/). Cùng shape với `ServerMessage` trong `server/ws/protocol.ts`.
+ */
+type WireMessage =
+  | { readonly type: 'snapshot'; readonly view: { readonly kind: string; readonly state?: GameState } }
+  | { readonly type: 'move' }
+  | { readonly type: 'game_over' }
+  | { readonly type: 'match_timeout' }
+  | { readonly type: 'matched' }
+  | { readonly type: 'ai_thinking' }
+  | { readonly type: 'peer_disconnected'; readonly graceMs: number }
+  | { readonly type: 'peer_joined' | 'peer_left'; readonly count: number }
+  | { readonly type: 'error'; readonly code: string; readonly reason?: string }
+  | { readonly type: 'pong' }
+
+export interface LiveRoomProps {
+  readonly code: string
+  /** State đã replay ở server, dùng để render ngay trước khi WS snapshot tới. */
+  readonly initialState: GameState
+  /** Màu của người chơi hiện tại; `null` = khán giả. */
+  readonly playerColor: 'black' | 'white' | null
+}
+
+const bannerStyle: React.CSSProperties = {
+  padding: '10px 12px',
+  borderRadius: 8,
+  background: '#fff8e6',
+  color: '#5a430c',
+  font: '500 14px/1.4 system-ui, sans-serif',
+}
+
+const offlineBannerStyle: React.CSSProperties = {
+  ...bannerStyle,
+  background: '#fdecea',
+  color: '#7a1c12',
+}
+
+function wsUrl(): string {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${window.location.host}/ws`
+}
+
+export function LiveRoom({ code, initialState, playerColor }: LiveRoomProps) {
+  const [state, dispatch] = useReducer(optimisticReducer, initialState, createOptimisticBoard)
+  const [connection, dispatchConnection] = useReducer(
+    connectionReducer,
+    undefined,
+    createConnectionState,
+  )
+  const [peerCount, setPeerCount] = useState(0)
+  const [timedOut, setTimedOut] = useState(false)
+  const [isAi, setIsAi] = useState(false)
+  const [aiThinking, setAiThinking] = useState(false)
+  /** 5-2: đối thủ đang rớt — chờ hết grace mới cho "Nhận thắng". */
+  const [peerGone, setPeerGone] = useState(false)
+  const [claimable, setClaimable] = useState(false)
+  const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const socketRef = useRef<WebSocket | null>(null)
+  /** Timer backoff đang chờ — hủy khi unmount hoặc reconnect ngay. */
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Hàm mở socket mới, gán bởi effect; `null` trước mount / sau unmount. */
+  const connectRef = useRef<(() => void) | null>(null)
+  // expectedMoveCount lấy TỪ SERVER (state.moves.length), không đếm local.
+  const expectedRef = useRef(initialState.moves.length)
+  const myColor = playerColor
+  const connected = connection.phase === 'online'
+
+  useEffect(() => {
+    expectedRef.current = state.serverState.moves.length
+  }, [state.serverState.moves.length])
+
+  useEffect(() => {
+    let disposed = false
+    let attempt = 0
+
+    const clearRetry = () => {
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = null
+      }
+    }
+
+    const scheduleRetry = (open: () => void) => {
+      if (attempt >= MAX_RECONNECT_ATTEMPTS) {
+        dispatchConnection({ type: 'give_up' })
+        return
+      }
+      const delay = backoffDelay(attempt)
+      attempt += 1
+      clearRetry()
+      retryTimerRef.current = setTimeout(open, delay)
+    }
+
+    const open = () => {
+      if (disposed) return
+      clearRetry()
+      const socket = new WebSocket(wsUrl())
+      socketRef.current = socket
+
+      socket.onopen = () => {
+        if (disposed) return
+        attempt = 0
+        dispatchConnection({ type: 'open' })
+        // Server hydrate TỪ DB mỗi lần join ⇒ snapshot này là resync (5-1 D6).
+        socket.send(JSON.stringify({ type: 'join', code }))
+      }
+
+      socket.onmessage = (event: MessageEvent<string>) => {
+        if (disposed) return
+        let message: WireMessage
+        try {
+          message = JSON.parse(event.data) as WireMessage
+        } catch {
+          return
+        }
+        if (message.type === 'match_timeout') {
+          setTimedOut(true)
+          return
+        }
+        if (message.type === 'matched') {
+          setTimedOut(false)
+          setIsAi(false)
+          return
+        }
+        if (message.type === 'snapshot') {
+          const fresh = message.view.state
+          if (fresh !== undefined) {
+            dispatch({ type: 'reset', serverState: fresh })
+            dispatchConnection({ type: 'snapshot', moves: fresh.moves.length })
+          }
+          return
+        }
+        if (message.type === 'move') {
+          setAiThinking(false)
+          // Server đã validate + append. Reconcile từ payload tối giản bằng cách
+          // yêu cầu snapshot mới (full state từ server) — KHÔNG tự dựng state ở client.
+          socket.send(JSON.stringify({ type: 'join', code }))
+          return
+        }
+        if (message.type === 'ai_thinking') {
+          setAiThinking(true)
+          return
+        }
+        if (message.type === 'game_over') {
+          setPeerGone(false)
+          setClaimable(false)
+          return
+        }
+        if (message.type === 'peer_disconnected') {
+          setPeerGone(true)
+          setClaimable(false)
+          if (graceTimerRef.current !== null) clearTimeout(graceTimerRef.current)
+          graceTimerRef.current = setTimeout(() => setClaimable(true), message.graceMs)
+          return
+        }
+        if (message.type === 'peer_joined' || message.type === 'peer_left') {
+          setPeerCount(message.count)
+          // Đối thủ quay lại ⇒ ẩn banner "mất kết nối" (F-08 AC3).
+          if (message.type === 'peer_joined' && message.count >= 2) {
+            setPeerGone(false)
+            setClaimable(false)
+            if (graceTimerRef.current !== null) {
+              clearTimeout(graceTimerRef.current)
+              graceTimerRef.current = null
+            }
+          }
+          return
+        }
+        if (message.type === 'error') {
+          dispatch({ type: 'reject', code: message.code, reason: message.reason })
+        }
+      }
+
+      socket.onclose = () => {
+        if (disposed) return
+        socketRef.current = null
+        dispatchConnection({ type: 'closed' })
+        scheduleRetry(open)
+      }
+
+      socket.onerror = () => {
+        // `close` luôn theo sau `error` — không xử lý gì thêm để tránh double retry.
+      }
+    }
+
+    connectRef.current = () => {
+      if (disposed) return
+      attempt = 0
+      const stale = socketRef.current
+      socketRef.current = null
+      clearRetry()
+      if (stale !== null) {
+        stale.onclose = null
+        stale.close()
+      }
+      open()
+    }
+
+    open()
+
+    // Fast path (5-1 D3): mạng có lại hoặc tab hiện lại ⇒ nối ngay, bỏ chờ.
+    const onOnline = () => connectRef.current?.()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') connectRef.current?.()
+    }
+    window.addEventListener('online', onOnline)
+    document.addEventListener('visibilitychange', onVisible)
+
+    return () => {
+      disposed = true
+      window.removeEventListener('online', onOnline)
+      document.removeEventListener('visibilitychange', onVisible)
+      connectRef.current = null
+      clearRetry()
+      if (graceTimerRef.current !== null) {
+        clearTimeout(graceTimerRef.current)
+        graceTimerRef.current = null
+      }
+      const socket = socketRef.current
+      socketRef.current = null
+      if (socket !== null) {
+        socket.onclose = null
+        socket.close()
+      }
+    }
+    // `initialState` chỉ dùng lúc mount — WS snapshot sẽ thay sau.
+  }, [code])
+
+  const onPlace = useCallback((cell: Position) => {
+    if (myColor === null) return
+    const socket = socketRef.current
+    if (socket === null || socket.readyState !== WebSocket.OPEN) {
+      dispatch({ type: 'reject', code: 'OFFLINE' })
+      return
+    }
+    dispatch({ type: 'place', cell, player: myColor })
+    socket.send(JSON.stringify({
+      type: 'move',
+      col: cell.col,
+      row: cell.row,
+      expectedMoveCount: expectedRef.current,
+    }))
+  }, [myColor])
+
+  const playAi = useCallback(() => {
+    const socket = socketRef.current
+    if (socket === null || socket.readyState !== WebSocket.OPEN) return
+    setIsAi(true)
+    setTimedOut(false)
+    socket.send(JSON.stringify({ type: 'play_ai', ruleSet: 'vn', boardSize: 15 }))
+  }, [])
+
+  const keepWaiting = useCallback(() => {
+    const socket = socketRef.current
+    if (socket === null || socket.readyState !== WebSocket.OPEN) return
+    setTimedOut(false)
+    socket.send(JSON.stringify({ type: 'match', ruleSet: 'vn', boardSize: 15 }))
+  }, [])
+
+  const claimWin = useCallback(() => {
+    const socket = socketRef.current
+    if (socket === null || socket.readyState !== WebSocket.OPEN) return
+    socket.send(JSON.stringify({ type: 'claim_win' }))
+  }, [])
+
+  const waitPeer = useCallback(() => {
+    setPeerGone(false)
+    setClaimable(false)
+    if (graceTimerRef.current !== null) {
+      clearTimeout(graceTimerRef.current)
+      graceTimerRef.current = null
+    }
+  }, [])
+
+  const announcement = useMemo(() => {
+    if (state.notice !== '') return state.notice
+    if (state.pending !== null) return 'Đang gửi nước đi…'
+    return undefined
+  }, [state.notice, state.pending])
+
+  return (
+    <>
+      {connection.phase === 'connecting' ? (
+        <div style={bannerStyle} role="status">Đang kết nối…</div>
+      ) : null}
+      {connection.phase === 'reconnecting' ? (
+        <div style={bannerStyle} role="status">
+          Mất kết nối — đang thử lại (lần {connection.attempt}/{MAX_RECONNECT_ATTEMPTS})…
+        </div>
+      ) : null}
+      {connection.phase === 'offline' ? (
+        <div style={offlineBannerStyle} role="alert">
+          Không kết nối lại được. Bàn vẫn giữ trạng thái cuối — tải lại trang để thử tiếp.
+        </div>
+      ) : null}
+      {connection.resyncNotice !== '' ? (
+        <div style={bannerStyle} role="status">{connection.resyncNotice}</div>
+      ) : null}
+      {timedOut ? (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div style={bannerStyle} role="status">
+            Không tìm thấy đối thủ trong 15 giây. Bạn muốn thế nào?
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" onClick={playAi} style={bannerStyle}>Chơi với AI</button>
+            <button type="button" onClick={keepWaiting} style={bannerStyle}>Tiếp tục chờ</button>
+          </div>
+        </div>
+      ) : null}
+      {peerGone ? (
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div style={bannerStyle} role="status">
+            {claimable
+              ? 'Đối thủ đã mất kết nối quá 60 giây. Bạn muốn nhận thắng hay chờ tiếp?'
+              : 'Đối thủ mất kết nối. Đang chờ họ quay lại…'}
+          </div>
+          {claimable ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={claimWin} style={bannerStyle}>Nhận thắng</button>
+              <button type="button" onClick={waitPeer} style={bannerStyle}>Tiếp tục chờ</button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {isAi ? (
+        <div style={bannerStyle} role="status">
+          Đang chơi với AI{aiThinking ? ' — AI đang suy nghĩ…' : ''}
+        </div>
+      ) : null}
+      {state.notice !== '' ? (
+        <div style={bannerStyle} role="alert">{state.notice}</div>
+      ) : null}
+      {peerCount > 0 ? (
+        <div style={{ font: '400 13px/1.4 system-ui, sans-serif', color: '#666' }}>
+          {peerCount} người trong phòng
+        </div>
+      ) : null}
+      <Board
+        state={state.serverState}
+        pending={state.pending}
+        pendingPlayer={state.pendingPlayer}
+        interactive={myColor !== null && connected}
+        onPlace={onPlace}
+        announcement={announcement}
+        label={`Bàn phòng ${code}`}
+      />
+    </>
+  )
+}

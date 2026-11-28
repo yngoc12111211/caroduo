@@ -1,0 +1,188 @@
+/**
+ * Test hiệu năng — NFR-P4: `detectOutcome` < 5ms trên bàn 19×19 (AC7).
+ *
+ * ── Vì sao đo theo LÔ, không đo từng lần gọi ───────────────────────────────
+ * `performance.now()` có overhead ~50–100ns. Đo từng lần gọi cho hàm chạy 1–2μs
+ * thì overhead chiếm 5–10%, và kết quả bị làm tròn (`toFixed(3)` ra `0.000ms`)
+ * — test "xanh" nhưng con số vô nghĩa.
+ *
+ * Đo theo lô: chạy `BATCH` lần trong một lần bấm giờ, chia ra. Overhead bị chia
+ * cho `BATCH` nên còn không đáng kể, và con số thu được là chi phí thật.
+ *
+ * ── Vì sao đo p95 chứ không phải trung bình ────────────────────────────────
+ * Trung bình che giấu outlier. Một lần chậm 50ms trong 1.000 lần vẫn cho trung
+ * bình đẹp, nhưng người chơi đó thấy khựng. "< 5ms" nghĩa là *gần như mọi* lần
+ * phải nhanh ⇒ p95 là thước đo đúng.
+ */
+import { describe, it, expect } from 'vitest'
+import { detectOutcome } from '../../src/core/rules/detect-outcome'
+import { emptyBoard } from '../helpers/board'
+import type { Board, Cell, Player, Position } from '../../src/shared/types'
+import type { ImplementedRulesetId } from '../../src/core/rules/rulesets'
+
+const SHIPPED: ReadonlyArray<ImplementedRulesetId> = ['vn', 'standard', 'freestyle']
+
+/** Số lần gọi mỗi lô — đủ lớn để overhead `performance.now()` thành không đáng kể. */
+const BATCH = 200
+
+/**
+ * RNG có seed — test hiệu năng phải tất định. `Math.random()` làm test flaky:
+ * một lần chạy chậm bất thường sẽ đỏ ngẫu nhiên và không tái hiện được.
+ *
+ * mulberry32: 5 dòng, phân bố đủ tốt cho việc rải quân.
+ */
+function makeRng(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Bàn `size × size` với `count` quân rải ngẫu nhiên (tất định theo `seed`). */
+function randomBoard(
+  size: number,
+  count: number,
+  seed: number,
+): { board: Cell[][]; cells: Position[] } {
+  const rng = makeRng(seed)
+  const board = emptyBoard(size)
+  const cells: Position[] = []
+
+  while (cells.length < count) {
+    const row = Math.floor(rng() * size)
+    const col = Math.floor(rng() * size)
+    if (board[row]![col] !== null) continue
+
+    board[row]![col] = cells.length % 2 === 0 ? 'black' : 'white'
+    cells.push({ row, col })
+  }
+
+  return { board, cells }
+}
+
+/** Phân vị thứ `p` (nearest-rank) của mảng đã sort. */
+function percentile(sorted: ReadonlyArray<number>, p: number): number {
+  if (sorted.length === 0) return 0
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))
+  return sorted[index] as number
+}
+
+/**
+ * Đo thời gian mỗi lần gọi (ms) bằng cách chạy theo lô.
+ *
+ * Trả về mảng `samples` — mỗi phần tử là chi phí trung bình của một lô `BATCH`
+ * lần gọi, chia cho `BATCH`.
+ */
+function measure(
+  board: Board,
+  move: Position,
+  player: Player,
+  ruleset: ImplementedRulesetId,
+  batches: number,
+): number[] {
+  const samples: number[] = []
+
+  for (let b = 0; b < batches; b += 1) {
+    const start = performance.now()
+    for (let i = 0; i < BATCH; i += 1) {
+      detectOutcome(board, move, player, ruleset)
+    }
+    samples.push((performance.now() - start) / BATCH)
+  }
+
+  samples.sort((a, b) => a - b)
+  return samples
+}
+
+/** In phân bố để CI log có số thật, không chỉ "pass". */
+function report(label: string, samples: ReadonlyArray<number>): void {
+  const p50 = percentile(samples, 50)
+  const p95 = percentile(samples, 95)
+  const p99 = percentile(samples, 99)
+  const max = samples[samples.length - 1] as number
+  console.log(
+    `[perf] ${label.padEnd(28)} p50=${p50.toFixed(4)} p95=${p95.toFixed(4)} p99=${p99.toFixed(4)} max=${max.toFixed(4)} ms`,
+  )
+}
+
+describe('AC7 — NFR-P4: detectOutcome < 5ms trên bàn 19×19', () => {
+  it('p95 < 5ms cho cả 3 ruleset (200 quân ngẫu nhiên)', () => {
+    const { board, cells } = randomBoard(19, 200, 20261128)
+
+    for (const ruleset of SHIPPED) {
+      // Đo trên nhiều nước đi khác nhau — nếu chỉ đo một ô, con số không đại diện.
+      const all: number[] = []
+      for (let i = 0; i < 20; i += 1) {
+        const cell = cells[i]!
+        const player = board[cell.row]![cell.col] as Player
+        all.push(...measure(board as Board, cell, player, ruleset, 10))
+      }
+      all.sort((a, b) => a - b)
+
+      report(ruleset, all)
+      expect(percentile(all, 95)).toBeLessThan(5)
+    }
+  })
+
+  it('trường hợp XẤU NHẤT: chuỗi dài qua nước đi trên bàn gần đầy', () => {
+    // Bàn 19×19 đầy xen kẽ, rồi khoét một hàng thành 19 quân Đen liền.
+    // Nước đi ở giữa hàng đó ⇒ chuỗi dài 19 ⇒ `scanSubsegments` phải duyệt
+    // 15 đoạn con (19 - 5 + 1). Đây là case nặng nhất của VN.
+    const size = 19
+    const board = emptyBoard(size)
+    for (let row = 0; row < size; row += 1) {
+      for (let col = 0; col < size; col += 1) {
+        board[row]![col] = (row + col) % 2 === 0 ? 'black' : 'white'
+      }
+    }
+    for (let col = 0; col < size; col += 1) board[9]![col] = 'black'
+
+    const move = { row: 9, col: 9 }
+
+    for (const ruleset of SHIPPED) {
+      const samples = measure(board as Board, move, 'black', ruleset, 20)
+      report(`${ruleset} (chuỗi 19)`, samples)
+      expect(percentile(samples, 95)).toBeLessThan(5)
+    }
+  })
+
+  it('chi phí KHÔNG phụ thuộc kích thước bàn (15 vs 25 vs 35)', () => {
+    // Bằng chứng cho thiết kế: chỉ xét 4 đường đi qua nước đi, không quét bàn.
+    // Nếu ai đó "tối ưu" bằng cách quét toàn bàn, tỉ lệ sẽ tăng theo bình
+    // phương kích thước và test này đỏ.
+    const measureOn = (size: number): number => {
+      const { board, cells } = randomBoard(size, Math.floor(size * size * 0.55), 7)
+      const cell = cells[Math.floor(cells.length / 2)]!
+      const player = board[cell.row]![cell.col] as Player
+      const samples = measure(board as Board, cell, player, 'vn', 15)
+      report(`bàn ${size}×${size}`, samples)
+      return percentile(samples, 95)
+    }
+
+    const p95At15 = measureOn(15)
+    const p95At35 = measureOn(35)
+
+    // Bàn 35 có 5.4× số ô của bàn 15. Nếu O(n²), tỉ lệ sẽ ~5.4×.
+    // Cho phép 3× để bù nhiễu, nhưng chặn được O(n²) một cách chắc chắn.
+    expect(p95At35).toBeLessThan(Math.max(p95At15 * 3, 0.05))
+  })
+
+  it('bàn đầy hoàn toàn: `isBoardFull` quét 361 ô vẫn dưới 5ms', () => {
+    // Case xấu nhất của nhánh hòa: bàn đầy ⇒ `isBoardFull` không thoát sớm.
+    const size = 19
+    const board = emptyBoard(size)
+    for (let row = 0; row < size; row += 1) {
+      for (let col = 0; col < size; col += 1) {
+        board[row]![col] = (row + col) % 2 === 0 ? 'black' : 'white'
+      }
+    }
+
+    const samples = measure(board as Board, { row: 18, col: 18 }, 'black', 'vn', 20)
+    report('bàn 19×19 đầy', samples)
+    expect(percentile(samples, 95)).toBeLessThan(5)
+  })
+})

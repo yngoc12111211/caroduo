@@ -1,0 +1,88 @@
+platforms:
+  - id: antigravity
+    name: Antigravity
+    preferred: false
+    target_dir: .agent/skills
+  - id: auggie
+    name: Auggie
+    preferred: false
+    target_dir: .augment/skills
+  - id: claude-code
+    name: Claude Code
+    preferred: true
+    target_dir: .claude/skills
+  - id: cline
+    name: Cline
+    preferred: false
+    target_dir: .cline/skills
+  - id: codex
+    name: Codex
+    preferred: false
+    target_dir: .agents/skills
+  - id: codebuddy
+    name: CodeBuddy
+    preferred: false
+    target_dir: .codebuddy/skills
+  - id: crush
+    name: Crush
+    preferred: false
+    target_dir: .crush/skills
+  - id: cursor
+    name: Cursor
+    preferred: true
+    target_dir: .cursor/skills
+  - id: gemini
+    name: Gemini
+    preferred: false
+    target_dir: .gemini/skills
+  - id: iflow
+    name: iFlow
+    preferred: false
+    target_dir: .iflow/skills
+  - id: kilo
+    name: Kilo
+    preferred: false
+    target_dir: .kilo/skills
+    legacy_targets:
+      - .kilocode/skills
+      - .kilo/command
+  - id: kiro
+    name: Kiro
+    preferred: false
+    target_dir: .kiro/skills
+  - id: ona
+    name: Ona
+    preferred: false
+    target_dir: .ona/skills
+  - id: opencode
+    name: OpenCode
+    preferred: false
+    target_dir: .opencode/skills
+  - id: pi
+    name: Pi
+    preferred: false
+    target_dir: .pi/skills
+  - id: qoder
+    name: Qoder
+    preferred: false
+    target_dir: .qoder/skills
+  - id: qwen
+    name: Qwen
+    preferred: false
+    target_dir: .qwen/skills
+  - id: roo
+    name: Roo
+    preferred: false
+    target_dir: .roo/skills
+  - id: rovo-dev
+    name: Rovo Dev
+    preferred: false
+    target_dir: .rovodev/skills
+  - id: trae
+    name: Trae
+    preferred: false
+    target_dir: .trae/skills
+  - id: windsurf
+    name: Windsurf
+    preferred: false
+    target_dir: .windsurf/skills
