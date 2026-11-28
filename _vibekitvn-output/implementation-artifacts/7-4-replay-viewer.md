@@ -9,7 +9,7 @@ sprint: 'S7'
 depends_on: ['2-5', '6-4']
 blocks: []
 ac_verified: 5
-test_count: 54
+test_count: 59
 ---
 
 # Story: Replay viewer UI
@@ -147,7 +147,7 @@ song.
 ### Verify
 
 ```
-pnpm verify   → 84 file / 1132 test pass, coverage 100/100/100/100
+pnpm verify   → 85 file / 1137 test pass, coverage 100/100/100/100
 pnpm build    → exit 0, ƒ /replay/[code] 1.59 kB / 108 kB First Load
 ```
 

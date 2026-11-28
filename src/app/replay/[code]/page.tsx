@@ -28,12 +28,17 @@ import { clampMove, parseMoveParam } from '../../../shared/replay'
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params
   const base = ogMetadata('replay')
-  // `?move=N` sinh ra nhiều URL cùng nội dung — canonical trỏ về bản không query
-  // để Google không coi đó là N trang trùng nhau.
+  const path = `/replay/${code}`
   return {
     ...base,
-    alternates: { canonical: `/replay/${code}` },
-    robots: { index: true, follow: true },
+    // `?move=N` sinh ra nhiều URL cùng nội dung — canonical trỏ về bản không query.
+    alternates: { canonical: path },
+    // Mã phòng là link riêng tư (cùng lý do với `/r/`): `robots.txt` đã chặn
+    // `/replay/`, đây là lớp thứ hai cho trường hợp crawler bỏ qua robots.txt.
+    robots: { index: false, follow: false },
+    // `ogMetadata` mặc định `url: '/'` — sai cho trang này: share link replay
+    // mà og:url trỏ về trang chủ thì preview trỏ nhầm chỗ.
+    openGraph: { ...base.openGraph, url: path },
   }
 }
 
