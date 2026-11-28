@@ -34,6 +34,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: runner
+    # Image name RIÊNG — nếu dùng tên mặc định <project>-app thì lệnh
+    # `docker compose run --rm migrate` (cùng Dockerfile, target khác) sẽ
+    # gắn nhãn trùng và làm app khởi động nhầm CMD migrate.
+    image: caroduo-app:local
     restart: unless-stopped
     env_file: .env
     environment:
@@ -51,6 +56,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: runner
+    image: caroduo-ws:local
     restart: unless-stopped
     env_file: .env
     environment:
@@ -96,6 +103,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: migrator
+    image: caroduo-migrate:local
     profiles: ['tools']
     env_file: .env
     depends_on:

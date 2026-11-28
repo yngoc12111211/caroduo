@@ -7,7 +7,8 @@ sprint_window: 'Tuần 14-15'
 
 epic_status:
   # Mọi epic v1 đã implement xong toàn bộ story — ở `review` chứ chưa `done`
-  # vì ENV1 (Docker/VPS/domain) + ENV2 (Git) chưa có, chưa verify thật được.
+  # vì một số AC cần domain thật / người chơi thật (B2, F-12 AC2, 7-3 AC4).
+  # ENV1 (Docker/WSL2) + ENV2 (Git) đã resolved 2026-11-29 — smoke test compose thật pass.
   E1: review
   E2: review
   E3: review
@@ -147,14 +148,15 @@ blockers:
 env_blockers:
   ENV1:
     item: 'Cài Docker Desktop (hoặc Docker Engine + WSL2)'
-    status: open
-    blocks: ['1-1 AC1', '1-1 AC2', '1-1 AC6', 'toàn bộ verify Docker sau này']
+    status: resolved
+    resolution: '2026-11-29: sửa pending CBS transaction kẹt (tắt Fast Startup, DISM enable VMP/Lxss, reboot full) → WSL2 OK; cài Ubuntu 26.04 + Docker Desktop 4.100.1 (engine 29.9.3). Smoke test compose thật: 7 migration apply, 7 bảng, 4/4 service healthy (db/app/ws/caddy), /health {"status":"ok","db":"ok"} qua HTTPS Caddy, /rules 200, /metrics 200. Backup pg_dump custom 43 TOC entries verify bằng pg_restore --list; restore drill xong, /health vẫn 200. Phát hiện + sửa bug image: app/ws/migrate cùng Dockerfile bị gắn chung nhãn làm app chạy nhầm CMD migrate → thêm image riêng + target: runner.'
+    blocks: []
     owner: user
-    note: 'Máy hiện tại không có Docker và không có WSL. Không thể verify bất kỳ AC nào liên quan compose/caddy/db.'
   ENV2:
     item: 'Cài Git'
-    status: open
-    blocks: ['git clone như AC1 giả định', 'version control cho toàn dự án']
+    status: resolved
+    resolution: 'Git đã cài tại C:\Program Files\Git\cmd\git.exe; 5 commit local, identity repo riêng. Chưa push (chưa có remote).'
+    blocks: []
     owner: user
   ENV3:
     item: 'PowerShell ExecutionPolicy chặn npm.ps1 / pnpm.ps1'
@@ -169,7 +171,7 @@ metrics:
   stories_blocked: 0
   stories_deferred: 3
   ac_verified: 253
-  ac_pending_env: 7
+  ac_pending_env: 4
   tests_passing: 1137
   coverage_core_rules: '100/100/100/100'
   total_dev_days_v1: 56
