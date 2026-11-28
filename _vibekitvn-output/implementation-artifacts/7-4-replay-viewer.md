@@ -9,7 +9,7 @@ sprint: 'S7'
 depends_on: ['2-5', '6-4']
 blocks: []
 ac_verified: 5
-test_count: 49
+test_count: 54
 ---
 
 # Story: Replay viewer UI
@@ -147,7 +147,7 @@ song.
 ### Verify
 
 ```
-pnpm verify   → 83 file / 1127 test pass, coverage 100/100/100/100
+pnpm verify   → 84 file / 1132 test pass, coverage 100/100/100/100
 pnpm build    → exit 0, ƒ /replay/[code] 1.59 kB / 108 kB First Load
 ```
 
@@ -165,7 +165,9 @@ pnpm build    → exit 0, ƒ /replay/[code] 1.59 kB / 108 kB First Load
 | `src/core/rules/detect-outcome.ts` | Sửa | `winningSegment`, `cellsOfRun` |
 | `src/shared/og-meta.ts` | Sửa | key `replay` |
 | `src/app/r/[code]/page.tsx` | Sửa | banner → link replay |
-| `src/app/history/page.tsx` | Sửa | link "Xem lại từng nước", bỏ `<a>` lồng |
+| `src/app/history/page.tsx` | Sửa | dùng `historyCard`, bỏ `<a>` lồng |
+| `src/app/history/history-card.tsx` | Mới | card + link "Xem lại từng nước" |
+| `tests/unit/history-replay-link.test.ts` | Mới | 5 test — link replay, không lồng `<a>` |
 | `tests/unit/replay.test.ts` | Mới | 33 test — reducer, `winningSegment`, draw, SSR |
 | `tests/integration/replay-repo.test.ts` | Mới | 15 test — PGlite, 404, bảo mật |
 | `tests/unit/og-meta.test.ts` | Sửa | thêm key `replay` vào danh sách |
