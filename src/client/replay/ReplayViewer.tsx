@@ -19,7 +19,7 @@
  * không ai làm. Hai nút prev/next giữ lại cho thao tác chính xác từng nước.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { Board } from '../board/Board'
 import { boardAt, clampMove, lastMoveAt, visibleWinningCells } from '../../shared/replay'
@@ -57,7 +57,6 @@ export function ReplayViewer({ data, startMove }: ReplayViewerProps) {
   const total = data.moves.length
   const [moveCount, setMoveCount] = useState(() => clampMove(data, startMove))
   const [playing, setPlaying] = useState(false)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const goTo = useCallback(
     (next: number) => {
@@ -76,32 +75,27 @@ export function ReplayViewer({ data, startMove }: ReplayViewerProps) {
 
   // Tự phát. Tới nước cuối thì dừng — không quay vòng, vì quay vòng làm người
   // xem tưởng ván còn tiếp.
+  //
+  // ── Vì sao KHÔNG `setPlaying(false)` bên trong updater ────────────────────
+  // Updater của `setMoveCount` phải là hàm THUẦN. React StrictMode gọi nó hai
+  // lần ở dev, và React 19 có thể gọi lại khi re-render bị ngắt — side effect
+  // trong đó chạy 2 lần. Tách thành effect riêng theo dõi `moveCount >= total`.
   useEffect(() => {
-    if (!playing) {
-      if (timerRef.current !== null) {
-        clearInterval(timerRef.current)
-        timerRef.current = null
-      }
-      return
-    }
+    if (!playing) return
 
-    timerRef.current = setInterval(() => {
-      setMoveCount((current) => {
-        if (current >= total) {
-          setPlaying(false)
-          return current
-        }
-        return current + 1
-      })
+    const id = setInterval(() => {
+      setMoveCount((current) => Math.min(current + 1, total))
     }, AUTOPLAY_INTERVAL_MS)
 
     return () => {
-      if (timerRef.current !== null) {
-        clearInterval(timerRef.current)
-        timerRef.current = null
-      }
+      clearInterval(id)
     }
   }, [playing, total])
+
+  // Chạm nước cuối ⇒ tự dừng.
+  useEffect(() => {
+    if (playing && moveCount >= total) setPlaying(false)
+  }, [playing, moveCount, total])
 
   const board = useMemo(() => boardAt(data, moveCount), [data, moveCount])
   const lastMove = useMemo(() => lastMoveAt(data, moveCount), [data, moveCount])
