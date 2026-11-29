@@ -8,6 +8,7 @@
  */
 
 import type { Db } from '../db/types'
+import { ensurePlayer } from './players'
 
 export const MAX_DISPLAY_NAME = 24
 
@@ -24,6 +25,10 @@ export async function setDisplayName(
   raw: string,
 ): Promise<string | null> {
   const name = normalizeDisplayName(raw)
+  // Middleware chỉ sinh UUID + cookie (lazy create) — người dùng có thể bấm
+  // "đặt tên" NGAY khi vào trang, trước khi chơi ván nào. UPDATE không INSERT
+  // ⇒ tên bị mất silently, rồi restore hint cũng 403 vì không có row players.
+  await ensurePlayer(db, playerId)
   await db.query('UPDATE players SET display_name = $1 WHERE id = $2', [name, playerId])
   return name
 }

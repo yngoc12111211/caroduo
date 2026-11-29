@@ -23,6 +23,7 @@
     "e2e:realtime": "node scripts/e2e-realtime.mjs",
     "e2e:ai-match": "node scripts/e2e-ai-match.mjs",
     "e2e:disconnect": "node scripts/e2e-disconnect.mjs",
+    "e2e:session": "node scripts/e2e-session.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:coverage"
   },
   "dependencies": {

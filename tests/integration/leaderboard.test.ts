@@ -21,6 +21,7 @@ import {
   weeklyTop,
 } from '../../src/server/repo/leaderboard'
 import { normalizeDisplayName, setDisplayName } from '../../src/server/repo/names'
+import { findActivePlayer } from '../../src/server/repo/players'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -157,5 +158,22 @@ describe('AC5 — display_name', () => {
     const visible = top.map((e) => `${e.rank} ${e.displayName} ${e.wins} ${e.games}`).join('|')
     expect(visible).not.toContain(A)
     expect(visible).not.toContain(B)
+  })
+
+  // Hồi quy E2E session: middleware chỉ sinh UUID (lazy create). Người dùng
+  // đặt tên NGAY khi vào trang ⇒ UPDATE không INSERT ⇒ tên mất + restore 403.
+  it('setDisplayName tự tạo player row cho người chưa từng chơi', async () => {
+    const fresh = '77777776-8888-4ccc-8ddd-555555555555'
+    const { rows: before } = await ctx.db.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM players WHERE id = $1', [fresh],
+    )
+    expect(before[0]?.count).toBe(0)
+
+    expect(await setDisplayName(ctx.db, fresh, '  Bạn mới  ')).toBe('Bạn mới')
+    const { rows: after } = await ctx.db.query<{ display_name: string | null }>(
+      'SELECT display_name FROM players WHERE id = $1', [fresh],
+    )
+    expect(after[0]?.display_name).toBe('Bạn mới')
+    expect(await findActivePlayer(ctx.db, fresh)).not.toBeNull()
   })
 })
