@@ -15,6 +15,8 @@ import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
 import { createRoom } from '../../src/server/repo/rooms'
 import { joinRoomSeat } from '../../src/server/repo/room-seat'
+import { createAiGame } from '../../src/server/repo/ai-games'
+import { createMatchRoom } from '../../src/server/repo/matches'
 import { commitMove } from '../../src/server/repo/moves'
 import { buildRoomView } from '../../src/server/repo/room-lookup'
 import { freshDb, type TestDb } from '../helpers/pglite'
@@ -170,4 +172,41 @@ describe('người chơi chưa có row players', () => {
       expect(after[0]?.count).toBe(1)
     },
   )
+})
+
+// Hồi quy E2E thứ 2: AI / matchmaking cũng tạo room bằng `creatorId` từ cookie
+// mà quên ensurePlayer ⇒ `rooms_created_by_fkey` ⇒ "Không bắt đầu được ván AI".
+describe('AI / matchmaking với người chơi mới (chưa có row players)', () => {
+  it('createAiGame tự tạo player row, không FK violation', async () => {
+    const freshId = '99999998-8888-4ccc-8ddd-777777777777'
+    const game = await createAiGame(ctx.db, {
+      humanId: freshId, ruleSet: 'vn', boardSize: 15,
+    })
+    expect(game.color).toBe('black')
+    expect(game.code).toMatch(/^\d{6}$/)
+
+    const { rows } = await ctx.db.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM players WHERE id = $1', [freshId],
+    )
+    expect(rows[0]?.count).toBe(1)
+    const view = await buildRoomView(ctx.db, game.code)
+    expect(view.kind).toBe('playing')
+  })
+
+  it('createMatchRoom tự tạo player row cho CẢ 2, không FK violation', async () => {
+    const a = '99999997-8888-4ccc-8ddd-777777777777'
+    const b = '99999996-8888-4ccc-8ddd-777777777777'
+    const match = await createMatchRoom(ctx.db, {
+      playerA: a, playerB: b, ruleSet: 'vn', boardSize: 15,
+    })
+    expect(match.room.code).toMatch(/^\d{6}$/)
+    expect([match.blackPlayer, match.whitePlayer].sort()).toEqual([a, b].sort())
+
+    const { rows } = await ctx.db.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM players WHERE id = ANY($1::uuid[])', [[a, b]],
+    )
+    expect(rows[0]?.count).toBe(2)
+    const view = await buildRoomView(ctx.db, match.room.code)
+    expect(view.kind).toBe('playing')
+  })
 })

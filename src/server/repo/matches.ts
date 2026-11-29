@@ -9,6 +9,7 @@ import { randomInt } from 'node:crypto'
 
 import type { Db } from '../db/types'
 import type { BoardSize } from '../../shared/types'
+import { ensurePlayer } from './players'
 import { createRoom, type RoomRow } from './rooms'
 
 export interface PlayedStats {
@@ -73,6 +74,10 @@ export async function createMatchRoom(
   db: Db,
   input: CreateMatchInput,
 ): Promise<MatchRoom> {
+  // Middleware chỉ sinh UUID + cookie, KHÔNG tạo row players (lazy create).
+  // `rooms.created_by` + `games.*_player` có FK ⇒ ensurePlayer TRƯỚC createRoom.
+  await ensurePlayer(db, input.playerA)
+  await ensurePlayer(db, input.playerB)
   const random = input.randomInt ?? randomInt
   const flip = random(2) === 1
   const blackPlayer = flip ? input.playerB : input.playerA

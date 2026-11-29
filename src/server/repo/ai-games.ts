@@ -8,6 +8,7 @@
 import { encodeMove } from '../../core/rules/notation'
 import type { BoardSize } from '../../shared/types'
 import type { Db } from '../db/types'
+import { ensurePlayer } from './players'
 import { createRoom, type RoomRow } from './rooms'
 
 export interface CreateAiGameInput {
@@ -28,6 +29,10 @@ let codeSeq = 0
 
 /** Tạo phòng + ván AI; human luôn Đen (đi trước) ở v1. */
 export async function createAiGame(db: Db, input: CreateAiGameInput): Promise<AiGame> {
+  // Middleware chỉ sinh UUID + cookie, KHÔNG tạo row players (lazy create).
+  // `rooms.created_by` có FK ⇒ phải ensurePlayer trước createRoom, nếu không
+  // người chơi mới bấm "Chơi với AI" sẽ gặp FK violation (E2E development).
+  await ensurePlayer(db, input.humanId)
   const room = await createRoom(db, {
     mode: 'realtime',
     ruleSet: input.ruleSet,
