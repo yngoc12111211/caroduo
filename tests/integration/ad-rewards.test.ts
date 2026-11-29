@@ -71,6 +71,17 @@ describe('7-5 AC2/AC4 — cấp token có cap, dùng một lần', () => {
     expect((await rewardStatus(ctx.db, P)).remaining).toBe(0)
   })
 
+  it('nhiều request cấp token cùng lúc ⇒ KHÔNG vượt cap 3 (row lock)', async () => {
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        issueReward(ctx.db, P, { enabled: true, token: `race-token-${i}` }),
+      ),
+    )
+    expect(results.filter((r) => r.ok)).toHaveLength(AD_DAILY_CAP)
+    expect(results.filter((r) => r.error === 'cap')).toHaveLength(8 - AD_DAILY_CAP)
+    expect((await rewardStatus(ctx.db, P)).remaining).toBe(0)
+  })
+
   it('token chỉ đổi được 1 lần, sai player không đổi được', async () => {
     const issued = await issueReward(ctx.db, P, { enabled: true, token: 'abc' })
     expect(issued.ok).toBe(true)

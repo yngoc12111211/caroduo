@@ -54,6 +54,11 @@ Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p
 - Race condition SSV đã chặn bằng `SELECT ... FOR UPDATE` trong
   `completeSsvSession` — kiểm chứng trên PostgreSQL thật (pg Pool, 5 kết nối),
   không chỉ PGlite.
+- **Race cap khác player-session**: 2 session KHÁC của cùng 1 người callback cùng
+  lúc từng thấy "dưới cap" ⇒ phát 2 reward. Sửa bằng `SELECT id FROM players ...
+  FOR UPDATE` trong `completeSsvSession` VÀ `issueReward` (demo) — mọi write reward
+  của cùng player đi tuần tự. Kiểm chứng: 8 request `/api/ads/reward` đồng thời ⇒
+  đúng 3 success / 5 × 429, remaining 3→0 (pg Pool thật, E2E demo 15/15).
 - `health-check.mjs https://localhost`: 4/4 tầng ok (Caddy HTTPS path).
 - Migration 009 apply thành công trên PostgreSQL thật.
 

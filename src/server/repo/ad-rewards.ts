@@ -50,8 +50,10 @@ export async function issueReward(
   if (!options.enabled) return { ok: false, error: 'cap', remaining: 0 }
 
   return db.transaction(async (tx) => {
+    // Khoá row player để mọi write reward của cùng 1 người đi TUẦN TỰ.
+    // Nếu không, 2 transaction cùng đếm `used` rồi cùng INSERT ⇒ vượt cap 3.
     const player = await tx.query<{ deleted_at: Date | string | null }>(
-      'SELECT deleted_at FROM players WHERE id = $1',
+      'SELECT deleted_at FROM players WHERE id = $1 FOR UPDATE',
       [playerId],
     )
     if (player.rows.length === 0 || player.rows[0]?.deleted_at !== null) {

@@ -106,6 +106,20 @@ async function main() {
   const afterLive = await call(a, 'POST', `/api/rooms/${code}/hint`, { token: nextToken })
   assert(afterLive.status === 200, 'token KHÔNG bị tiêu khi ván chưa xong', `HTTP ${afterLive.status}`)
 
+  // Race thật trên pg Pool: 8 request /reward CÙNG LÚC từ 1 player (b) —
+  // row lock trên players phải giữ cap ở 3, không phát 8 token.
+  const before = await call(b, 'GET', '/api/ads/status')
+  const raced = await Promise.all(
+    Array.from({ length: 8 }, () => fetch(`${BASE}/api/ads/reward`, {
+      method: 'POST', headers: { cookie: b.cookie },
+    }).then(async (r) => ({ status: r.status, json: await r.json() }))),
+  )
+  const after = await call(b, 'GET', '/api/ads/status')
+  assert(after.json?.remaining === before.json?.remaining - 3,
+    '8 request reward đồng thời ⇒ CHỈ phát 3 (cap)', `${before.json?.remaining} → ${after.json?.remaining}`)
+  assert(raced.filter((r) => r.status === 200).length === 3,
+    '3 request thành công, 5 bị 429', raced.map((r) => r.status).join(','))
+
   console.log(`\n${pass} pass / ${fail} fail`)
   if (fail > 0) process.exit(1)
 }

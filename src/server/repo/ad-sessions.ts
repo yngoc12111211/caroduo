@@ -87,6 +87,10 @@ export async function completeSsvSession(
       return { ok: false, error: 'expired' as const }
     }
 
+    // Khoá row player: nếu 2 session KHÁC NHAU của cùng 1 người được SSV callback
+    // cùng lúc, không được cả hai cùng thấy "dưới cap" rồi phát 2 reward.
+    await tx.query('SELECT id FROM players WHERE id = $1 FOR UPDATE', [row.player_id])
+
     const consent = await tx.query<{ is_minor: boolean | null }>(
       'SELECT is_minor FROM consents WHERE player_id = $1',
       [row.player_id],
