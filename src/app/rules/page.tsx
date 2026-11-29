@@ -192,7 +192,7 @@ export default function RulesPage() {
           </p>
           <div style={{ overflowX: 'auto' }}>
             <table style={tableStyle}>
-              <caption style={{ captionSide: 'bottom', paddingTop: 8, textAlign: 'left', color: '#8a948c', font: '400 12px/1.5 system-ui, sans-serif' }}>
+              <caption style={{ captionSide: 'bottom', paddingTop: 8, textAlign: 'left', color: '#5c6b61', font: '400 12px/1.5 system-ui, sans-serif' }}>
                 Bảng luật caro Việt Nam áp dụng cho mọi kích thước bàn (R8).
               </caption>
               <thead>

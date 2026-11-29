@@ -7,7 +7,7 @@ sprint_window: 'Tuần 14-15'
 
 epic_status:
   # Mọi epic v1 đã implement xong toàn bộ story — ở `review` chứ chưa `done`
-  # vì một số AC cần domain thật / người chơi thật (B2, F-12 AC2, 7-3 AC4).
+  # vì một số AC cần domain thật / người chơi thật (B2, F-12 AC2). 7-3 AC4 đã đo Lighthouse thật 100/100/100 ngày 2026-11-29.
   # ENV1 (Docker/WSL2) + ENV2 (Git) đã resolved 2026-11-29 — smoke test compose thật pass.
   E1: review
   E2: review
@@ -134,10 +134,11 @@ blockers:
   B2:
     item: 'Mua tên miền caroduo.com'
     status: open
-    blocks: ['3-5', '7-3']
+    blocks: ['3-5']
     owner: user
     hard_block: false
     deadline: 'Trước S3 (tuần 5)'
+    note: '2026-11-29: 7-3 AC4 đo Lighthouse thật qua browser — SEO 100 / A11y 100 / BP 100 trên /, /rules, /new-room (local HTTP). Không còn chặn 7-3. Domain vẫn cần cho OG crawler + HTTPS production.'
   B3:
     item: 'PoC AQ5 — Next.js standalone + WS cùng container 24h'
     status: resolved
@@ -170,8 +171,8 @@ metrics:
   stories_in_review: 40
   stories_blocked: 0
   stories_deferred: 3
-  ac_verified: 253
-  ac_pending_env: 4
+  ac_verified: 254
+  ac_pending_env: 3
   tests_passing: 1159
   coverage_core_rules: '100/100/100/100'
   total_dev_days_v1: 56
