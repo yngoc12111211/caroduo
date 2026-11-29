@@ -97,6 +97,30 @@ export async function findGamePlayers(
 }
 
 /**
+ * 2 slot của ván kết thúc gần nhất — F-18 AC2: chỉ participant mới thấy nút
+ * "Đấu lại". SELECT-only, trả `null` nếu không có ván PvP đã kết thúc.
+ */
+export async function findFinishedGamePlayers(
+  db: Db,
+  roomId: string,
+): Promise<{ readonly black: string | null; readonly white: string | null } | null> {
+  const { rows } = await db.query<{
+    black_player: string | null
+    white_player: string | null
+  }>(
+    `SELECT black_player, white_player FROM games
+      WHERE room_id = $1 AND is_ai = false
+        AND status IN ('black_win', 'white_win', 'draw', 'abandoned')
+        AND black_player IS NOT NULL AND white_player IS NOT NULL
+      ORDER BY COALESCE(ended_at, started_at) DESC, started_at DESC
+      LIMIT 1`,
+    [roomId],
+  )
+  const row = rows[0]
+  return row === undefined ? null : { black: row.black_player, white: row.white_player }
+}
+
+/**
  * Mốc nước đi cuối (epoch ms) của ván đang chơi — F-09 AC4. `null` nếu chưa ai
  * đi hoặc không có ván. SELECT-only, SSR gọi để hiện "đối thủ đã đi X giờ trước".
  */

@@ -20,10 +20,11 @@ import { Board } from '../../../client/board/Board'
 import { CorrespondenceRoom } from '../../../client/room/CorrespondenceRoom'
 import { CorrespondenceSeat } from '../../../client/room/CorrespondenceSeat'
 import { LiveRoom } from '../../../client/room/LiveRoom'
+import { RematchButton } from '../../../client/room/RematchButton'
 import { RoomSeat } from '../../../client/room/RoomSeat'
 import { getDb } from '../../../server/db/pool'
 import { winningCellsFor } from '../../../server/repo/replay'
-import { buildRoomView, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
+import { buildRoomView, findFinishedGamePlayers, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
 import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { roomLabel } from '../../../shared/room-options'
@@ -80,6 +81,23 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
 
   if (view.kind === 'not_found') notFound()
 
+  // Verify cookie Ở SSR để biết người xem là participant hay khán giả — dùng
+  // cho cả màn hình kết quả (nút "Đấu lại") lẫn bàn đang chơi. Không tin header
+  // do client gửi; không render UUID ra HTML (NFR-S2).
+  const headerList = await headers()
+  const config = createSessionConfig()
+  const cookieHeader = headerList.get('cookie') ?? undefined
+  const rawCookie = cookieHeader?.split(';').map((part) => {
+    const index = part.indexOf('=')
+    return index > 0 && part.slice(0, index).trim() === COOKIE_NAME
+      ? part.slice(index + 1).trim()
+      : null
+  }).find((value) => value !== null) ?? undefined
+  const verified = verifyPlayerId(rawCookie, config)
+  const viewerId: string | null = verified.ok && verified.playerId !== null
+    ? verified.playerId
+    : null
+
   if (view.kind === 'expired') {
     return (
       <main style={mainStyle}>
@@ -117,6 +135,10 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   }
 
   if (view.kind === 'finished') {
+    const finishedPlayers = await findFinishedGamePlayers(getDb(), view.room.id)
+    const isParticipant = viewerId !== null && finishedPlayers !== null &&
+      (viewerId === finishedPlayers.black || viewerId === finishedPlayers.white)
+
     // Hiện BÀN CUỐI, không chỉ banner: người chơi mở lại link sau khi thắng
     // phải thấy thế cờ kết thúc + ô thắng, thay vì một câu "đã kết thúc".
     const finalState = view.state
@@ -144,6 +166,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
       <main style={mainStyle}>
         <div style={cardStyle}>
           <Banner text={`${resultText} Bạn có thể xem lại từng nước hoặc tạo phòng mới.`} />
+          {isParticipant ? <RematchButton code={view.room.code} /> : null}
           <RewardedHint code={view.room.code} />
           <Board
             state={finalState}
@@ -169,24 +192,9 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   const isPlaying = view.kind === 'playing'
   const isCorrespondence = view.room.mode === 'correspondence'
 
-  // Xác định màu của người xem từ cookie ĐÃ KÝ — KHÔNG tin header do client gửi,
-  // KHÔNG render UUID ra HTML (NFR-S2). Khán giả ⇒ null.
+  // Màu của người xem lấy từ DB theo cookie đã verify ở trên; khán giả ⇒ null.
   let playerColor: 'black' | 'white' | null = null
   let lastMoveAtMs: number | null = null
-  // Hồi quy 2026-11-29: verify cookie Ở SSR để biết người xem đã có ghế chưa.
-  // Không tin header do client gửi; không render UUID ra HTML (NFR-S2).
-  let viewerId: string | null = null
-  const headerList = await headers()
-  const config = createSessionConfig()
-  const cookieHeader = headerList.get('cookie') ?? undefined
-  const rawCookie = cookieHeader?.split(';').map((part) => {
-    const index = part.indexOf('=')
-    return index > 0 && part.slice(0, index).trim() === COOKIE_NAME
-      ? part.slice(index + 1).trim()
-      : null
-  }).find((value) => value !== null) ?? undefined
-  const verified = verifyPlayerId(rawCookie, config)
-  if (verified.ok && verified.playerId !== null) viewerId = verified.playerId
 
   if (isPlaying) {
     if (viewerId !== null) {

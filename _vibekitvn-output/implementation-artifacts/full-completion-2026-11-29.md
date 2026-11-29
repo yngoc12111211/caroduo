@@ -181,3 +181,19 @@ từ trước nhưng **không có nút UI** để người dùng bấm.
 - Entry OG + sitemap cập nhật. Verify: 96 file / **1226 test pass**, coverage
   100%; E2E pages **30/30** qua Caddy. Chi tiết:
   `privacy-page-2026-11-30.md`.
+
+## 7. F-18 AC2 — nút "Đấu lại" thật trong phòng (2026-11-30)
+
+Story `2-4` mới chỉ có dialog + `nextFirstPlayer()` ở trang demo; caller thật
+trên màn hình kết quả chưa được nối ⇒ người chơi vẫn phải tạo phòng mới.
+
+- `POST /api/rooms/[code]/rematch`: transaction, `SELECT ... FOR UPDATE` khóa
+  phòng, tạo ván mới CÙNG PHÒNG với màu hoán vị (Đen↔Trắng), idempotent khi 2
+  người bấm gần như cùng lúc. Chặn spectator / player đã anonymize / AI / swap2.
+- `GET /api/rooms/[code]/rematch`: poll nhẹ (SELECT-only) để người kia tự reload.
+- Nút "Đấu lại (đổi bên)" chỉ hiện cho participant (SSR verify cookie), không lộ
+  UUID ra HTML.
+- Verify: 97 file / **1232 test pass**, coverage 100%; rebuild app xong ⇒ E2E
+  thật **13/13** (chơi đến thắng → POST A 201 → POST B trả cùng ván → spectator
+  403 → SSR đổi bên black→white), hồi quy pages 30/30, daily 12/12, AI-match
+  17/17, health 4/4. Chi tiết: `f18-ac2-rematch-2026-11-30.md`.
