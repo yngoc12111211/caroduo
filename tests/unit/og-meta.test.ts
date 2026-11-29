@@ -107,6 +107,7 @@ describe('AC3 — mỗi trang có title/description RIÊNG', () => {
       'join',
       'leaderboard',
       'newRoom',
+      'privacy',
       'replay',
       'room',
       'rules',

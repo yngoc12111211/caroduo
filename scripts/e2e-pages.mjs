@@ -50,6 +50,9 @@ async function main() {
   assert(home.includes('Chạm vào ô bạn muốn đi'), 'card bài ngày có bàn tương tác')
   assert(!/"solution"|"moveLog"|"move_log"/.test(home), 'không lộ lời giải bài ngày')
   assert(!home.includes(a.id), 'dashboard KHÔNG lộ UUID')
+  // NFR-C1/C4 + F-13 AC5: trang privacy + nút xoá dữ liệu phải hiện trên trang chủ.
+  assert(home.includes('/privacy'), 'trang chủ có link Quyền riêng tư')
+  assert(home.includes('Xóa dữ liệu của tôi'), 'trang chủ có nút Xóa dữ liệu của tôi')
 
   // 2. Join bằng mã
   const joinPage = await (await fetch(`${BASE}/join`)).text()
@@ -79,6 +82,14 @@ async function main() {
   // 5. History
   const hist = await (await fetch(`${BASE}/history`, { headers: { cookie: a.cookie } })).text()
   assert(hist.includes('Lịch sử'), '/history render')
+
+  // 6. Privacy — SSR tĩnh, mô tả đúng cookie/ads/xoá dữ liệu, không UUID.
+  const privacy = await (await fetch(`${BASE}/privacy`)).text()
+  assert(privacy.includes('Quyền riêng tư'), '/privacy render')
+  assert(privacy.includes('caroduo_pid'), '/privacy nêu rõ cookie ẩn danh')
+  assert(privacy.includes('Không bán dữ liệu'), '/privacy cam kết không bán dữ liệu')
+  assert(privacy.includes('dưới 18 tuổi'), '/privacy nêu chính sách người chưa thành niên')
+  assert(!uuidPattern.test(privacy), '/privacy KHÔNG lộ UUID')
 
   console.log(`\n${pass} pass / ${fail} fail`)
   if (fail > 0) process.exit(1)

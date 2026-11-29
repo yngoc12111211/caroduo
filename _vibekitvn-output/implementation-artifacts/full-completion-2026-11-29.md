@@ -167,3 +167,17 @@ Verify: `pnpm verify` 96 file / **1225 test pass**, coverage 100%; migration
 012 apply thật (12 migration, bảng tồn tại, 0 cờ); rebuild app/ws xong ⇒
 health 4/4, pages 23/23, daily 12/12, AI-match 17/17 qua Caddy. Chi tiết:
 `f20-ac4-review-flag-2026-11-30.md`.
+
+## 6. NFR-C1/C4 + F-13 AC5 — privacy page & nút xoá dữ liệu (2026-11-30)
+
+Phát hiện khoảng trống: PRD/architecture yêu cầu trang riêng giải thích dữ
+liệu và thông báo cookie essential, nhưng chưa có; endpoint xoá dữ liệu đã có
+từ trước nhưng **không có nút UI** để người dùng bấm.
+
+- `/privacy`: SSR tĩnh, nội dung mô tả đúng cookie `caroduo_pid`, dữ liệu ván,
+  ads có thưởng, TFAT=2 cho người < 18, không bán dữ liệu, anonymize < 24h.
+- Nút "Xóa dữ liệu của tôi" trên trang chủ: confirm → `POST /api/session/delete`
+  → xoá cookie → reload; thêm link `/privacy`.
+- Entry OG + sitemap cập nhật. Verify: 96 file / **1226 test pass**, coverage
+  100%; E2E pages **30/30** qua Caddy. Chi tiết:
+  `privacy-page-2026-11-30.md`.

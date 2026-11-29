@@ -8,6 +8,7 @@ import { headers } from 'next/headers'
 
 import { DailyPuzzleCard } from '../client/daily/DailyPuzzleCard'
 import { QuickPlay } from '../client/room/QuickPlay'
+import { DeleteDataButton } from '../client/session/DeleteDataButton'
 import { getDb } from '../server/db/pool'
 import { puzzleProgress } from '../server/repo/daily-puzzle'
 import { findOngoingGames } from '../server/repo/dashboard'
@@ -162,6 +163,10 @@ export default async function HomePage() {
           <Link href="/rules" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
             Luật chơi →
           </Link>
+          <Link href="/privacy" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+            Quyền riêng tư →
+          </Link>
+          <DeleteDataButton />
         </nav>
       </div>
     </main>

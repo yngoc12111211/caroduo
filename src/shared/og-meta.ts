@@ -56,6 +56,10 @@ export const OG_PAGES = {
     title: 'Xem lại ván caro — CaroDuo',
     description: 'Phát lại từng nước của ván đã kết thúc, tua tới nước bất kỳ, xem nước thắng được đánh dấu.',
   },
+  privacy: {
+    title: 'Quyền riêng tư — CaroDuo',
+    description: 'CaroDuo chỉ dùng cookie ẩn danh để giữ ván của bạn. Không đăng ký, không bán dữ liệu, xoá trong một chạm.',
+  },
 } as const satisfies Record<string, OgPage>
 
 export type OgPageKey = keyof typeof OG_PAGES
