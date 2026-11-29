@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   // Dùng path tương đối + query THÔ. `nextUrl.href` là absolute URL, làm
   // signatureBase khác với URL tương đối mà client/Google ký.
   const url = `${request.nextUrl.pathname}${new URL(request.url).search}`
-  const checked = verifySsv(url, config.ssvSecret)
+  const checked = verifySsv(url, config.ssvSecret, Date.now(), config.ssvFormat)
   if (!checked.ok || checked.value === undefined) {
     const status = checked.error === 'stale' ? 400 : 401
     return NextResponse.json({ error: checked.error ?? 'invalid_ssv' }, { status })

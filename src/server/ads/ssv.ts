@@ -14,7 +14,7 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
-import { AD_SESSION_TTL_MS } from '../../shared/ads'
+import { AD_SESSION_TTL_MS, type SsvFormat } from '../../shared/ads'
 
 export interface SsvQuery {
   readonly sessionId: string
@@ -71,35 +71,61 @@ export function parseSsvQuery(url: string, now = Date.now()): SsvParseResult {
 }
 
 /**
- * Chuỗi cần ký: method + '\n' + path + '?' + các params (bỏ signature) sắp
- * theo alphabet. Cùng một quy ước với SSV của AdMob, dễ audit.
+ * Chuỗi cần ký. Hai format:
+ *   caroduo — `GET\n<path>?<params sorted>` (mặc định, dùng từ đầu).
+ *   query   — chuỗi query THÔ bỏ signature, giữ thứ tự params như Google gửi.
+ * `secret` chỉ là marker — KHÔNG nhét secret vào base string (dùng làm key).
  */
-export function signatureBase(url: string, secret: string): string {
+export function signatureBase(
+  url: string,
+  secret: string,
+  format: SsvFormat = 'caroduo',
+): string {
   const queryIndex = url.indexOf('?')
   const path = queryIndex < 0 ? url : url.slice(0, queryIndex)
   const query = queryIndex < 0 ? '' : url.slice(queryIndex + 1)
   const params = new URLSearchParams(query)
   params.delete(SIG_PARAM)
+  void secret
+  if (format === 'query') return query.replace(/(^|&)signature=[^&]*&?/, '').replace(/&$/, '')
   const pairs = [...params.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([k, v]) => `${k}=${v}`)
-  // `secret` chỉ là marker — KHÔNG nhét secret vào base string (dùng làm key).
-  void secret
   return `GET\n${path}?${pairs.join('&')}`
 }
 
-export function signSsv(url: string, secret: string): string {
-  return createHmac('sha256', secret).update(signatureBase(url, secret)).digest('base64url')
+function hmac(secret: string, base: string, encoding: 'base64url' | 'hex'): string {
+  return createHmac('sha256', secret).update(base).digest(encoding)
 }
 
-export function verifySsv(url: string, secret: string, now = Date.now()): SsvParseResult {
+export function signSsv(
+  url: string,
+  secret: string,
+  format: SsvFormat = 'caroduo',
+  encoding: 'base64url' | 'hex' = 'base64url',
+): string {
+  return hmac(secret, signatureBase(url, secret, format), encoding)
+}
+
+/**
+ * Xác minh chữ ký. Thử cả base64url lẫn hex để tương thích với cách Google
+ * encode callback (docs web chưa công bố rõ). So sánh constant-time.
+ */
+export function verifySsv(
+  url: string,
+  secret: string,
+  now = Date.now(),
+  format: SsvFormat = 'caroduo',
+): SsvParseResult {
   const parsed = parseSsvQuery(url, now)
   if (!parsed.ok || parsed.value === undefined) return parsed
-  const expected = signSsv(url, secret)
-  const a = Buffer.from(parsed.value.signature, 'utf8')
-  const b = Buffer.from(expected, 'utf8')
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return { ok: false, error: 'missing_sig' }
+  const base = signatureBase(url, secret, format)
+  const provided = Buffer.from(parsed.value.signature, 'utf8')
+  for (const encoding of ['base64url', 'hex'] as const) {
+    const expected = Buffer.from(hmac(secret, base, encoding), 'utf8')
+    if (provided.length === expected.length && timingSafeEqual(provided, expected)) {
+      return parsed
+    }
   }
-  return parsed
+  return { ok: false, error: 'missing_sig' }
 }

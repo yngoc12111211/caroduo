@@ -58,6 +58,34 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 **Kiểm chứng:** `grep -c 'THAY_BANG' .env` phải ra **0**.
 
+### 2.1. Rewarded ads (tuỳ chọn — mặc định TẮT)
+
+Để production chạy không quảng cáo, **không cần làm gì** (`ADS_PROVIDER` mặc định
+`none`). Khi đã có tài khoản Google Ad Manager và ad unit rewarded web, điền thêm:
+
+```bash
+ADS_PROVIDER=gam
+AD_SSV_SECRET=<shared-secret-ít-nhất-32-bytes-cấu-hình-trong-GAM>
+AD_SSV_AD_UNIT=/<network-code>/caroduo/rewarded
+AD_GAM_NETWORK_CODE=<chỉ-số-network-code>
+AD_SSV_FORMAT=caroduo   # hoặc query — chọn theo format callback thật của Google
+```
+
+`AD_SSV_FORMAT=caroduo` là format mặc định do mình thiết kế; nếu SSV callback của
+Google trả **401** dù chữ ký đúng, đổi sang `query` (quy ước AdMob). Adapter chấp
+nhận cả chữ ký `base64url` lẫn `hex`. **Không** set `ADS_PROVIDER=demo` trên production
+(đó là chế độ E2E, không sinh tiền).
+
+**Kiểm chứng** (trước khi tin rằng ads đã chạy):
+
+```bash
+# Trong container app: status phải trả provider=gam, enabled=true
+docker compose exec -T app node -e "fetch('http://localhost:3000/api/ads/status').then(r=>r.json()).then(console.log)"
+```
+
+Sau đó chạy `node scripts/e2e-ads-ssv.mjs https://<domain>` với cùng secret để
+xác nhận callback. Xem thêm artifact `full-completion-2026-11-29.md`.
+
 ---
 
 ## 3. Build + migrate

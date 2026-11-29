@@ -58,4 +58,23 @@ describe('SSV verification', () => {
     expect(a).toBe(b)
     expect(a).toBe('GET\nhttps://x.test/ssv?a=1&b=2')
   })
+
+  it('format query — giữ nguyên thứ tự params, bỏ signature', () => {
+    const url = '/api/ads/ssv?caroduo_sid=s1&timestamp=123&reward=1&signature=xxx'
+    expect(signatureBase(url, SECRET, 'query')).toBe('caroduo_sid=s1&timestamp=123&reward=1')
+  })
+
+  it('format query — ký hex vẫn xác thực được', () => {
+    const url = callback('session-abc')
+    const signed = `${url}&signature=${signSsv(url, SECRET, 'query', 'hex')}`
+    expect(verifySsv(signed, SECRET, NOW, 'query').ok).toBe(true)
+    // Sai format ⇒ từ chối (không chấp nhận chữ ký của format khác).
+    expect(verifySsv(signed, SECRET, NOW, 'caroduo').ok).toBe(false)
+  })
+
+  it('chấp nhận cả chữ ký base64url lẫn hex ở format caroduo', () => {
+    const url = callback('session-abc')
+    const hex = `${url}&signature=${signSsv(url, SECRET, 'caroduo', 'hex')}`
+    expect(verifySsv(hex, SECRET, NOW, 'caroduo').ok).toBe(true)
+  })
 })

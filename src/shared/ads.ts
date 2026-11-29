@@ -18,6 +18,16 @@ export const AD_SESSION_TTL_MS = 15 * 60 * 1000
 
 export type AdsProvider = 'none' | 'demo' | 'gam'
 
+/**
+ * Định dạng chữ ký SSV. Google chưa công bố đầy đủ cho rewarded web:
+ *   caroduo — `GET\n<path>?<params sorted>` (format do mình dùng từ đầu,
+ *             E2E mặc định).
+ *   query   — chuỗi query THÔ bỏ `signature`, giữ nguyên thứ tự (quy ước
+ *             SSV của AdMob). Chấp nhận cả base64url lẫn hex.
+ * Chọn bằng `AD_SSV_FORMAT` khi đã thấy callback thật từ account GAM.
+ */
+export type SsvFormat = 'caroduo' | 'query'
+
 export const ADS_PROVIDER: AdsProvider = 'none'
 
 /**

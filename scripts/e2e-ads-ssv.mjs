@@ -16,6 +16,8 @@ import { createHmac } from 'node:crypto'
 
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 const SECRET = process.env.ADS_SSV_SECRET ?? ''
+const FORMAT = process.env.ADS_SSV_FORMAT === 'query' ? 'query' : 'caroduo'
+const ENCODING = process.env.ADS_SSV_ENCODING === 'hex' ? 'hex' : 'base64url'
 
 let pass = 0
 let fail = 0
@@ -68,18 +70,25 @@ async function playFinishedGame(p) {
 }
 
 /** Ký giống signatureBase() trong src/server/ads/ssv.ts. */
-function sign(url, secret) {
+function sign(url, secret, format = 'caroduo', encoding = 'base64url') {
   const i = url.indexOf('?')
   const path = i < 0 ? url : url.slice(0, i)
-  const params = new URLSearchParams(i < 0 ? '' : url.slice(i + 1))
+  const query = i < 0 ? '' : url.slice(i + 1)
+  const params = new URLSearchParams(query)
   params.delete('signature')
-  const pairs = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`)
-  return createHmac('sha256', secret).update(`GET\n${path}?${pairs.join('&')}`).digest('base64url')
+  let base
+  if (format === 'query') {
+    base = query.replace(/(^|&)signature=[^&]*&?/, '').replace(/&$/, '')
+  } else {
+    const pairs = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`)
+    base = `GET\n${path}?${pairs.join('&')}`
+  }
+  return createHmac('sha256', secret).update(base).digest(encoding)
 }
 
 async function main() {
   if (SECRET.length < 32) throw new Error('Cần ADS_SSV_SECRET ≥ 32 bytes')
-  console.log(`E2E GAM SSV trên ${BASE}\n`)
+  console.log(`E2E GAM SSV trên ${BASE} (format=${FORMAT}, encoding=${ENCODING})\n`)
   const p = await session()
 
   const status = await call(p, 'GET', '/api/ads/status')
@@ -97,12 +106,12 @@ async function main() {
   // Google gọi SSV callback. Dùng URL tương đối như route nhận (nextUrl.href).
   const ts = Date.now()
   const base = `/api/ads/ssv?caroduo_sid=${encodeURIComponent(opened.json.sessionId)}&timestamp=${ts}&reward=1`
-  const signed = `${base}&signature=${encodeURIComponent(sign(base, SECRET))}`
+  const signed = `${base}&signature=${encodeURIComponent(sign(base, SECRET, FORMAT, ENCODING))}`
   const callback = await fetch(`${BASE}${signed}`)
-  assert(callback.status === 200, 'SSV callback hợp lệ ⇒ 200', `HTTP ${callback.status}`)
+  assert(callback.status === 200, `SSV callback hợp lệ (${FORMAT}/${ENCODING}) ⇒ 200`, `HTTP ${callback.status}`)
 
   // Sai chữ ký ⇒ không phát thêm token.
-  const bad = `${base}&signature=${encodeURIComponent(sign(base, 'wrong-secret-that-is-long-enough-123456'))}`
+  const bad = `${base}&signature=${encodeURIComponent(sign(base, 'wrong-secret-that-is-long-enough-123456', FORMAT, ENCODING))}`
   const badCallback = await fetch(`${BASE}${bad}`)
   assert(badCallback.status === 401, 'SSV sai chữ ký ⇒ 401', `HTTP ${badCallback.status}`)
 

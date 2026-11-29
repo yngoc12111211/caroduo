@@ -11,7 +11,7 @@
 | Provider `gam` + fail-safe | `src/server/ads/config.ts` — bật khi có `AD_SSV_SECRET` ≥32B, `AD_SSV_AD_UNIT`, (prod) `AD_GAM_NETWORK_CODE`; thiếu ⇒ `none` |
 | TFAT TEEN | `POST /api/ads/session` trả `tfat = 0 \| 2` từ `consents.is_minor`; client gọi `googletag.pubads().setPrivacySettings({tagForAgeTreatment: tfat})` |
 | GPT rewarded slot | `src/client/ads/gam.ts` — load GPT lazily, `rewardedSlotReady/Granted/Closed`, `destroySlots()` |
-| SSV crypto | `src/server/ads/ssv.ts` — HMAC-SHA256 constant-time, kiểm stale (15 phút), reward amount, signatureBase ổn định |
+| SSV crypto | `src/server/ads/ssv.ts` — HMAC-SHA256 constant-time, kiểm stale (15 phút), reward amount; 2 format chữ ký (`caroduo` mặc định / `query` theo AdMob), chấp nhận base64url lẫn hex |
 | SSV callback | `GET /api/ads/ssv` — **đây là nơi duy nhất phát token**; verify chữ ký, atomic complete session |
 | Reward session | `db/migrations/009_ad_reward_sessions.sql` + `src/server/repo/ad-sessions.ts` |
 | Nhận token | `POST /api/ads/reward {sessionId}` — `gam` từ chối nếu SSV chưa xác nhận (`ad_not_verified`), retry trả cùng token |
@@ -45,9 +45,11 @@ Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p
   (1 warning `RoomSeat` cũ).
 - E2E HTTP: session 15, pages 15, rule-vn 7, ads-demo 13, play 34.
 - E2E WS: realtime 23, ai-match 17, disconnect 10 ⇒ **134/134**.
-- E2E GAM SSV (mô phỏng Google ký callback): **12/12** — session → TFAT →
+- E2E GAM SSV (mô phỏng Google ký callback): **12/12 cho mỗi biến thể**
+  `caroduo/base64url`, `query/base64url`, `query/hex` — session → TFAT →
   chưa SSV từ chối → callback 200 → sai chữ ký 401 → token → retry idempotent
-  → đổi hint → token dùng lại bị từ chối.
+  → đổi hint → token dùng lại bị từ chối. Chuyển format bằng `AD_SSV_FORMAT`
+  và (khi test) `ADS_SSV_FORMAT` / `ADS_SSV_ENCODING`.
 - `health-check.mjs https://localhost`: 4/4 tầng ok (Caddy HTTPS path).
 - Migration 009 apply thành công trên PostgreSQL thật.
 
@@ -56,8 +58,10 @@ Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p
 1. **Mở tài khoản Google Ad Manager**, tạo rewarded web ad unit + line item;
    lấy network code, ad unit path, shared secret cho SSV.
 2. **Điền `.env` production**: `ADS_PROVIDER=gam`, `AD_SSV_SECRET`,
-   `AD_SSV_AD_UNIT`, `AD_GAM_NETWORK_CODE`. Chạy `e2e:ads-ssv` với domain thật
-   để xác nhận format callback của Google (docs web còn thiếu chi tiết).
+   `AD_SSV_AD_UNIT`, `AD_GAM_NETWORK_CODE`, `AD_SSV_FORMAT` (`caroduo` hoặc
+   `query` — chọn theo callback thật của Google). Chạy `e2e:ads-ssv` với domain
+   thật để xác nhận format callback (docs web còn thiếu chi tiết). Nếu chữ ký
+   trả 401, thử đổi `AD_SSV_FORMAT`; adapter đã hỗ trợ base64url lẫn hex.
 3. **Mua domain** → `docs/deploy.md` → HTTPS Let's Encrypt (B2).
 4. **Chạy `probe:capacity` / `probe:rtt` từ VN** tới VPS Singapore (AQ1/AQ2).
 5. **Chạy `ai:winrate 30` sau launch** để xác nhận 40–60% trước người thật
