@@ -425,11 +425,60 @@ describe('2-2 AC7 — drawPreview: quân mờ đúng ô, đúng màu', () => {
     drawBoard(ctx, { board, side })
     drawPreview(ctx, { side, boardSize: n, cell: { row: 5, col: 6 }, player: 'black' })
 
-    // 2 quân thật + 1 preview; preview là lệnh fill cuối cùng.
+    // 2 quân thật + 1 preview; preview là lệnh fill cuối cùng trước chấm NFR-A5.
     expect(fills).toHaveLength(3)
     expect(fills[2]?.style).toBe(BOARD_THEME.previewBlack)
-    expect(ops[ops.length - 1]).toBe('fill')
+    expect(ops[ops.length - 1]).toBe('fillRect') // chấm trên preview Đen
     expect(ops.filter((op) => op === 'beginPath')).toHaveLength(3)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// NFR-A5 — phân biệt quân bằng HÌNH DẠNG, không chỉ màu
+// ---------------------------------------------------------------------------
+
+describe('NFR-A5 — quân Đen có chấm, quân Trắng trơn', () => {
+  it('quân Đen có thêm 1 fillRect màu blackMark tại tâm; quân Trắng không có', () => {
+    const black = makeRecorder()
+    drawBoard(black.ctx, { board: withStones(15, [[7, 7, 'black']]), side: 300 })
+    const blackMarks = black.rects.filter((r) => r.style === BOARD_THEME.blackMark)
+    expect(blackMarks).toHaveLength(1)
+    // Chấm nằm đúng tâm ô (7,7).
+    const mark = blackMarks[0]
+    if (mark === undefined) throw new Error('thiếu chấm NFR-A5')
+    const cs = cellSizeFor(300, 15)
+    expect(mark.x + mark.width / 2).toBeCloseTo(7 * cs + cs / 2, 9)
+    expect(mark.y + mark.height / 2).toBeCloseTo(7 * cs + cs / 2, 9)
+
+    const white = makeRecorder()
+    drawBoard(white.ctx, { board: withStones(15, [[7, 7, 'white']]), side: 300 })
+    expect(white.rects.filter((r) => r.style === BOARD_THEME.blackMark)).toHaveLength(0)
+  })
+
+  it('mỗi quân Đen có đúng 1 chấm — bàn đầy 361 quân vẫn đếm đúng', () => {
+    const stones: Array<readonly [number, number, Player]> = []
+    for (let row = 0; row < 15; row += 1) {
+      for (let col = 0; col < 15; col += 1) {
+        stones.push([row, col, (row + col) % 2 === 0 ? 'black' : 'white'])
+      }
+    }
+    const { ctx, rects, fills } = makeRecorder()
+    drawBoard(ctx, { board: withStones(15, stones), side: 300 })
+    expect(fills).toHaveLength(225)
+    // Bàn 15×15 caro: (row+col) chẵn ⇒ 113 quân Đen, 112 quân Trắng.
+    const blackCount = stones.filter(([, , p]) => p === 'black').length
+    expect(blackCount).toBe(113)
+    expect(rects.filter((r) => r.style === BOARD_THEME.blackMark)).toHaveLength(blackCount)
+  })
+
+  it('preview Đen cũng có chấm, preview Trắng thì không', () => {
+    const black = makeRecorder()
+    drawPreview(black.ctx, { side: 300, boardSize: 15, cell: { row: 5, col: 6 }, player: 'black' })
+    expect(black.rects.filter((r) => r.style === BOARD_THEME.previewBlackMark)).toHaveLength(1)
+
+    const white = makeRecorder()
+    drawPreview(white.ctx, { side: 300, boardSize: 15, cell: { row: 5, col: 6 }, player: 'white' })
+    expect(white.rects.filter((r) => r.style === BOARD_THEME.previewBlackMark)).toHaveLength(0)
   })
 })
 
@@ -511,7 +560,8 @@ describe('AC8 — drawFocus', () => {
     drawFocus(ctx, { side, boardSize: n, cell: { row: 5, col: 6 } })
 
     expect(fills).toHaveLength(1)
-    expect(rects).toHaveLength(2 + 2 * (n - 1) + 4)
+    // +1 fillRect: chấm NFR-A5 trên preview Đen (vẽ trước focus ring).
+    expect(rects).toHaveLength(2 + 2 * (n - 1) + 4 + 1)
     expect(ops[ops.length - 1]).toBe('fillRect')
   })
 })

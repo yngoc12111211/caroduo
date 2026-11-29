@@ -117,6 +117,7 @@ function MiniRow({ pattern }: { pattern: string }) {
         <span
           key={index}
           style={{
+            position: 'relative',
             width: 16,
             height: 16,
             borderRadius: '50%',
@@ -124,7 +125,23 @@ function MiniRow({ pattern }: { pattern: string }) {
             border: cell === 'white' ? '1px solid #c9c2b2' : '1px solid transparent',
             boxSizing: 'border-box',
           }}
-        />
+        >
+          {/* NFR-A5 — quân Đen có chấm, quân Trắng trơn: không dùng màu làm
+              tín hiệu duy nhất. Chấm là element thật (không ::before) để test. */}
+          {cell === 'black' ? (
+            <span
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                width: 5,
+                height: 5,
+                left: 5,
+                top: 5,
+                background: '#f0e6d2',
+              }}
+            />
+          ) : null}
+        </span>
       ))}
     </div>
   )

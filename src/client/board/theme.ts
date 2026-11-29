@@ -22,6 +22,12 @@ export const BOARD_THEME = {
   grid: '#d9cdb6',
   /** Quân Đen — không dùng #000 để khỏi "đục lỗ" trên nền kem. */
   black: '#1f1b16',
+  /**
+   * NFR-A5 — chấm trắng trên quân Đen. Không dùng màu làm tín hiệu duy nhất:
+   * quân Đen có chấm, quân Trắng trơn (có viền) ⇒ phân biệt được dù mù màu
+   * hoặc xem ở chế độ grayscale.
+   */
+  blackMark: '#f0e6d2',
   /** Quân Trắng. */
   white: '#ffffff',
   /** Viền quân Trắng, để không tan vào nền kem. */
@@ -31,6 +37,8 @@ export const BOARD_THEME = {
   /** Quân mờ lúc chờ double-tap. Dùng rgba để giữ BoardCtx không đổi (D7). */
   previewBlack: 'rgba(31, 27, 22, 0.42)',
   previewWhite: 'rgba(255, 255, 255, 0.55)',
+  /** Chấm mờ trên quân Đen lúc preview — cùng ý nghĩa NFR-A5. */
+  previewBlackMark: 'rgba(253, 248, 236, 0.66)',
   /**
    * Nền ô thắng khi replay (7-4) — vàng mờ, đọc được trên cả quân Đen/Trắng.
    * `rgba` để giữ `BoardCtx.fillStyle` là `string` (không thêm kiểu mới).

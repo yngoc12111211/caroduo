@@ -173,7 +173,7 @@ metrics:
   stories_deferred: 3
   ac_verified: 280
   ac_pending_env: 3
-  tests_passing: 1289
+  tests_passing: 1293
   p1_daily_puzzle: 'implemented 2026-11-30 — migration 011, 7 bài, streak, E2E 12/12'
   f20_ac4: 'implemented 2026-11-30 — migration 012, flag review thủ công (KHÔNG tự ban), 4 integration test, review:suspicious'
   nfr_c1_c4: 'implemented 2026-11-30 — /privacy SSR + nút Xóa dữ liệu trên trang chủ, sitemap, E2E 30/30'
@@ -181,6 +181,7 @@ metrics:
   nfr_o5: 'implemented 2026-11-30 — alert error rate >5%/5p & WCM giảm >30%, webhook + cooldown, cron 5p'
   nfr_o1: 'implemented 2026-11-30 — 8 structured JSON events, Pino-compatible, maskIp, no PII'
   nfr_o2: 'implemented 2026-11-30 — client+server error tracking, sanitize, anonymous ID, bounded 20/min, E2E regression green'
+  nfr_a5: 'implemented 2026-11-30 — black stones have inner dot (shape, not color only), consistent on board/preview/rules page'
   migrations_applied: 12
   e2e_pages: '30/30'
   e2e_ai_match: '17/17'

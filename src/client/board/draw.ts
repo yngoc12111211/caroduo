@@ -97,7 +97,12 @@ export function drawBoard(ctx: BoardCtx, options: DrawBoardOptions): void {
   }
 
   // 4) Quân cờ.
+  // NFR-A5 — phân biệt bằng HÌNH DẠNG, không chỉ màu: quân Đen có chấm trắng
+  // ở tâm, quân Trắng trơn (chỉ có viền). Người mù màu / xem grayscale vẫn
+  // đọc được bàn. Vẽ chấm bằng fillRect để không đổi số lệnh arc/stroke mà
+  // các test AC3/AC4 đang khẳng định.
   const radius = stoneRadius(cellSize)
+  const markSide = Math.max(2, radius * 0.5)
 
   for (let row = 0; row < boardSize; row += 1) {
     const line = options.board[row]
@@ -116,8 +121,12 @@ export function drawBoard(ctx: BoardCtx, options: DrawBoardOptions): void {
       ctx.fillStyle = cell === 'black' ? BOARD_THEME.black : BOARD_THEME.white
       ctx.fill()
 
-      // Quân Trắng cần viền, nếu không sẽ tan vào nền kem.
-      if (cell === 'white') {
+      if (cell === 'black') {
+        // Chấm ở tâm — khác hình dạng, không chỉ khác màu (NFR-A5).
+        ctx.fillStyle = BOARD_THEME.blackMark
+        ctx.fillRect(cx - markSide / 2, cy - markSide / 2, markSide, markSide)
+      } else {
+        // Quân Trắng cần viền, nếu không sẽ tan vào nền kem.
         ctx.strokeStyle = BOARD_THEME.whiteEdge
         ctx.lineWidth = Math.max(1, cellSize * 0.05)
         ctx.stroke()

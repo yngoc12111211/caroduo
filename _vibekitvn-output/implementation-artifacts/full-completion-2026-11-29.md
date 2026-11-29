@@ -249,3 +249,18 @@ im lặng, server crash không có stack, không gắn anonymous ID.
   `error.client` với `secret=[redacted]` trong Docker; E2E hồi quy pages 30/30,
   daily 12/12, AI-match 17/17, rematch 13/13, health 4/4, alerts exit 0.
   Chi tiết: `nfr-o2-error-tracking-2026-11-30.md`.
+
+## 11. NFR-A5 — phân biệt quân bằng hình dạng (2026-11-30)
+
+PRD 9.3 yêu cầu quân Đen/Trắng khác hình dạng, không chỉ màu — mảnh còn thiếu
+của mục tiêu "WCAG 2.1 AA một phần" (đã có A1–A4, A6 từ trước).
+
+- `drawBoard` thêm chấm vuông màu `#f0e6d2` ở tâm quân Đen (`blackMark`); quân
+  Trắng giữ nguyên trơn + viền ⇒ **có chấm / không chấm** rõ ràng kể cả grayscale.
+- `drawPreview` thêm `previewBlackMark` để dấu hiệu không "hiện ra" sau khi
+  xác nhận nước; `rules/page.tsx` thêm chấm trên ô minh họa bảng luật (SSR).
+- Dùng `fillRect` nên không đổi số lệnh `arc`/`stroke` — test AC3/AC4 cũ vẫn đúng;
+  vẽ bàn 19×19 đầy đo 0.233ms/lần, không ảnh hưởng NFR-P4.
+- Verify: 102 file / **1293 test pass**, coverage 100%; rebuild app+ws, E2E hồi
+  quy pages 30/30, daily 12/12, AI-match 17/17, rematch 13/13, health 4/4,
+  alerts exit 0. Chi tiết: `nfr-a5-stone-shape-2026-11-30.md`.

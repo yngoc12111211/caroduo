@@ -78,6 +78,18 @@ describe('AC2 — bảng R1–R8 render đủ', () => {
     expect(circles.length).toBe(expectedCells)
   })
 
+  it('NFR-A5 — quân Đen có chấm vuông, quân Trắng/ô trống thì không', () => {
+    // Chấm là <span> có background #f0e6d2, KHÔNG border-radius (để test AC2
+    // đếm vòng tròn ở trên vẫn đúng). Số chấm = số ký tự 'X' trong patterns.
+    const dots = html.match(/background:#f0e6d2/g) ?? []
+    const expectedDots = RULE_ROWS.reduce(
+      (sum, row) => sum + [...(row.pattern ?? '')].filter((c) => c === 'X').length,
+      0,
+    )
+    expect(dots).toHaveLength(expectedDots)
+    expect(expectedDots).toBeGreaterThan(0)
+  })
+
   it('hàng không có pattern hiện dấu — thay vì ô trống', () => {
     const withoutPattern = RULE_ROWS.filter((row) => row.pattern === undefined)
     expect(withoutPattern.length).toBeGreaterThan(0)
