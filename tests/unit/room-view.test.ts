@@ -85,6 +85,20 @@ describe('AC4 — spectator', () => {
     expect(view.kind).toBe('finished')
     if (view.kind !== 'finished') throw new Error('expected finished')
     expect(view.state).toBeUndefined()
+    expect(view.gameStatus).toBe('black_win')
+  })
+
+  // Hồi quy E2E disconnect thắng: DB ghi black_win nhưng bàn chỉ có 1 nước
+  // ⇒ replay state.status vẫn 'playing'. SSR phải đọc gameStatus từ DB.
+  it('thắng do disconnect (bàn chưa có 5 quân) ⇒ gameStatus vẫn là black_win', () => {
+    const view = viewFor(
+      room({ status: 'playing' }),
+      game({ status: 'black_win', moveLog: 'H08' }),
+    )
+    expect(view.kind).toBe('finished')
+    if (view.kind !== 'finished') throw new Error('expected finished')
+    expect(view.state?.status).toBe('playing') // replay suy từ bàn — KHÔNG dùng làm kết quả
+    expect(view.gameStatus).toBe('black_win') // nguồn sự thật
   })
 
   it('room waiting, chưa có game ⇒ waiting (KHÔNG tự join)', () => {

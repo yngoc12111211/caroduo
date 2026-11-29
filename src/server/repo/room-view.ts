@@ -33,7 +33,13 @@ export interface GameInfo {
 export type RoomView =
   | { readonly kind: 'waiting'; readonly room: RoomInfo }
   | { readonly kind: 'playing'; readonly room: RoomInfo; readonly state: GameState }
-  | { readonly kind: 'finished'; readonly room: RoomInfo; readonly state?: GameState }
+  | {
+      readonly kind: 'finished'
+      readonly room: RoomInfo
+      readonly state?: GameState
+      /** Status TỪ DB (`games.status`) — nguồn sự thật cho kết quả. */
+      readonly gameStatus?: string
+    }
   | { readonly kind: 'not_found' }
   | { readonly kind: 'expired' }
   | { readonly kind: 'unsupported_rule'; readonly room: RoomInfo }
@@ -71,8 +77,8 @@ export function viewFor(room: RoomInfo | null, game: GameInfo | null): RoomView 
     // Không có state ⇒ người đi nước quyết định không bao giờ thấy mình thắng.
     const finalState = toGameState(game)
     return typeof finalState === 'string'
-      ? { kind: 'finished', room }
-      : { kind: 'finished', room, state: finalState }
+      ? { kind: 'finished', room, gameStatus: game.status }
+      : { kind: 'finished', room, state: finalState, gameStatus: game.status }
   }
 
   return { kind: 'waiting', room }

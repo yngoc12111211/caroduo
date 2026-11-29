@@ -122,16 +122,19 @@ export default async function RoomPage({ params }: PageProps) {
             col: cell.col,
             row: cell.row,
           }))
+    // D7: status kết quả lấy TỪ games.status (DB), không suy từ bàn cờ.
+    // Ván thắng do đối thủ rớt chỉ có vài nước — replay board vẫn 'playing',
+    // nhưng DB đã ghi black_win/white_win. Dùng state.status ở đây sẽ hiện
+    // sai "Ván này đã kết thúc" cho người thắng (phát hiện qua E2E disconnect).
+    const resultStatus = view.gameStatus ?? finalState?.status
     const resultText =
-      finalState === undefined
-        ? 'Ván này đã kết thúc.'
-        : finalState.status === 'draw'
-          ? 'Ván này hòa.'
-          : finalState.status === 'black_win'
-            ? 'Đen thắng.'
-            : finalState.status === 'white_win'
-              ? 'Trắng thắng.'
-              : 'Ván này đã kết thúc.'
+      resultStatus === 'draw'
+        ? 'Ván này hòa.'
+        : resultStatus === 'black_win'
+          ? 'Đen thắng.'
+          : resultStatus === 'white_win'
+            ? 'Trắng thắng.'
+            : 'Ván này đã kết thúc.'
     return (
       <main style={mainStyle}>
         <div style={cardStyle}>
