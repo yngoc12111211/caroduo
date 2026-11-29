@@ -19,9 +19,11 @@ import { Board } from '../../../client/board/Board'
 import { CorrespondenceRoom } from '../../../client/room/CorrespondenceRoom'
 import { CorrespondenceSeat } from '../../../client/room/CorrespondenceSeat'
 import { LiveRoom } from '../../../client/room/LiveRoom'
+import { RoomSeat } from '../../../client/room/RoomSeat'
 import { getDb } from '../../../server/db/pool'
 import { winningCellsFor } from '../../../server/repo/replay'
 import { buildRoomView, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
+import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { roomLabel } from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
@@ -162,26 +164,37 @@ export default async function RoomPage({ params }: PageProps) {
   // KHÔNG render UUID ra HTML (NFR-S2). Khán giả ⇒ null.
   let playerColor: 'black' | 'white' | null = null
   let lastMoveAtMs: number | null = null
+  // Hồi quy 2026-11-29: verify cookie Ở SSR để biết người xem đã có ghế chưa.
+  // Không tin header do client gửi; không render UUID ra HTML (NFR-S2).
+  let viewerId: string | null = null
+  const headerList = await headers()
+  const config = createSessionConfig()
+  const cookieHeader = headerList.get('cookie') ?? undefined
+  const rawCookie = cookieHeader?.split(';').map((part) => {
+    const index = part.indexOf('=')
+    return index > 0 && part.slice(0, index).trim() === COOKIE_NAME
+      ? part.slice(index + 1).trim()
+      : null
+  }).find((value) => value !== null) ?? undefined
+  const verified = verifyPlayerId(rawCookie, config)
+  if (verified.ok && verified.playerId !== null) viewerId = verified.playerId
+
   if (isPlaying) {
-    const headerList = await headers()
-    const config = createSessionConfig()
-    const cookieHeader = headerList.get('cookie') ?? undefined
-    const rawCookie = cookieHeader?.split(';').map((part) => {
-      const index = part.indexOf('=')
-      return index > 0 && part.slice(0, index).trim() === COOKIE_NAME
-        ? part.slice(index + 1).trim()
-        : null
-    }).find((value) => value !== null) ?? undefined
-    const verified = verifyPlayerId(rawCookie, config)
-    if (verified.ok && verified.playerId !== null) {
+    if (viewerId !== null) {
       const game = await findGamePlayers(getDb(), view.room.id)
       if (game !== null) {
-        if (game.black === verified.playerId) playerColor = 'black'
-        else if (game.white === verified.playerId) playerColor = 'white'
+        if (game.black === viewerId) playerColor = 'black'
+        else if (game.white === viewerId) playerColor = 'white'
       }
     }
     if (isCorrespondence) lastMoveAtMs = await findLastMoveAtMs(getDb(), view.room.id)
   }
+
+  // Phòng chờ HOẶC ván đã có 1 slot trống ⇒ tự nhận ghế (mọi chế độ).
+  const seat =
+    view.kind === 'waiting' || playerColor === null
+      ? await seatAvailability(getDb(), view.room.code, viewerId)
+      : { canSeat: false, openSlot: false }
   return (
     <main style={mainStyle}>
       <div style={cardStyle}>
@@ -207,13 +220,13 @@ export default async function RoomPage({ params }: PageProps) {
         >
           {isPlaying
             ? playerColor === null
-              ? 'Đang có ván — bạn xem với tư cách khán giả, không chen vào được.'
+              ? seat.openSlot
+                ? 'Có một ghế trống — đang vào ván…'
+                : 'Đang có ván — bạn xem với tư cách khán giả, không chen vào được.'
               : isCorrespondence
                 ? `Đánh theo lượt — bạn là ${playerColor === 'black' ? 'Đen' : 'Trắng'}. Đi xong có thể đóng tab.`
                 : `Bạn là ${playerColor === 'black' ? 'Đen' : 'Trắng'} trong ván này. Chạm để đi.`
-            : isCorrespondence
-              ? 'Đánh theo lượt — vào chơi rồi mời bạn bè qua link này. Không cần online cùng lúc.'
-              : 'Đang chờ đối thủ… Chia sẻ mã hoặc link này để mời bạn bè.'}
+            : 'Đang chờ đối thủ… Chia sẻ mã hoặc link này để mời bạn bè.'}
         </p>
 
         {isPlaying ? (
@@ -239,9 +252,9 @@ export default async function RoomPage({ params }: PageProps) {
           />
         )}
 
-        {!isPlaying && isCorrespondence ? (
-          <CorrespondenceSeat code={view.room.code} />
-        ) : null}
+        {/* Tự nhận ghế cho CẢ 2 chế độ: room waiting hoặc ván còn 1 slot.
+            Creator vào link trước ⇒ tự chiếm slot Đen; bạn vào sau ⇒ slot Trắng. */}
+        {seat.canSeat ? <RoomSeat code={view.room.code} active /> : null}
 
         {!isPlaying && (
           <input

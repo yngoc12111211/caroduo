@@ -1,0 +1,173 @@
+/**
+ * Hồi quy 2026-11-29 — phòng RIÊNG (cả realtime lẫn correspondence) phải
+ * tạo được `games` khi người thứ 2 nhận ghế.
+ *
+ * Bug cũ: `/seat` chỉ nhận correspondence ⇒ phòng "Đánh ngay" tạo bằng link
+ * KHÔNG BAO GIỜ có ván. Gateway 4-1 cố tình chỉ SELECT, matchmaking/AI tạo
+ * phòng riêng của chúng — không ai lấp khoảng trống này. Phát hiện bằng E2E.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { migrate } from '../../src/server/db/migrate'
+import { ensurePlayer } from '../../src/server/repo/players'
+import { createRoom } from '../../src/server/repo/rooms'
+import { joinRoomSeat } from '../../src/server/repo/room-seat'
+import { commitMove } from '../../src/server/repo/moves'
+import { buildRoomView } from '../../src/server/repo/room-lookup'
+import { freshDb, type TestDb } from '../helpers/pglite'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const MIGRATIONS_DIR = path.join(repoRoot, 'db/migrations')
+const CREATOR = '8f14e45f-ea1b-4c3d-9f2a-1b6c4d8e0a11'
+const JOINER = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+const STRANGER = '11111111-2222-4333-8444-555555555555'
+
+let ctx: TestDb
+let seq = 0
+
+async function makeRoom(mode: 'realtime' | 'correspondence') {
+  return createRoom(ctx.db, {
+    mode, ruleSet: 'vn', opening: 'none', boardSize: 15,
+    creatorId: CREATOR, codeGenerator: () => 300_000 + (++seq % 1000),
+  })
+}
+
+beforeEach(async () => {
+  ctx = await freshDb()
+  await migrate(ctx.db, MIGRATIONS_DIR)
+  for (const id of [CREATOR, JOINER, STRANGER]) await ensurePlayer(ctx.db, id)
+})
+
+afterEach(async () => {
+  await ctx.close()
+})
+
+describe.each(['realtime', 'correspondence'] as const)('phòng %s', (mode) => {
+  it('người thứ 2 nhận ghế ⇒ 1 ván playing, 2 slot, is_ai=false', async () => {
+    const room = await makeRoom(mode)
+    const seat = await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode, joinerIsBlack: false,
+    })
+    expect(seat).not.toBeNull()
+    expect(seat?.created).toBe(true)
+    expect(seat?.blackPlayer).toBe(CREATOR)
+    expect(seat?.whitePlayer).toBe(JOINER)
+
+    const { rows } = await ctx.db.query<{ count: number; is_ai: boolean; status: string }>(
+      `SELECT count(*)::int AS count,
+              bool_and(is_ai) AS is_ai,
+              min(status) AS status FROM games WHERE room_id = $1`,
+      [room.id],
+    )
+    expect(rows[0]?.count).toBe(1)
+    expect(rows[0]?.is_ai).toBe(false)
+    expect(rows[0]?.status).toBe('playing')
+  })
+
+  it('nhận ghế lần 2 (refresh) idempotent — KHÔNG tạo ván thứ 2', async () => {
+    const room = await makeRoom(mode)
+    const first = await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode, joinerIsBlack: false,
+    })
+    const again = await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode, joinerIsBlack: true,
+    })
+    expect(again?.gameId).toBe(first?.gameId)
+    expect(again?.created).toBe(false)
+    const { rows } = await ctx.db.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM games WHERE room_id = $1', [room.id],
+    )
+    expect(rows[0]?.count).toBe(1)
+  })
+
+  it('người thứ 3 vào ⇒ spectator, KHÔNG chiếm slot, KHÔNG đi được', async () => {
+    const room = await makeRoom(mode)
+    const first = await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode, joinerIsBlack: false,
+    })
+    const third = await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: STRANGER, mode, joinerIsBlack: true,
+    })
+    expect(third?.gameId).toBe(first?.gameId)
+    expect(third?.created).toBe(false)
+    expect(third?.blackPlayer).toBe(CREATOR)
+    expect(third?.whitePlayer).toBe(JOINER)
+
+    await expect(commitMove(ctx.db, {
+      gameId: third?.gameId ?? '', playerId: STRANGER, col: 7, row: 7, expectedMoveCount: 0,
+    })).rejects.toMatchObject({ info: { code: 'NOT_A_PLAYER' } })
+  })
+
+  it('sau khi có ván, SSR buildRoomView = playing cho cả 2', async () => {
+    const room = await makeRoom(mode)
+    await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode, joinerIsBlack: false,
+    })
+    const view = await buildRoomView(ctx.db, room.code)
+    expect(view.kind).toBe('playing')
+  })
+})
+
+describe('creator tự ghế trước (chế độ realtime)', () => {
+  it('creator vào link trước ⇒ game có 1 slot, bạn vào sau lấp slot trống', async () => {
+    const room = await makeRoom('realtime')
+    const first = await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: CREATOR, mode: 'realtime', joinerIsBlack: false,
+    })
+    expect(first?.created).toBe(true)
+    expect(first?.blackPlayer).toBe(CREATOR)
+    expect(first?.whitePlayer).toBeNull()
+
+    const second = await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode: 'realtime', joinerIsBlack: false,
+    })
+    expect(second?.gameId).toBe(first?.gameId)
+    expect(second?.created).toBe(false)
+    expect(second?.whitePlayer).toBe(JOINER)
+
+    const view = await buildRoomView(ctx.db, room.code)
+    expect(view.kind).toBe('playing')
+  })
+})
+
+describe('ràng buộc chế độ', () => {
+  it('joinRoomSeat sai mode ⇒ null (không tạo game)', async () => {
+    const room = await makeRoom('realtime')
+    expect(await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode: 'correspondence', joinerIsBlack: false,
+    })).toBeNull()
+  })
+})
+
+// Hồi quy E2E thật: middleware chỉ sinh UUID + cookie, KHÔNG tạo row `players`.
+// Lấp slot mà quên ensurePlayer ⇒ FK games_white_player_fkey ⇒ 500 seat_failed.
+describe('người chơi chưa có row players', () => {
+  it.each(['realtime', 'correspondence'] as const)(
+    '%s — người vào link nhận ghế vẫn tự được tạo player row',
+    async (mode) => {
+      const freshId = '99999999-8888-4ccc-8ddd-777777777777'
+      const { rows: before } = await ctx.db.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM players WHERE id = $1', [freshId],
+      )
+      expect(before[0]?.count).toBe(0)
+
+      const room = await makeRoom(mode)
+      // Creator nhận ghế trước — tạo game có 1 slot trống
+      await joinRoomSeat(ctx.db, {
+        code: room.code, playerId: CREATOR, mode, joinerIsBlack: false,
+      })
+      // Người chưa có row players lấp slot ⇒ phải tựensurePlayer, không 500
+      const seat = await joinRoomSeat(ctx.db, {
+        code: room.code, playerId: freshId, mode, joinerIsBlack: false,
+      })
+      expect(seat?.whitePlayer).toBe(freshId)
+      const { rows: after } = await ctx.db.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM players WHERE id = $1', [freshId],
+      )
+      expect(after[0]?.count).toBe(1)
+    },
+  )
+})

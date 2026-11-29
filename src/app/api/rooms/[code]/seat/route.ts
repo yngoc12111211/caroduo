@@ -1,17 +1,23 @@
 /**
- * POST /api/rooms/[code]/seat — nhận ghế trong phòng correspondence (5-4).
+ * POST /api/rooms/[code]/seat — nhận ghế trong phòng RIÊNG (3-4 / 5-4).
  *
  * SSR chỉ đọc (3-1 D5) nên room waiting chưa có `games`; endpoint này là write
- * duy nhất để tạo ván + gán 2 slot. `playerId` lấy từ header đã verify ở
- * middleware — KHÔNG tin body. Màu của joiner do server random bằng
- * `randomInt(0, 2)`, injectable pattern D6 của 4-4; KHÔNG cho client chọn màu.
+ * duy nhất để tạo ván + gán 2 slot — cho CẢ `realtime` lẫn `correspondence`.
+ * `playerId` lấy từ header đã verify ở middleware — KHÔNG tin body. Màu của
+ * joiner do server random bằng `randomInt(0, 2)` (D6 của 4-4); KHÔNG cho client
+ * chọn màu. Chế độ lấy TỪ DB, không tin client.
+ *
+ * ── Hồi quy 2026-11-29 ─────────────────────────────────────────────────────
+ * Trước đây route này chặn `realtime` (`wrong_mode`). Phòng "Đánh ngay" tạo
+ * bằng link vì thế KHÔNG BAO GIỜ có ván — phát hiện bằng E2E thật.
  */
 
 import { randomInt } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../../server/db/pool'
-import { joinCorrespondenceGame } from '../../../../../server/repo/correspondence'
+import { findRoomMode } from '../../../../../server/repo/correspondence'
+import { joinRoomSeat } from '../../../../../server/repo/room-seat'
 import { PLAYER_HEADER } from '../../../../../server/session'
 import { isValidCode } from '../../../../../shared/join-code'
 
@@ -29,10 +35,20 @@ export async function POST(
     return NextResponse.json({ error: 'invalid_code' }, { status: 400 })
   }
 
+  const db = getDb()
+  const mode = await findRoomMode(db, code)
+  if (mode === null) {
+    return NextResponse.json(
+      { error: 'room_unavailable', message: 'Phòng không còn sẵn. Hãy tải lại trang.' },
+      { status: 409 },
+    )
+  }
+
   try {
-    const game = await joinCorrespondenceGame(getDb(), {
+    const game = await joinRoomSeat(db, {
       code,
       playerId,
+      mode,
       joinerIsBlack: randomInt(0, 2) === 0,
     })
     if (game === null) {
@@ -41,7 +57,12 @@ export async function POST(
         { status: 409 },
       )
     }
-    return NextResponse.json({ code, gameId: game.gameId, created: game.created })
+    return NextResponse.json({
+      code,
+      gameId: game.gameId,
+      created: game.created,
+      mode,
+    })
   } catch (err) {
     // Lỗi DB/transaction không lộ chi tiết ra client — log ở phía server.
     console.error('seat failed:', err instanceof Error ? err.message : String(err))

@@ -8,6 +8,8 @@ const findPlayingGameForRoom = vi.fn()
 const isCorrespondenceRoom = vi.fn()
 const buildRoomView = vi.fn()
 const joinCorrespondenceGame = vi.fn()
+const findRoomMode = vi.fn()
+const joinRoomSeat = vi.fn()
 
 vi.mock('../../src/server/db/pool', () => ({ getDb: () => ({ marker: 'mock-db' }) }))
 vi.mock('../../src/server/repo/moves', async (importOriginal) => {
@@ -21,6 +23,10 @@ vi.mock('../../src/server/repo/moves', async (importOriginal) => {
 vi.mock('../../src/server/repo/correspondence', () => ({
   isCorrespondenceRoom: (...args: unknown[]) => isCorrespondenceRoom(...args),
   joinCorrespondenceGame: (...args: unknown[]) => joinCorrespondenceGame(...args),
+  findRoomMode: (...args: unknown[]) => findRoomMode(...args),
+}))
+vi.mock('../../src/server/repo/room-seat', () => ({
+  joinRoomSeat: (...args: unknown[]) => joinRoomSeat(...args),
 }))
 vi.mock('../../src/server/repo/room-lookup', () => ({
   buildRoomView: (...args: unknown[]) => buildRoomView(...args),
@@ -61,6 +67,8 @@ beforeEach(() => {
   findPlayingGameForRoom.mockResolvedValue('game-1')
   commitMove.mockResolvedValue({ moveNumber: 1, player: 'black', outcome: 'continue', status: 'playing' })
   joinCorrespondenceGame.mockResolvedValue({ gameId: 'game-1', created: true })
+  findRoomMode.mockResolvedValue('correspondence')
+  joinRoomSeat.mockResolvedValue({ gameId: 'game-1', created: true })
 })
 
 describe('POST /moves', () => {
@@ -169,7 +177,7 @@ describe('POST /seat', () => {
   it('thiếu playerId ⇒ 401', async () => {
     const res = await postSeat(seatRequest(null), ctx)
     expect(res.status).toBe(401)
-    expect(joinCorrespondenceGame).not.toHaveBeenCalled()
+    expect(joinRoomSeat).not.toHaveBeenCalled()
   })
 
   it('mã sai ⇒ 400', async () => {
@@ -177,18 +185,37 @@ describe('POST /seat', () => {
     expect(res.status).toBe(400)
   })
 
+  it('phòng không còn sẵn ⇒ 409', async () => {
+    findRoomMode.mockResolvedValueOnce(null)
+    const res = await postSeat(seatRequest(), ctx)
+    expect(res.status).toBe(409)
+    expect(joinRoomSeat).not.toHaveBeenCalled()
+  })
+
   it('thành công ⇒ trả gameId + created', async () => {
     const res = await postSeat(seatRequest(), ctx)
     expect(res.status).toBe(200)
     expect((await res.json()).gameId).toBe('game-1')
-    expect(joinCorrespondenceGame).toHaveBeenCalledWith(
+    expect(joinRoomSeat).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ code: CODE, playerId: ID }),
+      expect.objectContaining({ code: CODE, playerId: ID, mode: 'correspondence' }),
+    )
+  })
+
+  // Hồi quy: phòng REALTIME (Đánh ngay) cũng nhận ghế qua /seat.
+  it('phòng realtime ⇒ nhận ghế, mode lấy từ DB', async () => {
+    findRoomMode.mockResolvedValueOnce('realtime')
+    const res = await postSeat(seatRequest(), ctx)
+    expect(res.status).toBe(200)
+    expect((await res.json()).mode).toBe('realtime')
+    expect(joinRoomSeat).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ code: CODE, playerId: ID, mode: 'realtime' }),
     )
   })
 
   it('phòng hết ghế ⇒ 409', async () => {
-    joinCorrespondenceGame.mockResolvedValueOnce(null)
+    joinRoomSeat.mockResolvedValueOnce(null)
     const res = await postSeat(seatRequest(), ctx)
     expect(res.status).toBe(409)
   })
