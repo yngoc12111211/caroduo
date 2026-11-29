@@ -9,7 +9,14 @@ import { ensurePlayer } from '../../src/server/repo/players'
 import { createRoom } from '../../src/server/repo/rooms'
 import { createAiGame } from '../../src/server/repo/ai-games'
 import { weekStart } from '../../src/server/repo/leaderboard'
-import { recordWcm, utcDay, wcmForDay, wcmForWeek } from '../../src/server/repo/wcm'
+import {
+  recordWcm,
+  utcDay,
+  wcmForDay,
+  wcmForWeek,
+  wcmLast7Days,
+  wcmPrevious7Days,
+} from '../../src/server/repo/wcm'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -107,5 +114,36 @@ describe('AC2 — wcmForWeek cộng đúng tuần UTC', () => {
 
   it('chưa có ván ⇒ 0', async () => {
     expect(await wcmForWeek(ctx.db, TUE)).toBe(0)
+  })
+})
+
+describe('NFR-O5 — cửa sổ 7 ngày để so sánh WCM', () => {
+  it('ván trong 7 ngày và 7 ngày trước tách biệt, không chồng lấn', async () => {
+    const NOW = new Date('2026-12-07T12:00:00Z') // T2
+    // 3 ngày trước — thuộc cửa sổ currently.
+    const g1 = await makePvpGame()
+    await recordWcm(ctx.db, g1, new Date('2026-12-04T12:00:00Z'))
+    // 10 ngày trước — thuộc cửa sổ trước (now-13..now-7 = 24 Nov .. 30 Nov).
+    const g2 = await makePvpGame()
+    await recordWcm(ctx.db, g2, new Date('2026-11-27T12:00:00Z'))
+    // 20 ngày trước — ngoài cả hai cửa sổ.
+    const g3 = await makePvpGame()
+    await recordWcm(ctx.db, g3, new Date('2026-11-17T12:00:00Z'))
+
+    expect(await wcmLast7Days(ctx.db, NOW)).toBe(1)
+    expect(await wcmPrevious7Days(ctx.db, NOW)).toBe(1)
+  })
+
+  it('chưa có ván ⇒ cả hai cửa sổ đều 0', async () => {
+    const NOW = new Date('2026-12-07T12:00:00Z')
+    expect(await wcmLast7Days(ctx.db, NOW)).toBe(0)
+    expect(await wcmPrevious7Days(ctx.db, NOW)).toBe(0)
+  })
+
+  it('không đếm ván trong tương lai', async () => {
+    const NOW = new Date('2026-12-07T12:00:00Z')
+    const g = await makePvpGame()
+    await recordWcm(ctx.db, g, new Date('2026-12-20T12:00:00Z'))
+    expect(await wcmLast7Days(ctx.db, NOW)).toBe(0)
   })
 })

@@ -59,3 +59,31 @@ export async function wcmForWeek(db: Db, now: Date = new Date()): Promise<number
   )
   return rows[0]?.total ?? 0
 }
+
+/** Cộng số ván trong 7 ngày tính từ `now` (không tính tương lai). */
+export async function wcmLast7Days(db: Db, now: Date = new Date()): Promise<number> {
+  const from = new Date(now.getTime() - 6 * 86_400_000)
+  const { rows } = await db.query<{ total: number }>(
+    `SELECT COALESCE(sum(matches), 0)::int AS total
+       FROM wcm_daily
+      WHERE day >= $1 AND day <= $2`,
+    [utcDay(from), utcDay(now)],
+  )
+  return rows[0]?.total ?? 0
+}
+
+/**
+ * WCM 7 ngày TRƯỚC đó — để so sánh tuần này vs tuần trước (NFR-O5).
+ * Khoảng [now-13, now-7] — không chồng lấn với cửa sổ `wcmLast7Days`.
+ */
+export async function wcmPrevious7Days(db: Db, now: Date = new Date()): Promise<number> {
+  const from = new Date(now.getTime() - 13 * 86_400_000)
+  const to = new Date(now.getTime() - 7 * 86_400_000)
+  const { rows } = await db.query<{ total: number }>(
+    `SELECT COALESCE(sum(matches), 0)::int AS total
+       FROM wcm_daily
+      WHERE day >= $1 AND day <= $2`,
+    [utcDay(from), utcDay(to)],
+  )
+  return rows[0]?.total ?? 0
+}

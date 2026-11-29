@@ -34,6 +34,7 @@
     "probe:rtt": "node scripts/rtt-probe.mjs",
     "ai:winrate": "node scripts/ai-winrate.mjs",
     "review:suspicious": "node scripts/review-suspicious.mjs",
+    "alerts:check": "node scripts/check-alerts.mjs",
     "ads:purge": "node scripts/purge-ad-sessions.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:coverage"
   },

@@ -197,3 +197,20 @@ trên màn hình kết quả chưa được nối ⇒ người chơi vẫn phả
   thật **13/13** (chơi đến thắng → POST A 201 → POST B trả cùng ván → spectator
   403 → SSR đổi bên black→white), hồi quy pages 30/30, daily 12/12, AI-match
   17/17, health 4/4. Chi tiết: `f18-ac2-rematch-2026-11-30.md`.
+
+## 8. NFR-O5 — alert error rate / WCM (2026-11-30)
+
+PRD định nghĩa 2 ngưỡng nhưng không có nơi nào đánh giá; `health-check.mjs` và
+UptimeRobot chỉ kiểm endpoint sống ⇒ sự cố "200 nhưng 20% request 500" im lặng.
+
+- `errorRate()` trong `metrics.ts`: ring buffer 10k sự kiện có timestamp, cửa
+  sổ 5 phút; trả `-1` trên `/metrics` khi chưa có request (không báo động giả).
+- `wcmLast7Days()` / `wcmPrevious7Days()`: 2 cửa sổ không chồng lấn, không đếm
+  ván tương lai, baseline 0 ⇒ bỏ qua.
+- `scripts/check-alerts.mjs`: parse Prometheus-lite, báo khi error rate >5%
+  hoặc WCM giảm >30%, webhook tuỳ định (Telegram/Slack), cooldown 1h chống spam,
+  exit 1 cả khi không đọc được `/metrics`. Cron 5 phút ghi trong `docs/deploy.md`.
+- Verify: 98 file / **1259 test pass**, coverage 100%; chạy thật trên Caddy
+  `/metrics` trả `error_rate_5m -1`, checker exit 0 `✓ Không có alert`; E2E hồi
+  quy pages 30/30, daily 12/12, AI-match 17/17, rematch 13/13, health 4/4.
+  Chi tiết: `nfr-o5-alerts-2026-11-30.md`.

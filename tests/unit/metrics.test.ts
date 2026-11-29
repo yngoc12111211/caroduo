@@ -3,8 +3,10 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 
 import {
+  ERROR_WINDOW_MS,
   MAX_ROUTES,
   MAX_SAMPLES,
+  errorRate,
   recordRequest,
   resetMetrics,
   sanitizeRoute,
@@ -101,5 +103,39 @@ describe('sanitizeRoute — nhãn ổn định, chặn nổ cardinality', () => 
     expect(snapshot().byRoute['__other__']).toBe(50)
     // Vẫn đếm đủ request, chỉ gộp nhãn.
     expect(snapshot().requests).toBe(MAX_ROUTES + 50)
+  })
+})
+
+describe('NFR-O5 — errorRate trong cửa sổ 5 phút', () => {
+  it('không có request ⇒ null (khác với 0 lỗi)', () => {
+    expect(errorRate(ERROR_WINDOW_MS, 1_000_000)).toBeNull()
+  })
+
+  it('6 lỗi / 100 request trong cửa sổ ⇒ 0.06', () => {
+    const now = 1_000_000
+    for (let i = 0; i < 100; i += 1) {
+      recordRequest({
+        route: '/api/x',
+        status: i < 6 ? 500 : 200,
+        durationMs: 1,
+        atMs: now - i * 1000,
+      })
+    }
+    expect(errorRate(ERROR_WINDOW_MS, now)).toBeCloseTo(0.06)
+  })
+
+  it('request cũ hơn 5 phút bị loại khỏi cửa sổ', () => {
+    const now = 1_000_000
+    for (let i = 0; i < 10; i += 1) {
+      recordRequest({ route: '/api/x', status: 500, durationMs: 1, atMs: now - ERROR_WINDOW_MS - 1 })
+    }
+    recordRequest({ route: '/api/x', status: 200, durationMs: 1, atMs: now })
+    expect(errorRate(ERROR_WINDOW_MS, now)).toBe(0)
+  })
+
+  it('resetMetrics cũng xoá cửa sổ', () => {
+    recordRequest({ route: '/api/x', status: 500, durationMs: 1, atMs: 1_000_000 })
+    resetMetrics()
+    expect(errorRate(ERROR_WINDOW_MS, 1_000_000)).toBeNull()
   })
 })

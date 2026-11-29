@@ -193,6 +193,33 @@ Thêm monitor thứ hai cho `https://caroduo.com/metrics`, keyword `caroduo_wcm_
 `docker compose stop app` và đợi ≤10 phút — phải nhận được alert. Rồi
 `docker compose start app`.
 
+### Ngưỡng NFR-O5 — chạy cron 5 phút/lần
+
+UptimeRobot chỉ bắt được app chết; nó không đọc được **tỉ lệ lỗi 5 phút** và
+**WCM giảm 30%**. Chạy thêm:
+
+```bash
+# /etc/cron.d/caroduo-alerts — thay URL + webhook (Telegram/Slack) thật
+*/5 * * * * root cd /opt/caroduo && \
+  ALERT_WEBHOOK_URL=https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID> \
+  node scripts/check-alerts.mjs https://caroduo.com \
+    --state /var/lib/caroduo/alert-state.json >/var/log/caroduo/alerts.log 2>&1
+```
+
+Script đọc `caroduo_error_rate_5m` (báo khi >5%; `-1` = chưa có request ⇒ bỏ
+qua) và `caroduo_wcm_last7` / `caroduo_wcm_prev7` (báo khi giảm >30% so với 7
+ngày trước; baseline 0 ⇒ bỏ qua). Exit 0 = sạch, exit 1 = có alert hoặc KHÔNG
+đọc được `/metrics` (mạng chết cũng báo), exit 2 = sai lệnh. `--state` nhớ mã
+alert gần nhất, cùng mã trong 1 giờ (`ALERT_COOLDOWN_MS`) không gửi lại webhook
+— chống spam nhưng exit code vẫn là 1.
+
+**Kiểm chứng:** chạy tay `node scripts/check-alerts.mjs https://caroduo.com`
+phải in `✓ Không có alert` + exit 0. Để thử đường dẫn alert, tạm đổi
+`ERROR_RATE_THRESHOLD` trong script thành `0` (mọi tỉ lệ >0 đều báo), chạy lại
+với `--state /tmp/alerts-test.json` + webhook thật, xác nhận nhận được tin
+`[error_rate_high][critical]`, rồi khôi phục ngưỡng. Unit test
+(`tests/unit/check-alerts.test.ts`) đã phủ sẵn cả 2 ngưỡng bằng server giả.
+
 ---
 
 ## 8. Rollback
