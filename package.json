@@ -27,6 +27,10 @@
     "e2e:pages": "node scripts/e2e-pages.mjs",
     "e2e:rule-vn": "node scripts/e2e-rule-vn.mjs",
     "e2e:ads": "node scripts/e2e-ads.mjs",
+    "e2e:ads-ssv": "node scripts/e2e-ads-ssv.mjs",
+    "probe:capacity": "node scripts/capacity-probe.mjs",
+    "probe:rtt": "node scripts/rtt-probe.mjs",
+    "ai:winrate": "node scripts/ai-winrate.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:coverage"
   },
   "dependencies": {

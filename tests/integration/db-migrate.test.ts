@@ -15,8 +15,9 @@ import { freshDb, type TestDb } from '../helpers/pglite'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MIGRATIONS_DIR = path.join(repoRoot, 'db/migrations')
 
-/** 7 bảng nghiệp vụ — không tính `schema_migrations`. */
+/** 8 bảng nghiệp vụ — không tính `schema_migrations`. */
 const BUSINESS_TABLES = [
+  'ad_reward_sessions',
   'ad_rewards',
   'consents',
   'games',
@@ -37,7 +38,7 @@ describe('migration runner', () => {
     await ctx.close()
   })
 
-  it('AC1: tạo đủ 7 bảng nghiệp vụ + schema_migrations + 11 index', async () => {
+  it('AC1: tạo đủ 8 bảng nghiệp vụ + schema_migrations + 14 index', async () => {
     const applied = await migrate(ctx.db, MIGRATIONS_DIR)
 
     expect(applied).toEqual([
@@ -49,6 +50,7 @@ describe('migration runner', () => {
       '006_disconnected_player',
       '007_last_move_at',
       '008_ad_rewards',
+      '009_ad_reward_sessions',
     ])
 
     const tables = await ctx.db.query<{ table_name: string }>(
@@ -64,14 +66,17 @@ describe('migration runner', () => {
     expect(names).toContain('schema_migrations')
     expect(names).toHaveLength(BUSINESS_TABLES.length + 1)
 
-    // 11 index tự tạo — không tính primary key index.
+    // 14 index tự tạo — không tính primary key index.
     const indexes = await ctx.db.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes
        WHERE schemaname = 'public' AND indexname NOT LIKE '%_pkey'
        ORDER BY indexname`,
     )
     expect(indexes.rows.map((r) => r.indexname)).toEqual([
+      'ad_reward_sessions_session_id_key',
       'ad_rewards_token_hash_key',
+      'idx_ad_reward_sessions_expiry',
+      'idx_ad_reward_sessions_player_recent',
       'idx_ad_rewards_cap',
       'idx_games_disconnected',
       'idx_games_last_move',
@@ -93,7 +98,7 @@ describe('migration runner', () => {
 
   it('AC1: chạy lần hai không apply lại gì (idempotent)', async () => {
     const first = await migrate(ctx.db, MIGRATIONS_DIR)
-    expect(first).toHaveLength(8)
+    expect(first).toHaveLength(9)
 
     const second = await migrate(ctx.db, MIGRATIONS_DIR)
     expect(second).toEqual([])
@@ -101,7 +106,7 @@ describe('migration runner', () => {
     const rows = await ctx.db.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM schema_migrations',
     )
-    expect(rows.rows[0]?.count).toBe(8)
+    expect(rows.rows[0]?.count).toBe(9)
   })
 
   it('AC2: migration lỗi giữa đường thì rollback toàn bộ file đó', async () => {

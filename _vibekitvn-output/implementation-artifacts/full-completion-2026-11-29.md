@@ -1,0 +1,66 @@
+# Hoàn thiện AQ3 / AQ1 / AQ2 / F-12 AC2 (2026-11-29)
+
+**Kết luận: mọi thứ làm được trong code đã xong.** Production vẫn mặc định
+`ADS_PROVIDER=none` — không có tiền thật cho tới khi có tài khoản GAM + secret
++ ad unit thật. Không có doanh thu ảo, không cắm provider giả lên production.
+
+## 1. Adapter Google Ad Manager rewarded web (AQ3)
+
+| Thành phần | File |
+|---|---|
+| Provider `gam` + fail-safe | `src/server/ads/config.ts` — bật khi có `AD_SSV_SECRET` ≥32B, `AD_SSV_AD_UNIT`, (prod) `AD_GAM_NETWORK_CODE`; thiếu ⇒ `none` |
+| TFAT TEEN | `POST /api/ads/session` trả `tfat = 0 \| 2` từ `consents.is_minor`; client gọi `googletag.pubads().setPrivacySettings({tagForAgeTreatment: tfat})` |
+| GPT rewarded slot | `src/client/ads/gam.ts` — load GPT lazily, `rewardedSlotReady/Granted/Closed`, `destroySlots()` |
+| SSV crypto | `src/server/ads/ssv.ts` — HMAC-SHA256 constant-time, kiểm stale (15 phút), reward amount, signatureBase ổn định |
+| SSV callback | `GET /api/ads/ssv` — **đây là nơi duy nhất phát token**; verify chữ ký, atomic complete session |
+| Reward session | `db/migrations/009_ad_reward_sessions.sql` + `src/server/repo/ad-sessions.ts` |
+| Nhận token | `POST /api/ads/reward {sessionId}` — `gam` từ chối nếu SSV chưa xác nhận (`ad_not_verified`), retry trả cùng token |
+
+**Bug phát hiện khi E2E:** `nextUrl.href` là absolute URL ⇒ signatureBase khác
+với URL tương đối Google ký ⇒ callback 401. Sửa dùng `nextUrl.pathname + search`.
+**Bug design:** CHECK `completed_at IS NOT NULL ⇒ reward_token IS NOT NULL` cấm
+đánh dấu session bị từ chối (minor/cap) — bỏ CHECK, logic nằm ở repo.
+
+Chế độ `demo` vẫn giữ cho E2E; production cần `ADS_ALLOW_DEMO_IN_PROD=true`
+mới bật được (và không sinh tiền).
+
+## 2. Công cụ hạ tầng
+
+- `scripts/capacity-probe.mjs` (AQ1): mở N WebSocket thật (cookie HMAC từ
+  `/api/session`), ping/pong, đo p50/p95/p99 + disconnect. Chạy:
+  `node scripts/capacity-probe.mjs wss://<domain>/ws 200 30 https://<domain>`.
+- `scripts/rtt-probe.mjs` (AQ2): đo 3 tầng từ máy VN — HTTP `/health`, WS
+  ping/pong, HTTP move round-trip. Chạy:
+  `node scripts/rtt-probe.mjs https://<domain> wss://<domain>/ws 20`.
+- `src/server/repo/ai-winrate.ts` + `scripts/ai-winrate.mjs` (F-12 AC2): đọc
+  `games` thật (`is_ai=true`, status kết thúc), tính win rate, đánh dấu
+  inTargetBand 40–60%. Chạy `pnpm ai:winrate 30` trên VPS có `DATABASE_URL`.
+
+Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p95
+59ms / WS p95 3ms / move p95 13ms; ai-winrate có 4 test PGlite.
+
+## 3. Verify
+
+- `pnpm verify`: **90 file / 1183 test pass**, lint/typecheck/build sạch
+  (1 warning `RoomSeat` cũ).
+- E2E HTTP: session 15, pages 15, rule-vn 7, ads-demo 13, play 34.
+- E2E WS: realtime 23, ai-match 17, disconnect 10 ⇒ **134/134**.
+- E2E GAM SSV (mô phỏng Google ký callback): **12/12** — session → TFAT →
+  chưa SSV từ chối → callback 200 → sai chữ ký 401 → token → retry idempotent
+  → đổi hint → token dùng lại bị từ chối.
+- `health-check.mjs https://localhost`: 4/4 tầng ok (Caddy HTTPS path).
+- Migration 009 apply thành công trên PostgreSQL thật.
+
+## 4. Việc CÒN LẠI — cần môi trường thật (không làm được trong code)
+
+1. **Mở tài khoản Google Ad Manager**, tạo rewarded web ad unit + line item;
+   lấy network code, ad unit path, shared secret cho SSV.
+2. **Điền `.env` production**: `ADS_PROVIDER=gam`, `AD_SSV_SECRET`,
+   `AD_SSV_AD_UNIT`, `AD_GAM_NETWORK_CODE`. Chạy `e2e:ads-ssv` với domain thật
+   để xác nhận format callback của Google (docs web còn thiếu chi tiết).
+3. **Mua domain** → `docs/deploy.md` → HTTPS Let's Encrypt (B2).
+4. **Chạy `probe:capacity` / `probe:rtt` từ VN** tới VPS Singapore (AQ1/AQ2).
+5. **Chạy `ai:winrate 30` sau launch** để xác nhận 40–60% trước người thật
+   (F-12 AC2). Script benchmark `--profiles` vẫn là proxy sàng lọc CI.
+
+Override tạm `preview-override.yml` đã dọn về dạng comment-only trước commit.

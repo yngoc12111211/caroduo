@@ -5,7 +5,7 @@
 
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { adsProviderFromEnv } from '../../../../server/ads/config'
+import { adsConfig } from '../../../../server/ads/config'
 import { rewardStatus } from '../../../../server/repo/ad-rewards'
 import { getDb } from '../../../../server/db/pool'
 import { PLAYER_HEADER } from '../../../../server/session'
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   const playerId = request.headers.get(PLAYER_HEADER)
   if (playerId === null) return NextResponse.json({ error: 'missing_player_id' }, { status: 401 })
 
-  const provider = adsProviderFromEnv()
+  const provider = adsConfig().provider
   const status = await rewardStatus(getDb(), playerId)
   return NextResponse.json({
     provider,

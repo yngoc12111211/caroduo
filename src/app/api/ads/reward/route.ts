@@ -1,38 +1,70 @@
 /**
- * POST /api/ads/reward — server CẤP token reward (story 7-5 core).
+ * POST /api/ads/reward — nhận token reward ĐÃ ĐƯỢC SSV XÁC NHẬN (story 7-5).
  *
- * ── Chưa có network (AQ3) ──────────────────────────────────────────────────
- * Provider mặc định `none` ⇒ endpoint trả 403. Khi có network có SSV/callback,
- * adapter sẽ gọi endpoint NÀY SAU KHI network xác nhận xem xong; client không
- * tự xác nhận. `demo` chỉ dùng cho E2E/dev — không sinh tiền, không lên prod.
+ *   demo — E2E/dev: phát token ngay (không tiền thật).
+ *   gam  — BẮT BUỘC `sessionId`; token chỉ tồn tại sau callback
+ *          GET /api/ads/ssv từ server Google. Client KHÔNG tự xác nhận.
  *
- * Token do server sinh bằng randomBytes(32), repo chỉ lưu SHA-256. Một token
- * đổi được đúng một hint cho một ván (xem /api/rooms/[code]/hint).
+ * Một token đổi được đúng một hint (xem /api/rooms/[code]/hint).
  */
 
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { adsProviderFromEnv } from '../../../../server/ads/config'
+import { adsConfig } from '../../../../server/ads/config'
+import { AD_DAILY_CAP } from '../../../../shared/ads'
 import { getDb } from '../../../../server/db/pool'
 import { issueReward } from '../../../../server/repo/ad-rewards'
+import { tokenForSession } from '../../../../server/repo/ad-sessions'
 import { ensurePlayer } from '../../../../server/repo/players'
 import { PLAYER_HEADER } from '../../../../server/session'
+
+interface RewardBody {
+  sessionId?: unknown
+}
 
 export async function POST(request: NextRequest) {
   const playerId = request.headers.get(PLAYER_HEADER)
   if (playerId === null) return NextResponse.json({ error: 'missing_player_id' }, { status: 401 })
 
-  const provider = adsProviderFromEnv()
-  if (provider === 'none') {
+  const config = adsConfig()
+  if (config.provider === 'none') {
     return NextResponse.json({ error: 'ads_disabled', note: 'Chưa chọn đối tác quảng cáo.' }, { status: 403 })
   }
 
+  let body: RewardBody = {}
+  try {
+    body = (await request.json()) as RewardBody
+  } catch {
+    // demo không cần body.
+  }
   const db = getDb()
   await ensurePlayer(db, playerId)
+
+  if (config.provider === 'gam') {
+    if (typeof body.sessionId !== 'string' || body.sessionId.length === 0 || body.sessionId.length > 256) {
+      return NextResponse.json({ error: 'missing_session' }, { status: 400 })
+    }
+    const token = await tokenForSession(db, playerId, body.sessionId)
+    if (token === null) {
+      return NextResponse.json({ error: 'ad_not_verified' }, { status: 403 })
+    }
+    const status = await rewardRemaining(db, playerId)
+    return NextResponse.json({ token, remaining: status })
+  }
+
   const result = await issueReward(db, playerId, { enabled: true })
   if (!result.ok) {
     const status = result.error === 'minor' ? 403 : result.error === 'player_missing' ? 401 : 429
     return NextResponse.json({ error: result.error }, { status })
   }
   return NextResponse.json({ token: result.token, remaining: result.remaining })
+}
+
+async function rewardRemaining(db: ReturnType<typeof getDb>, playerId: string): Promise<number> {
+  const { rows } = await db.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM ad_rewards
+      WHERE player_id = $1 AND day = (now() AT TIME ZONE 'UTC')::date`,
+    [playerId],
+  )
+  return Math.max(0, AD_DAILY_CAP - (rows[0]?.count ?? 0))
 }
