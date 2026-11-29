@@ -18,6 +18,7 @@ import { randomInt } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../server/db/pool'
+import { LogEvent, logJson } from '../../../server/log'
 import { ensurePlayer } from '../../../server/repo/players'
 import { withMetrics } from '../../../server/repo/metrics-wrap'
 import {
@@ -133,6 +134,9 @@ async function createRoomHandler(request: NextRequest) {
       ...settings,
       creatorId: playerId,
       codeGenerator,
+    })
+    logJson('info', LogEvent.ROOM_CREATED, {
+      playerId, roomId: room.id, code: room.code, ...settings,
     })
     const url = `${request.nextUrl.origin}/r/${room.code}`
     return NextResponse.json({

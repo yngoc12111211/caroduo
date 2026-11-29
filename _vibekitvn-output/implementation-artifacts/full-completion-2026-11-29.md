@@ -214,3 +214,19 @@ UptimeRobot chỉ kiểm endpoint sống ⇒ sự cố "200 nhưng 20% request 5
   `/metrics` trả `error_rate_5m -1`, checker exit 0 `✓ Không có alert`; E2E hồi
   quy pages 30/30, daily 12/12, AI-match 17/17, rematch 13/13, health 4/4.
   Chi tiết: `nfr-o5-alerts-2026-11-30.md`.
+
+## 9. NFR-O1 — structured JSON logging (2026-11-30)
+
+Architecture yêu cầu 8 event JSON (`room.created/joined`, `game.started/ended`,
+`move.accepted/rejected`, `player.disconnected`, `error.*`) nhưng code chỉ có
+`console.log` text thường ⇒ không parse/gắn `gameId` được.
+
+- `src/server/log.ts`: logger không dependency, output tương thích Pino,
+  inject sink/now để test; `maskIp()` chỉ 2 octet; serialize lỗi ⇒ nuốt, không
+  throw xuyên request; bỏ field null/undefined.
+- Wire 8 event vào `gateway.ts` + `api/rooms/route.ts`. `move` dùng
+  `encodeMove()` nên log khớp `move_log` (`H08`, không tự +1).
+- Verify: 99 file / **1268 test pass**, coverage 100%; rebuild app+ws, log thật
+  trong Docker có đủ event; E2E hồi quy pages 30/30, daily 12/12, AI-match
+  17/17, rematch 13/13, health 4/4, alerts exit 0.
+  Chi tiết: `nfr-o1-structured-logging-2026-11-30.md`.

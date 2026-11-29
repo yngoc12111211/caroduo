@@ -220,6 +220,19 @@ với `--state /tmp/alerts-test.json` + webhook thật, xác nhận nhận đư�
 `[error_rate_high][critical]`, rồi khôi phục ngưỡng. Unit test
 (`tests/unit/check-alerts.test.ts`) đã phủ sẵn cả 2 ngưỡng bằng server giả.
 
+### Log JSON có cấu trúc (NFR-O1)
+
+Mọi event nghiệp vụ (`room.created`, `room.joined`, `game.started`,
+`move.accepted`, `move.rejected`, `game.ended`, `player.disconnected`,
+`error.*`) được in **một dòng JSON** ra stdout (`docker logs` / Caddy):
+`{"level":"info","event":"move.accepted","ts":"...","gameId":"...","playerId":"...","move":"H08","moveCount":12,"ms":3}`.
+
+- Log **KHÔNG** chứa cookie, secret, token, IP đầy — với IP chỉ 2 octet đầu
+  (`maskIp`). `playerId` là anonymous UUID, không kèm tên/email.
+- `move` dùng cùng ký hiệu 3 ký tự với `move_log` (`H08`, không phải `H8`).
+- Output tương thích Pino để sau này đổi sang Pino không phải sửa pipeline.
+- Lọc nhanh: `docker compose logs app ws | grep '"event":"move.rejected"'`.
+
 ---
 
 ## 8. Rollback

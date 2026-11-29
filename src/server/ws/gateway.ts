@@ -25,6 +25,7 @@ import {
 } from '../repo/moves'
 import { calibratedMove } from '../../core/ai/calibration'
 import { applyMoveForSpec } from '../../core/rules/engine'
+import { encodeMove } from '../../core/rules/notation'
 import { RULESETS, type ImplementedRulesetId } from '../../core/rules/rulesets'
 import type { GameState, Position } from '../../shared/types'
 import { createAiPool, type AiPool } from '../ai/pool'
@@ -33,6 +34,7 @@ import { recordLeaderboardForGame } from '../repo/leaderboard'
 import { recordWcm } from '../repo/wcm'
 import { flagSuspiciousWinStreak } from '../repo/suspicious'
 import { recordRequest } from '../repo/metrics'
+import { LogEvent, logJson, maskIp } from '../log'
 import {
   DISCONNECT_GRACE_MS,
   claimDisconnectWin,
@@ -105,6 +107,36 @@ function log(message: string, ...rest: unknown[]): void {
 
 function logError(message: string, ...rest: unknown[]): void {
   console.error(`[ws] ${message}`, ...rest)
+}
+
+/**
+ * NFR-O1 — ghi event nghiệp vụ dạng JSON một dòng. message/err cho phép caller
+ * giữ log text cũ (đọc qua `docker logs`) trong khi structured event phục vụ
+ * parse/alert. `context` tự bổ sung gameId/playerId/code/ms/errType.
+ */
+function logEvent(
+  event: string,
+  context: {
+    readonly level?: 'info' | 'warn' | 'error'
+    readonly gameId?: string | null
+    readonly playerId?: string | null
+    readonly code?: string | null
+    readonly ms?: number
+    readonly message?: string
+    readonly err?: unknown
+    readonly extra?: Readonly<Record<string, string | number | boolean | null | undefined>>
+  } = {},
+): void {
+  const errMessage = context.err instanceof Error ? context.err.message : undefined
+  logJson(context.level ?? 'info', event, {
+    ...(context.gameId === undefined ? {} : { gameId: context.gameId }),
+    ...(context.playerId === undefined ? {} : { playerId: context.playerId }),
+    ...(context.code === undefined ? {} : { code: context.code }),
+    ...(context.ms === undefined ? {} : { ms: context.ms }),
+    ...(context.message === undefined ? {} : { message: context.message }),
+    ...(errMessage === undefined ? {} : { err: errMessage }),
+    ...context.extra,
+  })
 }
 
 function broadcast(entry: { readonly players: Map<string, WebSocket> }, payload: ServerMessage): void {
@@ -185,6 +217,9 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       reason: 'disconnect',
     })
     log('game over by disconnect:', code, winner, gameId)
+    logEvent(LogEvent.GAME_ENDED, {
+      gameId, code, extra: { reason: 'disconnect', winner },
+    })
   }
 
   // F-08 AC4 — sweep 10 phút. `unref` để không giữ process sống (1-1 shutdown).
@@ -218,6 +253,15 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   httpServer.on('upgrade', (request, socket: Duplex, head) => {
     const auth = authenticateUpgrade(request, deps.config)
     if (!auth.ok || auth.playerId === null) {
+      // NFR-O1 `error.*`: chỉ log 2 octet đầu IP (architecture — không PII đầy).
+      logEvent('error.upgrade_rejected', {
+        level: 'warn',
+        extra: {
+          status: auth.status,
+          ip: maskIp(request.socket.remoteAddress) ?? null,
+          reason: !auth.ok ? 'bad_cookie' : 'missing_player',
+        },
+      })
       rejectUpgrade(socket, auth.status)
       return
     }
@@ -317,6 +361,23 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             outcome: result.outcome,
           }
           broadcast(registry.get(code) ?? { players: new Map() }, movePayload)
+          // Dùng encodeMove (I3) để log khớp move_log — KHÔNG tự +1 ở đây.
+          const freshForLog = registry.get(code)?.view
+          logEvent(LogEvent.MOVE_ACCEPTED, {
+            gameId, playerId, code,
+            ms: Date.now() - moveStartedAt,
+            extra: {
+              ...(freshForLog !== undefined && 'room' in freshForLog
+                ? {
+                    move: encodeMove(
+                      { row: result.row, col: result.col },
+                      freshForLog.room.boardSize,
+                    ),
+                  }
+                : { col: result.col, row: result.row }),
+              moveCount: result.moveNumber,
+            },
+          })
 
           // AI trả lời sau 80ms (4-5 D4). Hủy timer cũ nếu human vừa đi nước
           // mới — chỉ AI nước cuối cùng được tính.
@@ -391,6 +452,11 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
               winner,
               reason: result.outcome === 'draw' ? 'draw' : 'five',
             })
+            logEvent(LogEvent.GAME_ENDED, {
+              gameId, playerId, code,
+              ms: Date.now() - moveStartedAt,
+              extra: { reason: result.outcome === 'draw' ? 'draw' : 'five', winner },
+            })
             // 7-1 D5 — cập nhật leaderboard tuần cho ván PvP. Helper tự bỏ qua
             // ván AI (is_ai=true) ⇒ F-14 AC4/F-11 AC2. Không chặn broadcast.
             void recordLeaderboardForGame(deps.db, gameId, winner).catch((err: unknown) => {
@@ -420,8 +486,20 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
               ...(err.info.reason === undefined ? {} : { reason: err.info.reason }),
             })
             recordMove(400)
+            logEvent(LogEvent.MOVE_REJECTED, {
+              level: 'warn', gameId, playerId, code,
+              ms: Date.now() - moveStartedAt,
+              message: err.info.code,
+              extra: {
+                ...(err.info.reason === undefined ? {} : { reason: err.info.reason }),
+              },
+            })
           } else {
             logError('move commit failed:', err instanceof Error ? err.message : String(err))
+            logEvent('error.move_commit', {
+              level: 'error', gameId, playerId, code, err,
+              ms: Date.now() - moveStartedAt,
+            })
             sendJson(socket, {
               type: 'error', code: 'INVALID_MESSAGE', message: 'Không ghi được nước đi. Thử lại.',
             })
@@ -481,6 +559,10 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           const view = await buildRoomView(deps.db, game.code)
           if (view.kind !== 'playing') throw new Error('AI room không hydrate được')
           registry.attach(game.code, playerId, socket, view)
+          logEvent(LogEvent.GAME_STARTED, {
+            gameId: game.gameId, playerId, code: game.code,
+            extra: { isAi: true },
+          })
           sendJson(socket, { type: 'matched', code: game.code, color: game.color })
           sendJson(socket, { type: 'snapshot', code: game.code, view })
         } catch (err) {
@@ -550,6 +632,10 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
           const view = await buildRoomView(deps.db, match.room.code)
           if (view.kind !== 'playing') throw new Error('matched room không hydrate được')
+          logEvent(LogEvent.GAME_STARTED, {
+            gameId: match.gameId, playerId, code: match.room.code,
+            extra: { isAi: false, opponentPlayerId: opponent.playerId },
+          })
 
           for (const [who, ws] of [[playerId, socket], [opponent.playerId, opponent.socket]] as const) {
             const color = who === match.blackPlayer ? 'black' : 'white'
@@ -611,6 +697,13 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
         const replaced = registry.attach(message.code, playerId, socket, view)
         replaced?.terminate()
 
+        logEvent(LogEvent.ROOM_JOINED, {
+          playerId, code: message.code,
+          ...(gameIds.get(message.code) === undefined
+            ? {}
+            : { gameId: gameIds.get(message.code) ?? null }),
+          extra: { kind: view.kind, replaced: replaced !== undefined },
+        })
         sendJson(socket, { type: 'snapshot', code: message.code, view })
         broadcast(registry.get(message.code) ?? { players: new Map() }, {
           type: 'peer_joined',
@@ -651,7 +744,13 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
               if (room?.mode === 'correspondence') return
               // F-08 — ghi nhận rớt để đối thủ có thể "Nhận thắng" sau 60s.
               return markDisconnected(deps.db, gameId, playerId).then((marked) => {
-                if (marked) notifyPeerDisconnected(roomCode)
+                if (marked) {
+                  logEvent(LogEvent.PLAYER_DISCONNECTED, {
+                    gameId, playerId, code: roomCode,
+                    extra: { graceMs },
+                  })
+                  notifyPeerDisconnected(roomCode)
+                }
               })
             })
             .catch((err: unknown) => {
