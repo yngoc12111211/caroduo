@@ -48,4 +48,5 @@ không phải bug sản phẩm.
 ## Tổng hợp E2E sau phiên
 
 `pnpm e2e:play` 34 + `e2e:realtime` 23 + `e2e:ai-match` 17 + `e2e:disconnect`
-10 + `e2e:session` 15 = **99 assertion**. `pnpm verify`: 86 file / 1160 test.
+10 + `e2e:session` 15 + `e2e:pages` 15 = **114 assertion**. `pnpm verify`: 86
+file / 1160 test.

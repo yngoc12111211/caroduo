@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+/**
+ * e2e-pages.mjs — các trang v1 chưa có E2E: dashboard, join bằng mã,
+ * leaderboard tuần, history, 404 (F-03/F-04/F-14/F-22).
+ *
+ *   node scripts/e2e-pages.mjs http://localhost:3000
+ *
+ * Kiểm cả NFR-S2: không render UUID ra HTML công khai.
+ */
+const BASE = process.argv[2] ?? 'http://localhost:3000'
+
+let pass = 0
+let fail = 0
+const assert = (c, n, d = '') => {
+  c ? (pass++, console.log(`✓ ${n}${d ? ` — ${d}` : ''}`))
+    : (fail++, console.log(`✗ ${n}${d ? ` — ${d}` : ''}`))
+}
+
+async function session() {
+  const res = await fetch(`${BASE}/api/session`)
+  const cookie = (res.headers.getSetCookie?.() ?? [])
+    .map((r) => r.split(';')[0])
+    .find((c) => c.startsWith('caroduo_pid='))
+  return { cookie, id: (await res.json()).playerId }
+}
+
+async function main() {
+  console.log(`E2E pages trên ${BASE}\n`)
+  const a = await session()
+  const b = await session()
+
+  // 1. Tạo phòng + dashboard (chỉ hiện ván có games playing)
+  const created = await fetch(`${BASE}/api/rooms`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: a.cookie },
+    body: JSON.stringify({ mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15 }),
+  })
+  const { code } = await created.json()
+  assert(Boolean(code), 'tạo phòng', `code=${code}`)
+  await fetch(`${BASE}/api/rooms/${code}/seat`, { method: 'POST', headers: { cookie: a.cookie } })
+  const home = await (await fetch(`${BASE}/`, { headers: { cookie: a.cookie } })).text()
+  assert(home.includes(`/r/${code}`), 'dashboard trang chủ hiện ván đang dở')
+
+  // 2. Join bằng mã
+  const joinPage = await (await fetch(`${BASE}/join`)).text()
+  assert(joinPage.includes('Mã phòng (6 chữ số)'), '/join có form nhập mã')
+  assert(joinPage.includes('inputMode="numeric"'), '/join dùng bàn phím số trên mobile')
+  assert(joinPage.includes('pattern="[0-9]{6}"'), '/join pattern đúng 6 số')
+
+  const roomB = await (await fetch(`${BASE}/r/${code}`, { headers: { cookie: b.cookie } })).text()
+  assert(roomB.includes(`Phòng <!-- -->${code}`), 'vào phòng bằng mã')
+  assert(roomB.includes('ô A1'), '/r/<code> render bàn cờ')
+  assert(!roomB.includes(a.id) && !roomB.includes(b.id), 'không lộ UUID trong HTML phòng')
+
+  // 3. Mã sai ⇒ 404 có link về /join
+  const notFound = await fetch(`${BASE}/r/000000`)
+  const nfHtml = await notFound.text()
+  assert(notFound.status === 404, 'mã không tồn tại ⇒ 404')
+  assert(nfHtml.includes('/join'), 'trang lỗi có link về /join')
+
+  // 4. Leaderboard tuần
+  const lb = await (await fetch(`${BASE}/leaderboard`, { headers: { cookie: a.cookie } })).text()
+  assert(lb.includes('Xếp hạng tuần'), 'leaderboard render')
+  assert(/#<!-- -->1/.test(lb) || /#1/.test(lb), 'leaderboard có rank #1')
+  assert(lb.includes('Ván với AI không tính'), 'leaderboard ghi chú ván AI không tính')
+  const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i
+  assert(!uuidPattern.test(lb), 'leaderboard KHÔNG lộ UUID')
+
+  // 5. History
+  const hist = await (await fetch(`${BASE}/history`, { headers: { cookie: a.cookie } })).text()
+  assert(hist.includes('Lịch sử'), '/history render')
+
+  console.log(`\n${pass} pass / ${fail} fail`)
+  if (fail > 0) process.exit(1)
+}
+
+main().catch((e) => {
+  console.error('\nE2E CRASH:', e.message)
+  process.exit(1)
+})
