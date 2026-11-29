@@ -2,11 +2,16 @@
  * Reward session cho SSV — SQL CHỈ ở đây (I3).
  *
  * Session ≠ token. Session do client xin TRƯỚC khi xem ad; chỉ khi callback
- * SSV hợp lệ tới thì `completeSsvSession` MỚI phát token. Một session chỉ
- * hoàn thành 1 lần (idempotent): callback retry không cấp token thứ 2.
+ * SSV hợp lệ tới thì `completeSsvSession` MỚI cấp reward.
+ *
+ * ── Token KHÔNG lưu plaintext (migration 010) ────────────────────────────────
+ * `ad_rewards` chỉ lưu SHA-256 của token. Nếu session cũng lưu token plaintext
+ * thì DB leak ⇒ đổi được token thành hint. Vì vậy token được DERIVE:
+ *   token = base64url(HMAC-SHA256(secret, `reward:${sessionId}`))
+ * Server tính lại khi client hỏi `/api/ads/reward`; DB chỉ lưu `reward_issued`.
  */
 
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 
 import type { Db } from '../db/types'
 import { AD_DAILY_CAP, AD_SESSION_TTL_MS, TFAT_TEEN } from '../../shared/ads'
@@ -21,6 +26,14 @@ export interface CompleteSessionResult {
   readonly ok: boolean
   readonly token?: string | null
   readonly error?: 'not_found' | 'expired' | 'cap' | 'minor' | 'already_done'
+}
+
+/**
+ * Derive token từ session id — deterministic, không lưu plaintext.
+ * Domain separation `reward:` để không trùng mục đích với HMAC cookie.
+ */
+export function deriveRewardToken(sessionId: string, secret: string): string {
+  return createHmac('sha256', secret).update(`reward:${sessionId}`).digest('base64url')
 }
 
 export async function openRewardSession(
@@ -53,15 +66,17 @@ export async function openRewardSession(
 }
 
 /**
- * Đánh dấu session hoàn thành + phát token — nguyên tử trong 1 transaction.
- * `UPDATE ... WHERE completed_at IS NULL RETURNING` đảm bảo retry của Google
- * không cấp token thứ hai. Nếu vượt cap, session vẫn đánh dấu done với
- * `reward_token = NULL` — client sẽ KHÔNG nhận hint và KHÔNG bị phạt.
+ * Đánh dấu session hoàn thành + cấp reward — nguyên tử trong 1 transaction.
+ * `SELECT ... FOR UPDATE` trên session VÀ player đảm bảo:
+ *   - retry của Google không cấp reward thứ hai;
+ *   - nhiều session của cùng player không cùng vượt cap.
+ * Nếu vượt cap/bị minor, session vẫn đánh dấu done (`reward_issued = false`)
+ * để callback retry không thử lại — client KHÔNG nhận hint, KHÔNG bị phạt.
  */
 export async function completeSsvSession(
   db: Db,
   sessionId: string,
-  providedToken: string,
+  secret: string,
 ): Promise<CompleteSessionResult> {
   return db.transaction(async (tx) => {
     const found = await tx.query<{
@@ -69,16 +84,20 @@ export async function completeSsvSession(
       player_id: string
       created_at: Date | string
       completed_at: Date | string | null
-      reward_token: string | null
+      reward_issued: boolean
     }>(
-      `SELECT id, player_id, created_at, completed_at, reward_token
+      `SELECT id, player_id, created_at, completed_at, reward_issued
          FROM ad_reward_sessions WHERE session_id = $1 FOR UPDATE`,
       [sessionId],
     )
     const row = found.rows[0]
     if (row === undefined) return { ok: false, error: 'not_found' as const }
     if (row.completed_at !== null) {
-      return { ok: false, error: 'already_done' as const, token: row.reward_token }
+      return {
+        ok: false,
+        error: 'already_done' as const,
+        token: row.reward_issued ? deriveRewardToken(sessionId, secret) : null,
+      }
     }
 
     const createdAt =
@@ -97,7 +116,7 @@ export async function completeSsvSession(
     )
     if (consent.rows[0]?.is_minor === true) {
       await tx.query(
-        'UPDATE ad_reward_sessions SET completed_at = now(), reward_token = NULL WHERE id = $1',
+        'UPDATE ad_reward_sessions SET completed_at = now(), reward_issued = false WHERE id = $1',
         [row.id],
       )
       return { ok: false, error: 'minor' as const }
@@ -110,36 +129,56 @@ export async function completeSsvSession(
     )
     if ((used.rows[0]?.count ?? 0) >= AD_DAILY_CAP) {
       await tx.query(
-        'UPDATE ad_reward_sessions SET completed_at = now(), reward_token = NULL WHERE id = $1',
+        'UPDATE ad_reward_sessions SET completed_at = now(), reward_issued = false WHERE id = $1',
         [row.id],
       )
       return { ok: false, error: 'cap' as const }
     }
 
+    const token = deriveRewardToken(sessionId, secret)
     await tx.query(
       `INSERT INTO ad_rewards (player_id, token_hash) VALUES ($1, $2)`,
-      [row.player_id, hashForToken(providedToken)],
+      [row.player_id, hashForToken(token)],
     )
     await tx.query(
-      'UPDATE ad_reward_sessions SET completed_at = now(), reward_token = $2 WHERE id = $1',
-      [row.id, providedToken],
+      'UPDATE ad_reward_sessions SET completed_at = now(), reward_issued = true WHERE id = $1',
+      [row.id],
     )
-    return { ok: true, token: providedToken }
+    return { ok: true, token }
   })
 }
 
-/** Client chỉ nhận token khi session đã xong — không tin browser. */
+/**
+ * Client chỉ nhận token khi session đã xong và reward ĐÃ CẤP — không tin browser.
+ * Token tính lại từ session id, không đọc plaintext từ DB.
+ */
 export async function tokenForSession(
   db: Db,
   playerId: string,
   sessionId: string,
+  secret: string,
 ): Promise<string | null> {
-  const { rows } = await db.query<{ reward_token: string | null; completed_at: Date | string | null }>(
-    `SELECT reward_token, completed_at FROM ad_reward_sessions
+  const { rows } = await db.query<{ reward_issued: boolean }>(
+    `SELECT reward_issued FROM ad_reward_sessions
       WHERE session_id = $1 AND player_id = $2 AND completed_at IS NOT NULL`,
     [sessionId, playerId],
   )
-  return rows[0]?.reward_token ?? null
+  return rows[0]?.reward_issued === true ? deriveRewardToken(sessionId, secret) : null
+}
+
+/** Dọn session hết hạn toàn cục (không chỉ của 1 player) — dùng cho cron/health. */
+export async function purgeExpiredSessions(db: Db): Promise<number> {
+  const { rows } = await db.query<{ count: number }>(
+    `WITH purged AS (
+       DELETE FROM ad_reward_sessions
+        WHERE completed_at IS NULL
+          AND created_at < now() - ($1::int * interval '1 millisecond')
+       RETURNING 1
+     )
+     SELECT count(*)::int AS count FROM purged`,
+    [AD_SESSION_TTL_MS],
+  )
+  return rows[0]?.count ?? 0
 }
 
 // Trùng hashToken() trong ad-rewards — tách để repo session không import repo khác.

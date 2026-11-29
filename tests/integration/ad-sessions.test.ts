@@ -11,15 +11,19 @@ import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
 import {
   completeSsvSession,
+  deriveRewardToken,
   openRewardSession,
+  purgeExpiredSessions,
   tokenForSession,
 } from '../../src/server/repo/ad-sessions'
 import { consumeReward } from '../../src/server/repo/ad-rewards'
+import { AD_SESSION_TTL_MS } from '../../src/shared/ads'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MIGRATIONS_DIR = path.join(repoRoot, 'db/migrations')
 const P = '22222222-3333-4444-8555-666666666666'
+const SECRET = 'test-secret-at-least-32-bytes-long-caroduo-2026'
 
 let ctx: TestDb
 
@@ -43,38 +47,52 @@ describe('reward session', () => {
 
   it('trước SSV callback ⇒ KHÔNG có token', async () => {
     const s = await openRewardSession(ctx.db, P, false)
-    expect(await tokenForSession(ctx.db, P, s.sessionId)).toBeNull()
+    expect(await tokenForSession(ctx.db, P, s.sessionId, SECRET)).toBeNull()
   })
 
-  it('SSV callback phát token 1 lần; retry KHÔNG phát token thứ 2', async () => {
+  it('SSV callback cấp reward 1 lần; retry KHÔNG cấp lần 2', async () => {
     const s = await openRewardSession(ctx.db, P, false)
-    const first = await completeSsvSession(ctx.db, s.sessionId, 'reward-token-1')
+    const first = await completeSsvSession(ctx.db, s.sessionId, SECRET)
     expect(first.ok).toBe(true)
-    expect(first.token).toBe('reward-token-1')
-    expect(await tokenForSession(ctx.db, P, s.sessionId)).toBe('reward-token-1')
+    expect(first.token).toBe(deriveRewardToken(s.sessionId, SECRET))
+    expect(await tokenForSession(ctx.db, P, s.sessionId, SECRET)).toBe(first.token)
 
-    const retry = await completeSsvSession(ctx.db, s.sessionId, 'another-token')
+    const retry = await completeSsvSession(ctx.db, s.sessionId, SECRET)
     expect(retry.ok).toBe(false)
     expect(retry.error).toBe('already_done')
-    expect(await tokenForSession(ctx.db, P, s.sessionId)).toBe('reward-token-1')
+    // Retry trả CÙNG token (derive) — không cấp reward mới.
+    expect(retry.token).toBe(first.token)
 
     // Token thật đổi được hint, token giả thì không.
-    const game = '33333333-4444-4555-8666-777777777777'
     const { rows } = await ctx.db.query<{ id: string }>(
       `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule, board_size)
        VALUES (NULL, $1, NULL, 'vn', 'none', 15) RETURNING id`,
       [P],
     )
-    expect(await consumeReward(ctx.db, P, 'reward-token-1', rows[0]?.id ?? '')).toBe(true)
-    expect(await consumeReward(ctx.db, P, 'another-token', rows[0]?.id ?? '')).toBe(false)
+    const gameId = rows[0]?.id ?? ''
+    expect(await consumeReward(ctx.db, P, first.token ?? '', gameId)).toBe(true)
+    expect(await consumeReward(ctx.db, P, 'another-token', gameId)).toBe(false)
   })
 
-  it('nhiều callback cùng lúc ⇒ CHỈ 1 token, 1 row reward (row lock)', async () => {
+  it('DB KHÔNG lưu token plaintext — chỉ hash + cờ reward_issued', async () => {
+    const s = await openRewardSession(ctx.db, P, false)
+    const result = await completeSsvSession(ctx.db, s.sessionId, SECRET)
+    const token = result.token ?? ''
+
+    const sessions = await ctx.db.query<Record<string, unknown>>(
+      'SELECT * FROM ad_reward_sessions',
+    )
+    expect(JSON.stringify(sessions.rows)).not.toContain(token)
+
+    const rewards = await ctx.db.query<{ token_hash: string }>('SELECT token_hash FROM ad_rewards')
+    expect(rewards.rows[0]?.token_hash).not.toBe(token)
+    expect(rewards.rows[0]?.token_hash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('nhiều callback cùng lúc ⇒ CHỈ 1 reward, 1 row reward (row lock)', async () => {
     const s = await openRewardSession(ctx.db, P, false)
     const results = await Promise.all(
-      Array.from({ length: 5 }, (_, i) =>
-        completeSsvSession(ctx.db, s.sessionId, `concurrent-token-${i}`),
-      ),
+      Array.from({ length: 5 }, () => completeSsvSession(ctx.db, s.sessionId, SECRET)),
     )
     expect(results.filter((r) => r.ok)).toHaveLength(1)
     expect(results.filter((r) => r.error === 'already_done')).toHaveLength(4)
@@ -84,33 +102,58 @@ describe('reward session', () => {
       [P],
     )
     expect(rows[0]?.count).toBe(1)
-    expect(await tokenForSession(ctx.db, P, s.sessionId)).toBe(
-      results.find((r) => r.ok)?.token ?? null,
-    )
   })
 
-  it('session không tồn tại ⇒ không phát token', async () => {
-    expect((await completeSsvSession(ctx.db, 'no-such-session', 'x')).error).toBe('not_found')
+  it('session không tồn tại ⇒ không cấp reward', async () => {
+    expect((await completeSsvSession(ctx.db, 'no-such-session', SECRET)).error).toBe('not_found')
   })
 
-  it('người khai báo minor ⇒ SSV vẫn không phát reward (NFR-C2)', async () => {
+  it('người khai báo minor ⇒ SSV vẫn không cấp reward (NFR-C2)', async () => {
     await ctx.db.query('INSERT INTO consents (player_id, is_minor) VALUES ($1, true)', [P])
     const s = await openRewardSession(ctx.db, P, true)
-    const result = await completeSsvSession(ctx.db, s.sessionId, 'minor-token')
+    const result = await completeSsvSession(ctx.db, s.sessionId, SECRET)
     expect(result.ok).toBe(false)
     expect(result.error).toBe('minor')
-    expect(await tokenForSession(ctx.db, P, s.sessionId)).toBeNull()
+    expect(await tokenForSession(ctx.db, P, s.sessionId, SECRET)).toBeNull()
   })
 
-  it('vượt cap 3 reward/ngày ⇒ SSV đánh dấu xong nhưng không phát token', async () => {
+  it('vượt cap 3 reward/ngày ⇒ session đánh dấu xong nhưng không cấp token', async () => {
     for (let i = 0; i < 3; i += 1) {
       const s = await openRewardSession(ctx.db, P, false)
-      const r = await completeSsvSession(ctx.db, s.sessionId, `token-${i}`)
+      const r = await completeSsvSession(ctx.db, s.sessionId, SECRET)
       expect(r.ok).toBe(true)
     }
     const over = await openRewardSession(ctx.db, P, false)
     expect(over.remaining).toBe(0)
-    expect((await completeSsvSession(ctx.db, over.sessionId, 'over')).error).toBe('cap')
-    expect(await tokenForSession(ctx.db, P, over.sessionId)).toBeNull()
+    expect((await completeSsvSession(ctx.db, over.sessionId, SECRET)).error).toBe('cap')
+    expect(await tokenForSession(ctx.db, P, over.sessionId, SECRET)).toBeNull()
+  })
+
+  it('session quá hạn ⇒ không cấp reward', async () => {
+    const s = await openRewardSession(ctx.db, P, false)
+    await ctx.db.query(
+      `UPDATE ad_reward_sessions
+          SET created_at = now() - ($2::int * interval '1 millisecond')
+        WHERE session_id = $1`,
+      [s.sessionId, AD_SESSION_TTL_MS + 1000],
+    )
+    expect((await completeSsvSession(ctx.db, s.sessionId, SECRET)).error).toBe('expired')
+  })
+
+  it('purgeExpiredSessions chỉ xoá session CHƯA xong và quá hạn', async () => {
+    const fresh = await openRewardSession(ctx.db, P, false)
+    const stale = await openRewardSession(ctx.db, P, false)
+    await ctx.db.query(
+      `UPDATE ad_reward_sessions
+          SET created_at = now() - ($2::int * interval '1 millisecond')
+        WHERE session_id = $1`,
+      [stale.sessionId, AD_SESSION_TTL_MS + 1000],
+    )
+    expect(await purgeExpiredSessions(ctx.db)).toBe(1)
+
+    const { rows } = await ctx.db.query<{ session_id: string }>(
+      'SELECT session_id FROM ad_reward_sessions',
+    )
+    expect(rows.map((r) => r.session_id)).toEqual([fresh.sessionId])
   })
 })

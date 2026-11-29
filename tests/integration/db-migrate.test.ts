@@ -51,6 +51,7 @@ describe('migration runner', () => {
       '007_last_move_at',
       '008_ad_rewards',
       '009_ad_reward_sessions',
+      '010_reward_token_derived',
     ])
 
     const tables = await ctx.db.query<{ table_name: string }>(
@@ -98,7 +99,7 @@ describe('migration runner', () => {
 
   it('AC1: chạy lần hai không apply lại gì (idempotent)', async () => {
     const first = await migrate(ctx.db, MIGRATIONS_DIR)
-    expect(first).toHaveLength(9)
+    expect(first).toHaveLength(10)
 
     const second = await migrate(ctx.db, MIGRATIONS_DIR)
     expect(second).toEqual([])
@@ -106,7 +107,7 @@ describe('migration runner', () => {
     const rows = await ctx.db.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM schema_migrations',
     )
-    expect(rows.rows[0]?.count).toBe(9)
+    expect(rows.rows[0]?.count).toBe(10)
   })
 
   it('AC2: migration lỗi giữa đường thì rollback toàn bộ file đó', async () => {

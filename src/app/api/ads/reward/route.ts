@@ -16,7 +16,7 @@ import { getDb } from '../../../../server/db/pool'
 import { issueReward } from '../../../../server/repo/ad-rewards'
 import { tokenForSession } from '../../../../server/repo/ad-sessions'
 import { ensurePlayer } from '../../../../server/repo/players'
-import { PLAYER_HEADER } from '../../../../server/session'
+import { cookieSecret, PLAYER_HEADER } from '../../../../server/session'
 
 interface RewardBody {
   sessionId?: unknown
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     if (typeof body.sessionId !== 'string' || body.sessionId.length === 0 || body.sessionId.length > 256) {
       return NextResponse.json({ error: 'missing_session' }, { status: 400 })
     }
-    const token = await tokenForSession(db, playerId, body.sessionId)
+    const token = await tokenForSession(db, playerId, body.sessionId, cookieSecret())
     if (token === null) {
       return NextResponse.json({ error: 'ad_not_verified' }, { status: 403 })
     }

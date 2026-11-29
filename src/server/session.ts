@@ -81,6 +81,15 @@ export function cookieOptions(config: SessionConfig): CookieOptions {
   }
 }
 
+/**
+ * Secret dùng cho mục đích derive server-side (vd token reward). Đọc qua
+ * `createSessionConfig` để dùng CHUNG một nguồn với cookie — không có secret
+ * thứ hai phải quản lý, và production vẫn fail-fast nếu thiếu.
+ */
+export function cookieSecret(env: NodeJS.ProcessEnv = process.env): string {
+  return createSessionConfig(env).secret
+}
+
 /** Sinh UUID v4 + chữ ký HMAC-SHA256, định dạng `<uuid>.<base64url>`. */
 export function signPlayerId(config: SessionConfig, playerId: string = randomUUID()): string {
   if (!UUID_V4.test(playerId)) throw new Error('signPlayerId: playerId không phải UUID v4')

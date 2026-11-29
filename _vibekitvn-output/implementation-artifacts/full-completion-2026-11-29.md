@@ -13,7 +13,7 @@
 | GPT rewarded slot | `src/client/ads/gam.ts` — load GPT lazily, `rewardedSlotReady/Granted/Closed`, `destroySlots()` |
 | SSV crypto | `src/server/ads/ssv.ts` — HMAC-SHA256 constant-time, kiểm stale (15 phút), reward amount; 2 format chữ ký (`caroduo` mặc định / `query` theo AdMob), chấp nhận base64url lẫn hex |
 | SSV callback | `GET /api/ads/ssv` — **đây là nơi duy nhất phát token**; verify chữ ký, atomic complete session |
-| Reward session | `db/migrations/009_ad_reward_sessions.sql` + `src/server/repo/ad-sessions.ts` |
+| Reward session | `db/migrations/009_ad_reward_sessions.sql` + `010_reward_token_derived.sql` + `src/server/repo/ad-sessions.ts` |
 | Nhận token | `POST /api/ads/reward {sessionId}` — `gam` từ chối nếu SSV chưa xác nhận (`ad_not_verified`), retry trả cùng token |
 
 **Bug phát hiện khi E2E:** `nextUrl.href` là absolute URL ⇒ signatureBase khác
@@ -59,6 +59,14 @@ Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p
   FOR UPDATE` trong `completeSsvSession` VÀ `issueReward` (demo) — mọi write reward
   của cùng player đi tuần tự. Kiểm chứng: 8 request `/api/ads/reward` đồng thời ⇒
   đúng 3 success / 5 × 429, remaining 3→0 (pg Pool thật, E2E demo 15/15).
+- **Token không còn lưu plaintext** (migration 010): 009 lưu `reward_token` thô
+  trong `ad_reward_sessions`, trái invariant "DB chỉ lưu hash" — DB leak là đổi
+  được token thành hint. Nay token = `HMAC-SHA256(secret, 'reward:'+session_id)`,
+  server derive lại khi client hỏi `/reward`; DB chỉ còn cờ `reward_issued` +
+  SHA-256 trong `ad_rewards`. Có test khẳng định dump bảng session không chứa token.
+- **Session rác toàn cục**: trước chỉ dọn session cũ của player đang xin session
+  mới. Thêm `purgeExpiredSessions()` + `pnpm ads:purge` (cron mỗi giờ, hướng dẫn
+  trong `docs/deploy.md`). Đã chạy thật trên DB production: xoá 1 session rác.
 - `health-check.mjs https://localhost`: 4/4 tầng ok (Caddy HTTPS path).
 - Migration 009 apply thành công trên PostgreSQL thật.
 

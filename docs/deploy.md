@@ -86,6 +86,17 @@ docker compose exec -T app node -e "fetch('http://localhost:3000/api/ads/status'
 Sau đó chạy `node scripts/e2e-ads-ssv.mjs https://<domain>` với cùng secret để
 xác nhận callback. Xem thêm artifact `full-completion-2026-11-29.md`.
 
+**Dọn session reward hết hạn** (chỉ cần khi bật ads). Cron mỗi giờ:
+
+```bash
+crontab -e
+# thêm dòng:
+17 * * * * cd /opt/caroduo && docker compose exec -T app node dist/../../scripts/purge-ad-sessions.mjs >/dev/null 2>&1
+```
+
+Hoặc chạy tay: `docker compose exec -T app node -e "..."` — đơn giản nhất là
+`docker compose run --rm app pnpm ads:purge`.
+
 ---
 
 ## 3. Build + migrate

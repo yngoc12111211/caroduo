@@ -17,6 +17,7 @@ import { adsConfig } from '../../../../server/ads/config'
 import { verifySsv } from '../../../../server/ads/ssv'
 import { getDb } from '../../../../server/db/pool'
 import { completeSsvSession } from '../../../../server/repo/ad-sessions'
+import { cookieSecret } from '../../../../server/session'
 
 export async function GET(request: NextRequest) {
   const config = adsConfig()
@@ -33,9 +34,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: checked.error ?? 'invalid_ssv' }, { status })
   }
 
-  // Reward token do SERVER sinh — không tin `reward` param từ URL làm token.
-  const token = randomBytes(32).toString('base64url')
-  const result = await completeSsvSession(getDb(), checked.value.sessionId, token)
+  // Reward token do SERVER derive — không tin `reward` param từ URL làm token.
+  const result = await completeSsvSession(getDb(), checked.value.sessionId, cookieSecret())
   if (!result.ok && result.error !== 'already_done') {
     const status = result.error === 'not_found' ? 404 : 409
     return NextResponse.json({ error: result.error }, { status })
