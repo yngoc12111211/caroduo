@@ -26,6 +26,7 @@ const BUSINESS_TABLES = [
   'leaderboard_weekly',
   'players',
   'rooms',
+  'suspicious_activity',
   'wcm_daily',
 ]
 
@@ -40,7 +41,7 @@ describe('migration runner', () => {
     await ctx.close()
   })
 
-  it('AC1: tạo đủ 10 bảng nghiệp vụ + schema_migrations + 14 index', async () => {
+  it('AC1: tạo đủ 11 bảng nghiệp vụ + schema_migrations + 16 index', async () => {
     const applied = await migrate(ctx.db, MIGRATIONS_DIR)
 
     expect(applied).toEqual([
@@ -55,6 +56,7 @@ describe('migration runner', () => {
       '009_ad_reward_sessions',
       '010_reward_token_derived',
       '011_daily_puzzle_streak',
+      '012_suspicious_activity',
     ])
 
     const tables = await ctx.db.query<{ table_name: string }>(
@@ -91,6 +93,8 @@ describe('migration runner', () => {
       'idx_rooms_code_active',
       'idx_rooms_creator_recent',
       'idx_rooms_expires',
+      'suspicious_activity_player_created_idx',
+      'suspicious_activity_player_game_uq',
     ])
 
     // Trigger I6 đã được tạo.
@@ -102,7 +106,7 @@ describe('migration runner', () => {
 
   it('AC1: chạy lần hai không apply lại gì (idempotent)', async () => {
     const first = await migrate(ctx.db, MIGRATIONS_DIR)
-    expect(first).toHaveLength(11)
+    expect(first).toHaveLength(12)
 
     const second = await migrate(ctx.db, MIGRATIONS_DIR)
     expect(second).toEqual([])
@@ -110,7 +114,7 @@ describe('migration runner', () => {
     const rows = await ctx.db.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM schema_migrations',
     )
-    expect(rows.rows[0]?.count).toBe(11)
+    expect(rows.rows[0]?.count).toBe(12)
   })
 
   it('AC2: migration lỗi giữa đường thì rollback toàn bộ file đó', async () => {

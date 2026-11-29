@@ -146,3 +146,24 @@ pages **23/23**, daily **12/12**, ai-match **17/17**, health **4/4**.
    (F-12 AC2). Script benchmark `--profiles` vẫn là proxy sàng lọc CI.
 
 Override tạm `preview-override.yml` đã dọn về dạng comment-only trước commit.
+
+## 5. F-20 AC4 — flag bất thường để review thủ công (2026-11-30)
+
+Sau P1, tiếp tục với AC4 chưa implement: thắng 20 ván PvP liên tiếp trong
+< 5 phút ⇒ **đánh dấu để review thủ công, KHÔNG tự ban**.
+
+- Migration `012_suspicious_activity.sql` — bảng cờ + unique dedup
+  `(player_id, game_id)`, KHÔNG có cột status/punishment.
+- `src/server/repo/suspicious.ts` — đếm trên `games` thật bằng CTE, dùng
+  `AI_EXCLUDED`, chỉ xét `end_reason='five'` (loại AI + thắng do disconnect),
+  cửa sổ 300_000ms; insert idempotent.
+- Hook non-blocking trong `src/server/ws/gateway.ts` cạnh leaderboard/WCM;
+  leaderboard vẫn ghi bình thường, player vẫn active.
+- `scripts/review-suspicious.mjs` + `pnpm review:suspicious` cho operator;
+  UUID bị mask 8 ký tự đầu, không render ra API/HTML công khai.
+- `anonymizePlayer()` cũng xoá cờ (NFR-S6).
+
+Verify: `pnpm verify` 96 file / **1225 test pass**, coverage 100%; migration
+012 apply thật (12 migration, bảng tồn tại, 0 cờ); rebuild app/ws xong ⇒
+health 4/4, pages 23/23, daily 12/12, AI-match 17/17 qua Caddy. Chi tiết:
+`f20-ac4-review-flag-2026-11-30.md`.

@@ -31,6 +31,7 @@ import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
 import { recordLeaderboardForGame } from '../repo/leaderboard'
 import { recordWcm } from '../repo/wcm'
+import { flagSuspiciousWinStreak } from '../repo/suspicious'
 import { recordRequest } from '../repo/metrics'
 import {
   DISCONNECT_GRACE_MS,
@@ -398,6 +399,15 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             // 7-2 — WCM north-star. Cùng điều kiện is_ai=false ⇒ ván AI không tính.
             void recordWcm(deps.db, gameId).catch((err: unknown) => {
               logError('recordWcm failed:', err instanceof Error ? err.message : String(err))
+            })
+            // F-20 AC4 — chỉ ĐÁNH DẤU pattern thắng 20 ván/<5phút để review
+            // thủ công. Không tự ban, không đụng leaderboard/WCM.
+            void flagSuspiciousWinStreak(deps.db, gameId).then((flags) => {
+              for (const f of flags) {
+                log('suspicious rapid win streak flagged:', f.winStreak, 'games')
+              }
+            }).catch((err: unknown) => {
+              logError('flagSuspiciousWinStreak failed:', err instanceof Error ? err.message : String(err))
             })
           }
           recordMove(200)

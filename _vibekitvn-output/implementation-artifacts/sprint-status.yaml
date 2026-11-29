@@ -173,8 +173,10 @@ metrics:
   stories_deferred: 3
   ac_verified: 280
   ac_pending_env: 3
-  tests_passing: 1220
+  tests_passing: 1225
   p1_daily_puzzle: 'implemented 2026-11-30 — migration 011, 7 bài, streak, E2E 12/12'
+  f20_ac4: 'implemented 2026-11-30 — migration 012, flag review thủ công (KHÔNG tự ban), 4 integration test, review:suspicious'
+  migrations_applied: 12
   e2e_pages: '23/23'
   e2e_ai_match: '17/17'
   e2e_daily: '12/12'

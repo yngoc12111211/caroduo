@@ -69,6 +69,7 @@ export async function anonymizePlayer(db: Db, playerId: string): Promise<Anonymi
     // P1: tiến độ/streak cũng là dữ liệu cá nhân — xoá cùng transaction.
     await tx.query('DELETE FROM daily_puzzle_progress WHERE player_id = $1', [playerId])
     await tx.query('DELETE FROM daily_streaks WHERE player_id = $1', [playerId])
+    await tx.query('DELETE FROM suspicious_activity WHERE player_id = $1', [playerId])
     const games = await tx.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM games WHERE black_player = $1 OR white_player = $1',
       [playerId],
