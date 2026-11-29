@@ -36,6 +36,8 @@ export const metadata = ogMetadata('room')
 
 interface PageProps {
   params: Promise<{ code: string }>
+  /** `qp=1` do nút "Chơi ngay" gắn — báo LiveRoom nhận lại socket đã matched. */
+  searchParams: Promise<{ qp?: string }>
 }
 
 const mainStyle: React.CSSProperties = {
@@ -68,8 +70,10 @@ function settingsLine(room: RoomInfo): string {
   return `${roomLabel({ ruleSet, opening })} · Bàn ${room.boardSize as BoardSize} × ${room.boardSize as BoardSize}`
 }
 
-export default async function RoomPage({ params }: PageProps) {
+export default async function RoomPage({ params, searchParams }: PageProps) {
   const { code: rawCode } = await params
+  const { qp } = await searchParams
+  const reuseQuickPlaySocket = qp === '1'
   if (!isValidCode(rawCode)) notFound()
 
   const view = await buildRoomView(getDb(), rawCode)
@@ -247,6 +251,7 @@ export default async function RoomPage({ params }: PageProps) {
               code={view.room.code}
               initialState={view.state}
               playerColor={playerColor}
+              reuseQuickPlaySocket={reuseQuickPlaySocket}
             />
           )
         ) : (

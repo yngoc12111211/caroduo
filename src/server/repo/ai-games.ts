@@ -5,6 +5,8 @@
  * Không dùng NULL làm flag vì anonymize (NFR-S6) cũng làm player thật NULL.
  */
 
+import { randomInt } from 'node:crypto'
+
 import { encodeMove } from '../../core/rules/notation'
 import type { BoardSize } from '../../shared/types'
 import type { Db } from '../db/types'
@@ -25,8 +27,6 @@ export interface AiGame {
   readonly color: 'black' | 'white'
 }
 
-let codeSeq = 0
-
 /** Tạo phòng + ván AI; human luôn Đen (đi trước) ở v1. */
 export async function createAiGame(db: Db, input: CreateAiGameInput): Promise<AiGame> {
   // Middleware chỉ sinh UUID + cookie, KHÔNG tạo row players (lazy create).
@@ -39,7 +39,10 @@ export async function createAiGame(db: Db, input: CreateAiGameInput): Promise<Ai
     opening: 'none',
     boardSize: input.boardSize,
     creatorId: input.humanId,
-    codeGenerator: input.codeGenerator ?? (() => ++codeSeq % 1_000_000),
+    // KHÔNG dùng counter khởi đầu 0: mỗi lần restart process sinh lại 000001,
+    // 000002... va chạm phòng cũ ⇒ room_code_exhausted. randomInt là nguồn
+    // duy nhất ở production; test vẫn inject generator cố định.
+    codeGenerator: input.codeGenerator ?? (() => randomInt(0, 1_000_000)),
   })
 
   const inserted = await db.query<{ id: string }>(

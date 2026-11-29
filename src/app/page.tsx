@@ -6,6 +6,7 @@
 import Link from 'next/link'
 import { headers } from 'next/headers'
 
+import { QuickPlay } from '../client/room/QuickPlay'
 import { getDb } from '../server/db/pool'
 import { findOngoingGames } from '../server/repo/dashboard'
 import { PLAYER_HEADER } from '../server/session'
@@ -32,18 +33,6 @@ const card: React.CSSProperties = {
   background: '#fff',
 }
 
-const primaryBtn: React.CSSProperties = {
-  display: 'inline-grid',
-  placeItems: 'center',
-  minHeight: 48,
-  padding: '12px 18px',
-  borderRadius: 10,
-  background: '#1f7a3d',
-  color: '#fff',
-  font: '700 16px/1.2 system-ui, sans-serif',
-  textDecoration: 'none',
-}
-
 export default async function HomePage() {
   let games: Awaited<ReturnType<typeof findOngoingGames>> = []
 
@@ -64,9 +53,12 @@ export default async function HomePage() {
             CaroDuo
           </h1>
           <p style={{ margin: 0, color: '#5c6b61', font: '400 15px/1.5 system-ui, sans-serif' }}>
-            Chơi caro đúng luật Việt Nam — mở link là chơi, không cần đăng ký.
+            Caro chặn 2 đầu — mở link là đánh, không cài app, không đăng ký.
           </p>
         </header>
+
+        {/* P0: chơi ngay là hành động đầu tiên, không bắt người mới điền form. */}
+        <QuickPlay />
 
         {games.length > 0 ? (
           <section style={{ display: 'grid', gap: 10 }} aria-label="Ván đang dở">
@@ -119,29 +111,20 @@ export default async function HomePage() {
             ))}
           </section>
         ) : (
-          <section style={{ display: 'grid', gap: 14 }}>
-            <p style={{ margin: 0, color: '#5c6b61', font: '400 15px/1.5 system-ui, sans-serif' }}>
-              Chưa có ván nào đang dở. Bắt đầu một ván mới nhé.
+          <section style={{ display: 'grid', gap: 8 }}>
+            <p style={{ margin: 0, color: '#5c6b61', font: '400 14px/1.5 system-ui, sans-serif' }}>
+              Muốn chơi với luật khác hoặc gửi link riêng? Tạo phòng — chỉ 1 chạm.
             </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-              <Link href="/new-room" style={primaryBtn}>Tạo phòng</Link>
-              <button
-                type="button"
-                disabled
-                title="Tính năng ghép trận đang phát triển"
-                style={{
-                  minHeight: 48,
-                  padding: '12px 18px',
-                  borderRadius: 10,
-                  border: '1px solid #c7d2c9',
-                  background: '#eceee9',
-                  color: '#7a847c',
-                  font: '600 16px/1.2 system-ui, sans-serif',
-                }}
-              >
-                Chơi ngay — sắp ra mắt
-              </button>
-            </div>
+            <Link
+              href="/new-room"
+              style={{
+                display: 'inline-grid', placeItems: 'center', minHeight: 44, padding: '10px 16px',
+                borderRadius: 10, border: '1px solid #c7d2c9', background: '#fff',
+                color: '#1b2a22', font: '600 15px/1.2 system-ui, sans-serif', textDecoration: 'none',
+              }}
+            >
+              Tạo phòng riêng →
+            </Link>
           </section>
         )}
 

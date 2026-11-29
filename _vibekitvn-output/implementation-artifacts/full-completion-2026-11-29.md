@@ -70,6 +70,31 @@ Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p
 - `health-check.mjs https://localhost`: 4/4 tầng ok (Caddy HTTPS path).
 - Migration 009 apply thành công trên PostgreSQL thật.
 
+## 3.1 P0 — "Chơi ngay" từ trang chủ (tối ưu theo đối thủ viral)
+
+Khảo sát thị trường: papergames.io 100K+ tải / 4.8★ (giải đấu daily, RANKA,
+chat, shop xu), Gomoku–Caro–Renju vndynapp 5–7.8 triệu tải (4 luật, highlight
+nước cuối + đường nguy hiểm), ghép trận Toss 21.676 user mới nhưng **chỉ 1%
+quay lại** — bài học: bỏ form cài đặt, cho bàn chơi ngay từ màn hình đầu.
+
+CaroDuo trước đó có nút **"Chơi ngay — sắp ra mắt" bị disabled** ở trang chủ,
+dù gateway đã xử lý `play_ai`/`match` đầy đủ (E2E AI-match 17/17). Đã sửa:
+- `src/client/room/QuickPlay.tsx` + `quick-play.ts`: 2 nút "Đánh với AI" và
+  "Ghép người thật", 1 chạm vào bàn, mặc định luật VN / bàn 15. Copy USP đổi
+  thành "Caro chặn 2 đầu — mở link là đánh".
+- **Socket handoff**: launcher KHÔNG đóng socket sau `matched`; `LiveRoom`
+  nhận lại CÙNG kết nối qua `?qp=1` + `takeQuickPlaySocket(code)`. Nếu đóng,
+  gateway markDisconnected ⇒ đối thủ thấy banner "mất kết nối" dù người chơi
+  vừa vào phòng. Registry `attach` thấy `previous === socket` ⇒ không terminate.
+- **Bug production tìm được khi E2E**: `ai-games.ts`/`matches.ts` dùng counter
+  module-level `++codeSeq % 1_000_000` làm default — reset về 0 mỗi restart ⇒
+  sinh lại `000001…` đã tồn tại ⇒ `room_code_exhausted`, "Chơi ngay" hỏng hẳn
+  sau mỗi deploy. Đổi default sang `randomInt(0, 1_000_000)` (crypto), vẫn
+  injectable cho test. Regression test giả lập DB có sẵn 5 mã đầu.
+- Kiểm chứng: unit quick-play 7/7, integration handoff 2/2, regression restart
+  2/2; `pnpm verify` 94 file / **1207 test**; E2E pages 19/19 (qua Caddy HTTPS),
+  E2E AI-match 17/17 (qua Caddy WSS), health-check 4/4.
+
 ## 4. Việc CÒN LẠI — cần môi trường thật (không làm được trong code)
 
 1. **Mở tài khoản Google Ad Manager**, tạo rewarded web ad unit + line item;

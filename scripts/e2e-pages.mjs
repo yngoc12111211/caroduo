@@ -40,6 +40,11 @@ async function main() {
   await fetch(`${BASE}/api/rooms/${code}/seat`, { method: 'POST', headers: { cookie: a.cookie } })
   const home = await (await fetch(`${BASE}/`, { headers: { cookie: a.cookie } })).text()
   assert(home.includes(`/r/${code}`), 'dashboard trang chủ hiện ván đang dở')
+  // P0 — "Chơi ngay" phải là nút thật, không còn nút disabled "sắp ra mắt".
+  assert(home.includes('Đánh với AI'), 'trang chủ có nút Đánh với AI')
+  assert(home.includes('Ghép người thật'), 'trang chủ có nút Ghép người thật')
+  assert(!home.includes('Chơi ngay — sắp ra mắt'), 'không còn nút disabled')
+  assert(home.includes('Caro chặn 2 đầu'), 'copy USP luật VN trên trang chủ')
 
   // 2. Join bằng mã
   const joinPage = await (await fetch(`${BASE}/join`)).text()

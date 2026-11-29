@@ -64,8 +64,6 @@ export interface MatchRoom {
   readonly whitePlayer: string
 }
 
-let codeSeq = 0
-
 /**
  * Tạo phòng + ván cho 2 người đã ghép. Giống `createRoom` (retry mã 5 lần),
  * nhưng gộp INSERT game + UPDATE room status.
@@ -82,7 +80,8 @@ export async function createMatchRoom(
   const flip = random(2) === 1
   const blackPlayer = flip ? input.playerB : input.playerA
   const whitePlayer = flip ? input.playerA : input.playerB
-  const generator = input.codeGenerator ?? (() => ++codeSeq % 1_000_000)
+  // Counter khởi đầu 0 mỗi restart ⇒ sinh lại mã cũ ⇒ room_code_exhausted.
+  const generator = input.codeGenerator ?? (() => randomInt(0, 1_000_000))
 
   const room = await createRoom(db, {
     mode: 'realtime',

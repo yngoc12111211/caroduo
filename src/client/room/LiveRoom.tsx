@@ -33,6 +33,7 @@ import {
   connectionReducer,
   createConnectionState,
 } from './reconnect'
+import { takeQuickPlaySocket } from './quick-play'
 /**
  * Chỉ các message client CẦN — định nghĩa lại ở đây để giữ I1 (client không
  * import server/). Cùng shape với `ServerMessage` trong `server/ws/protocol.ts`.
@@ -55,6 +56,8 @@ export interface LiveRoomProps {
   readonly initialState: GameState
   /** Màu của người chơi hiện tại; `null` = khán giả. */
   readonly playerColor: 'black' | 'white' | null
+  /** `true` khi vào từ "Chơi ngay" — nhận lại socket đã matched (P0). */
+  readonly reuseQuickPlaySocket?: boolean
 }
 
 const bannerStyle: React.CSSProperties = {
@@ -76,7 +79,7 @@ function wsUrl(): string {
   return `${protocol}//${window.location.host}/ws`
 }
 
-export function LiveRoom({ code, initialState, playerColor }: LiveRoomProps) {
+export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket }: LiveRoomProps) {
   const [state, dispatch] = useReducer(optimisticReducer, initialState, createOptimisticBoard)
   const [connection, dispatchConnection] = useReducer(
     connectionReducer,
@@ -98,6 +101,8 @@ export function LiveRoom({ code, initialState, playerColor }: LiveRoomProps) {
   const connectRef = useRef<(() => void) | null>(null)
   // expectedMoveCount lấy TỪ SERVER (state.moves.length), không đếm local.
   const expectedRef = useRef(initialState.moves.length)
+  // Chỉ đọc lúc mount — cờ thay đổi sau đó không được mở lại socket quick-play.
+  const reuseQuickPlaySocketRef = useRef(reuseQuickPlaySocket)
   const myColor = playerColor
   const connected = connection.phase === 'online'
 
@@ -108,6 +113,9 @@ export function LiveRoom({ code, initialState, playerColor }: LiveRoomProps) {
   useEffect(() => {
     let disposed = false
     let attempt = 0
+    // Chỉ nhận socket quick-play ở LẦN MỞ ĐẦU. Các lần reconnect sau phải mở
+    // socket mới — socket cũ đã thuộc về ván trước đó sau khi rời phòng.
+    let canReuse = reuseQuickPlaySocketRef.current === true
 
     const clearRetry = () => {
       if (retryTimerRef.current !== null) {
@@ -130,15 +138,32 @@ export function LiveRoom({ code, initialState, playerColor }: LiveRoomProps) {
     const open = () => {
       if (disposed) return
       clearRetry()
-      const socket = new WebSocket(wsUrl())
+      // Ưu tiên socket đã matched từ "Chơi ngay": cùng kết nối ⇒ registry.attach
+      // thấy previous === socket ⇒ KHÔNG terminate, KHÔNG markDisconnected.
+      const reused = canReuse ? takeQuickPlaySocket(code) : null
+      canReuse = false
+      const socket = reused ?? new WebSocket(wsUrl())
       socketRef.current = socket
+
+      // Socket tái sử dụng đã OPEN từ trước ⇒ `onopen` sẽ KHÔNG bao giờ chạy.
+      // Phải gửi `join` ngay trong trường hợp này.
+      const sendJoin = () => {
+        if (disposed) return
+        socket.send(JSON.stringify({ type: 'join', code }))
+      }
 
       socket.onopen = () => {
         if (disposed) return
         attempt = 0
         dispatchConnection({ type: 'open' })
         // Server hydrate TỪ DB mỗi lần join ⇒ snapshot này là resync (5-1 D6).
-        socket.send(JSON.stringify({ type: 'join', code }))
+        sendJoin()
+      }
+
+      // Socket quick-play đã OPEN từ trước ⇒ event `open` không bao giờ tới.
+      if (reused !== null && socket.readyState === WebSocket.OPEN) {
+        dispatchConnection({ type: 'open' })
+        sendJoin()
       }
 
       socket.onmessage = (event: MessageEvent<string>) => {

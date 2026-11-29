@@ -173,7 +173,7 @@ metrics:
   stories_deferred: 3
   ac_verified: 266
   ac_pending_env: 3
-  tests_passing: 1196
+  tests_passing: 1207
   coverage_core_rules: '100/100/100/100'
   total_dev_days_v1: 56
   estimated_weeks: '14-15'
