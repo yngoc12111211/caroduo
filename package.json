@@ -26,6 +26,7 @@
     "e2e:session": "node scripts/e2e-session.mjs",
     "e2e:pages": "node scripts/e2e-pages.mjs",
     "e2e:rule-vn": "node scripts/e2e-rule-vn.mjs",
+    "e2e:ads": "node scripts/e2e-ads.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:coverage"
   },
   "dependencies": {

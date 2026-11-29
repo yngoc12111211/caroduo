@@ -171,9 +171,9 @@ metrics:
   stories_in_review: 40
   stories_blocked: 0
   stories_deferred: 3
-  ac_verified: 254
+  ac_verified: 259
   ac_pending_env: 3
-  tests_passing: 1160
+  tests_passing: 1168
   coverage_core_rules: '100/100/100/100'
   total_dev_days_v1: 56
   estimated_weeks: '14-15'

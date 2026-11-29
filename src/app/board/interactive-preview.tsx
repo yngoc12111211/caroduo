@@ -11,6 +11,7 @@ import { useState } from 'react'
 import type { Board as BoardState, Cell, GameStatus, Player, Position } from '../../shared/types'
 import { Board } from '../../client/board/Board'
 import { ResultDialog } from '../../client/board/ResultDialog'
+import { RewardedHint } from '../../client/ads/RewardedHint'
 import { describeResult, nextFirstPlayer } from '../../shared/result-copy'
 
 const SIZE = 15
@@ -128,6 +129,7 @@ export function InteractivePreview() {
           onRematch={handleRematch}
           onHome={handleHome}
           onResultSeen={() => setSeen((n) => n + 1)}
+          beforeActions={<RewardedHint />}
         />
       )}
     </>

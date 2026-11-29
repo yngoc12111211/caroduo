@@ -15,6 +15,7 @@ import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
 import { ogMetadata } from '../../../shared/og-meta'
 
+import { RewardedHint } from '../../../client/ads/RewardedHint'
 import { Board } from '../../../client/board/Board'
 import { CorrespondenceRoom } from '../../../client/room/CorrespondenceRoom'
 import { CorrespondenceSeat } from '../../../client/room/CorrespondenceSeat'
@@ -139,6 +140,7 @@ export default async function RoomPage({ params }: PageProps) {
       <main style={mainStyle}>
         <div style={cardStyle}>
           <Banner text={`${resultText} Bạn có thể xem lại từng nước hoặc tạo phòng mới.`} />
+          <RewardedHint code={view.room.code} />
           <Board
             state={finalState}
             interactive={false}

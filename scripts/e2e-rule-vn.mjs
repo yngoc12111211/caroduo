@@ -67,7 +67,7 @@ async function playBlockedFive(ruleSet) {
     }
     if (last?.status !== 'playing') break
   }
-  return { code, moveCount: expected, last, b }
+  return { code, moveCount: expected, last, a, b }
 }
 
 async function main() {
@@ -83,14 +83,27 @@ async function main() {
   assert(free.last?.status === 'black_win', 'Free-style: cùng thế cờ ⇒ Đen thắng', `status=${free.last?.status}`)
   assert(free.last?.outcome === 'win', 'Free-style: outcome = win')
 
-  // VN chưa kết thúc ⇒ đi tiếp nước thứ 10 thành công.
-  const next = await fetch(`${BASE}/api/rooms/${vn.code}/moves`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: vn.b.cookie },
-    body: JSON.stringify({ col: 10, row: 10, expectedMoveCount: 9 }),
-  })
-  const nextJson = await next.json()
-  assert(next.status === 200 && nextJson.moveNumber === 10, 'VN: ván tiếp tục sau nước chặn 2 đầu')
+  // VN chưa kết thúc ⇒ đi tiếp nước thứ 10 thành công. Sau 9 nước là lượt
+  // Đen (a) — thử cả 2 session như vòng lặp trên để không phụ thuộc màu.
+  let next = null
+  let nextJson = null
+  for (const p of [vn.a, vn.b]) {
+    const res = await fetch(`${BASE}/api/rooms/${vn.code}/moves`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: p.cookie },
+      body: JSON.stringify({ col: 10, row: 10, expectedMoveCount: 9 }),
+    })
+    const json = await res.json()
+    if (res.status === 200) {
+      next = res
+      nextJson = json
+      break
+    }
+    if (json.reason !== 'not_your_turn') {
+      throw new Error(`nước thứ 10 bị từ chối: ${res.status} ${JSON.stringify(json)}`)
+    }
+  }
+  assert(next?.status === 200 && nextJson?.moveNumber === 10, 'VN: ván tiếp tục sau nước chặn 2 đầu')
 
   console.log(`\n${pass} pass / ${fail} fail`)
   if (fail > 0) process.exit(1)
