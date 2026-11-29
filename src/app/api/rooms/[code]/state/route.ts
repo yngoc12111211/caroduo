@@ -43,7 +43,12 @@ async function getState(
     case 'waiting':
       return NextResponse.json({ status: 'waiting', lastMoveAtMs: null }, { status: 200 })
     case 'finished':
-      return NextResponse.json({ status: 'finished', lastMoveAtMs: null }, { status: 200 })
+      // Ván đã kết thúc: trả state CUỐI để đối thủ đang poll thấy được kết quả
+      // (nếu không, người không đi nước quyết định sẽ mãi thấy bàn cũ).
+      return NextResponse.json(
+        { status: 'finished', lastMoveAtMs: null, state: view.state ?? null },
+        { status: 200 },
+      )
     case 'playing': {
       const lastMoveAtMs = await findLastMoveAtMs(db, view.room.id)
       return NextResponse.json(

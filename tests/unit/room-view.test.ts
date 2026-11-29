@@ -66,6 +66,27 @@ describe('AC4 — spectator', () => {
     expect(view.kind).toBe('finished')
   })
 
+  it('game kết thúc ⇒ finished VẪN kèm state cuối (hồi quy bug 500 nước quyết định)', () => {
+    const view = viewFor(
+      room({ status: 'playing' }),
+      game({ status: 'black_win', moveLog: 'D08A01E08C01F08E01G08G01H08' }),
+    )
+    expect(view.kind).toBe('finished')
+    if (view.kind !== 'finished') throw new Error('expected finished')
+    // Nếu thiếu state, route /moves trả 500 dù DB đã ghi xong ⇒ người đi nước
+    // quyết định không bao giờ biết mình thắng.
+    expect(view.state).toBeDefined()
+    expect(view.state?.moves).toHaveLength(9)
+    expect(view.state?.status).toBe('black_win')
+  })
+
+  it('game kết thúc nhưng log hỏng ⇒ finished KHÔNG kèm state (không ném)', () => {
+    const view = viewFor(room({ status: 'playing' }), game({ status: 'black_win', moveLog: 'ZZZZ' }))
+    expect(view.kind).toBe('finished')
+    if (view.kind !== 'finished') throw new Error('expected finished')
+    expect(view.state).toBeUndefined()
+  })
+
   it('room waiting, chưa có game ⇒ waiting (KHÔNG tự join)', () => {
     expect(viewFor(room(), null)).toEqual({ kind: 'waiting', room: room() })
   })

@@ -20,10 +20,12 @@ import { CorrespondenceRoom } from '../../../client/room/CorrespondenceRoom'
 import { CorrespondenceSeat } from '../../../client/room/CorrespondenceSeat'
 import { LiveRoom } from '../../../client/room/LiveRoom'
 import { getDb } from '../../../server/db/pool'
+import { winningCellsFor } from '../../../server/repo/replay'
 import { buildRoomView, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { roomLabel } from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
+import type { RulesetId } from '../../../core/rules/types'
 import type { RoomInfo } from '../../../server/repo/room-view'
 import type { BoardSize } from '../../../shared/types'
 
@@ -108,10 +110,36 @@ export default async function RoomPage({ params }: PageProps) {
   }
 
   if (view.kind === 'finished') {
+    // Hiện BÀN CUỐI, không chỉ banner: người chơi mở lại link sau khi thắng
+    // phải thấy thế cờ kết thúc + ô thắng, thay vì một câu "đã kết thúc".
+    const finalState = view.state
+    const highlight =
+      finalState === undefined
+        ? []
+        : winningCellsFor(finalState, view.room.ruleSet as RulesetId).map((cell) => ({
+            col: cell.col,
+            row: cell.row,
+          }))
+    const resultText =
+      finalState === undefined
+        ? 'Ván này đã kết thúc.'
+        : finalState.status === 'draw'
+          ? 'Ván này hòa.'
+          : finalState.status === 'black_win'
+            ? 'Đen thắng.'
+            : finalState.status === 'white_win'
+              ? 'Trắng thắng.'
+              : 'Ván này đã kết thúc.'
     return (
       <main style={mainStyle}>
         <div style={cardStyle}>
-          <Banner text="Ván này đã kết thúc. Bạn có thể xem lại từng nước hoặc tạo phòng mới." />
+          <Banner text={`${resultText} Bạn có thể xem lại từng nước hoặc tạo phòng mới.`} />
+          <Board
+            state={finalState}
+            interactive={false}
+            highlight={highlight}
+            label={`Bàn cuối phòng ${view.room.code}`}
+          />
           <Link
             href={`/replay/${view.room.code}`}
             style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}

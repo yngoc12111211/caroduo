@@ -83,6 +83,17 @@ describe('GET /state', () => {
     expect((await res.json()).status).toBe('finished')
   })
 
+  // Hồi quy: đối thủ đang poll 15s phải thấy bàn cuối sau khi ván kết thúc.
+  it('finished có state ⇒ trả state cuối cho poll', async () => {
+    const finalState = { boardSize: 15, board: [], moves: [], turn: 'black', status: 'black_win' }
+    buildRoomView.mockResolvedValueOnce({ kind: 'finished', room: ROOM, state: finalState })
+    const res = await GET(request(), context())
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(body.status).toBe('finished')
+    expect(body.state).toEqual(finalState)
+  })
+
   it('not_found ⇒ 404', async () => {
     buildRoomView.mockResolvedValueOnce({ kind: 'not_found' })
     const res = await GET(request(), context())

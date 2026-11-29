@@ -128,6 +128,34 @@ describe('POST /moves', () => {
     const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 0 }), ctx)
     expect(res.status).toBe(403)
   })
+
+  // Hồi quy: nước đi QUYẾT ĐỊNH làm ván kết thúc ⇒ view thành `finished`.
+  // Trước đây route trả 500 `view_unavailable` dù DB đã ghi black_win, nên
+  // người thắng không bao giờ thấy mình thắng. Phát hiện bằng E2E thật.
+  it('nước quyết định ⇒ 200 + state cuối, KHÔNG phải 500', async () => {
+    const finalState = { ...STATE, moves: [{ col: 7, row: 7, player: 'black' }], status: 'black_win' }
+    commitMove.mockResolvedValueOnce({
+      moveNumber: 9, player: 'black', outcome: 'win', status: 'black_win',
+    })
+    // Route gọi buildRoomView 2 lần: lần 1 check `playing`, lần 2 sau commit.
+    buildRoomView
+      .mockResolvedValueOnce(playingView)
+      .mockResolvedValueOnce({ kind: 'finished', room: playingView.room, state: finalState })
+    const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 8 }), ctx)
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body.status).toBe('black_win')
+    expect(body.outcome).toBe('win')
+    expect(body.state).toEqual(finalState)
+  })
+
+  it('view không dựng được sau khi commit ⇒ 500 (lỗi thật)', async () => {
+    buildRoomView
+      .mockResolvedValueOnce(playingView)
+      .mockResolvedValueOnce({ kind: 'corrupt_log', room: playingView.room })
+    const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 0 }), ctx)
+    expect(res.status).toBe(500)
+  })
 })
 
 describe('POST /seat', () => {

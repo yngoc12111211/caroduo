@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "db:migrate": "pnpm build:ws && node scripts/migrate.mjs",
+    "e2e:play": "node scripts/e2e-play.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:coverage"
   },
   "dependencies": {

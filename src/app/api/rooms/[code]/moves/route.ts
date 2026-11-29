@@ -115,16 +115,28 @@ export async function POST(
       expectedMoveCount,
     })
     const fresh = await buildRoomView(db, code)
-    if (fresh.kind !== 'playing') {
-      return NextResponse.json({ error: 'view_unavailable' }, { status: 500 })
+    if (fresh.kind === 'playing') {
+      return NextResponse.json({
+        moveNumber: result.moveNumber,
+        player: result.player,
+        outcome: result.outcome,
+        status: result.status,
+        state: fresh.state,
+      })
     }
-    return NextResponse.json({
-      moveNumber: result.moveNumber,
-      player: result.player,
-      outcome: result.outcome,
-      status: result.status,
-      state: fresh.state,
-    })
+    // Nước vừa đi làm ván KẾT THÚC — view chuyển sang `finished`. Vẫn phải trả
+    // state cuối, nếu không người đi nước quyết định nhận 500 dù DB đã ghi
+    // thành công và không bao giờ thấy mình thắng.
+    if (fresh.kind === 'finished') {
+      return NextResponse.json({
+        moveNumber: result.moveNumber,
+        player: result.player,
+        outcome: result.outcome,
+        status: result.status,
+        state: fresh.state ?? null,
+      })
+    }
+    return NextResponse.json({ error: 'view_unavailable' }, { status: 500 })
   } catch (err) {
     if (err instanceof MoveError) {
       return NextResponse.json(
