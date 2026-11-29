@@ -41,7 +41,7 @@ Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p
 
 ## 3. Verify
 
-- `pnpm verify`: **90 file / 1183 test pass**, lint/typecheck/build sạch
+- `pnpm verify` (trước P0/P1): **90 file / 1183 test pass**, lint/typecheck/build sạch
   (1 warning `RoomSeat` cũ).
 - E2E HTTP: session 15, pages 15, rule-vn 7, ads-demo 13, play 34.
 - E2E WS: realtime 23, ai-match 17, disconnect 10 ⇒ **134/134**.
@@ -94,6 +94,42 @@ dù gateway đã xử lý `play_ai`/`match` đầy đủ (E2E AI-match 17/17). �
 - Kiểm chứng: unit quick-play 7/7, integration handoff 2/2, regression restart
   2/2; `pnpm verify` 94 file / **1207 test**; E2E pages 19/19 (qua Caddy HTTPS),
   E2E AI-match 17/17 (qua Caddy WSS), health-check 4/4.
+
+## 3.2 P1 — Bài caro mỗi ngày + streak giữ chân
+
+Mục tiêu: đối thủ có daily challenge/giải đấu, Toss có 21K user mới nhưng chỉ
+~1% quay lại. Thêm vòng lặp "mỗi ngày có 1 bài, giải đúng để giữ chuỗi 🔥" ngay
+trang chủ (sau nút Chơi ngay).
+
+| Thành phần | File |
+|---|---|
+| 7 bài xoay theo ngày (UTC) | `src/shared/daily-puzzle.ts` |
+| Engine kiểm lời giải thật | `src/server/repo/daily-puzzle.ts` — `replay` → `applyMove` ⇒ `outcome === 'win'`, KHÔNG regex/KHÔNG AI |
+| Lưu progress/streak | `db/migrations/011_daily_puzzle_streak.sql` — 2 bảng, PK `(player_id, day)` chống trùng |
+| API progress/solve | `src/app/api/daily/puzzle/route.ts`, `src/app/api/daily/solve/route.ts` — server tự lấy `todayUtc()`, client KHÔNG gửi ngày/solution |
+| UI | `src/client/daily/DailyPuzzleCard.tsx` — bàn tương tác, chạm ô ⇒ gửi notation; client KHÔNG import `core/` (I1) |
+
+**Không lộ lời giải:** bản public (`DailyPuzzleView`) chỉ có `board` (engine
+replay ở server) + title/prompt; `solution`/`moveLog` chỉ nằm trong file data
+dùng cho test/server. Kiểm chứng HTML SSR + response API đều không chứa
+`solution`/`moveLog`, không lộ UUID.
+
+**Bug đã sửa trong lúc làm:**
+- CASE SQL tính streak đảo nhánh (`last = previousDay` trả `current` thay vì
+  `current + 1`) ⇒ chuyển tính trong JS sau `SELECT ... FOR UPDATE` trên player.
+- CHECK constraint `total_solves >= current_streak` bị vi phạm khi
+  `INSERT ... ON CONFLICT DO UPDATE` vì CHECK đánh giá trên row đề xuất trước
+  khi xung đột ⇒ `VALUES ($2, $2, $2, ...)` để row đề xuất hợp lệ.
+- `anonymizePlayer()` trước đây chỉ xoá `consents`; giờ xoá cả
+  `daily_puzzle_progress` + `daily_streaks`.
+- Player đã anonymize bị `ensurePlayer` hồi sinh ⇒ solve kiểm `deleted_at IS NULL`
+  trong transaction, trả `player_missing` / 401.
+- Hint route cho phép dùng token vào ván của người khác ⇒ thêm participant
+  check (`not_a_player`) trong `hintForFinishedGame()`.
+
+**Verify:** `pnpm verify` 95 file / **1220 test pass**, coverage 100%.
+Migration 011 apply thật trên PostgreSQL (Docker). E2E qua Caddy:
+pages **23/23**, daily **12/12**, ai-match **17/17**, health **4/4**.
 
 ## 4. Việc CÒN LẠI — cần môi trường thật (không làm được trong code)
 

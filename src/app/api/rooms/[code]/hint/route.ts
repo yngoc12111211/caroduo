@@ -43,7 +43,7 @@ export async function POST(
   }
 
   const db = getDb()
-  const found = await hintForFinishedGame(db, code)
+  const found = await hintForFinishedGame(db, code, playerId)
   if (found === null) return NextResponse.json({ error: 'not_found' }, { status: 404 })
   if (!found.result.ok || found.result.hint === undefined) {
     return NextResponse.json({ error: found.result.error ?? 'no_move' }, { status: 409 })

@@ -11,7 +11,7 @@ import type { ImplementedRulesetId } from '../../core/rules/rulesets'
 import type { BoardSize, Position } from '../../shared/types'
 import type { Db } from '../db/types'
 
-export type HintErrorCode = 'not_found' | 'not_finished' | 'no_move' | 'corrupt_log'
+export type HintErrorCode = 'not_found' | 'not_finished' | 'not_a_player' | 'no_move' | 'corrupt_log'
 
 export interface HintResult {
   readonly ok: boolean
@@ -25,14 +25,18 @@ interface FinishedGameRow {
   readonly board_size: number
   readonly move_log: string
   readonly status: string
+  readonly black_player: string | null
+  readonly white_player: string | null
 }
 
 export async function hintForFinishedGame(
   db: Db,
   code: string,
+  playerId?: string,
 ): Promise<{ readonly gameId: string; readonly result: HintResult } | null> {
   const { rows } = await db.query<FinishedGameRow>(
-    `SELECT g.id, g.rule_set, g.board_size, g.move_log, g.status
+    `SELECT g.id, g.rule_set, g.board_size, g.move_log, g.status,
+            g.black_player, g.white_player
        FROM games g JOIN rooms r ON r.id = g.room_id
       WHERE r.code = $1
       ORDER BY g.started_at DESC
@@ -41,6 +45,13 @@ export async function hintForFinishedGame(
   )
   const game = rows[0]
   if (game === undefined) return null
+  if (
+    playerId !== undefined &&
+    game.black_player !== playerId &&
+    game.white_player !== playerId
+  ) {
+    return { gameId: game.id, result: { ok: false, error: 'not_a_player' } }
+  }
   if (game.status === 'playing' || game.status === 'abandoned') {
     return { gameId: game.id, result: { ok: false, error: 'not_finished' } }
   }

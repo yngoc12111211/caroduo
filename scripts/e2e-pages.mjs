@@ -45,6 +45,11 @@ async function main() {
   assert(home.includes('Ghép người thật'), 'trang chủ có nút Ghép người thật')
   assert(!home.includes('Chơi ngay — sắp ra mắt'), 'không còn nút disabled')
   assert(home.includes('Caro chặn 2 đầu'), 'copy USP luật VN trên trang chủ')
+  // P1: card bài ngày được SSR, KHÔNG lộ lời giải/moveLog/UUID ra HTML.
+  assert(home.includes('Bài caro hôm nay'), 'trang chủ có card bài ngày')
+  assert(home.includes('Chạm vào ô bạn muốn đi'), 'card bài ngày có bàn tương tác')
+  assert(!/"solution"|"moveLog"|"move_log"/.test(home), 'không lộ lời giải bài ngày')
+  assert(!home.includes(a.id), 'dashboard KHÔNG lộ UUID')
 
   // 2. Join bằng mã
   const joinPage = await (await fetch(`${BASE}/join`)).text()

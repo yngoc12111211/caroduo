@@ -6,8 +6,10 @@
 import Link from 'next/link'
 import { headers } from 'next/headers'
 
+import { DailyPuzzleCard } from '../client/daily/DailyPuzzleCard'
 import { QuickPlay } from '../client/room/QuickPlay'
 import { getDb } from '../server/db/pool'
+import { puzzleProgress } from '../server/repo/daily-puzzle'
 import { findOngoingGames } from '../server/repo/dashboard'
 import { PLAYER_HEADER } from '../server/session'
 import { ogMetadata } from '../shared/og-meta'
@@ -35,6 +37,7 @@ const card: React.CSSProperties = {
 
 export default async function HomePage() {
   let games: Awaited<ReturnType<typeof findOngoingGames>> = []
+  let daily: Awaited<ReturnType<typeof puzzleProgress>> | null = null
 
   // ENV1: DB chưa cấu hình ⇒ vẫn render empty state thay vì 500 trần.
   // Khi đã có DATABASE_URL, middleware 3-1 đã verify cookie và gán header.
@@ -42,7 +45,9 @@ export default async function HomePage() {
   const requestHeaders = await headers()
   const playerId = requestHeaders.get(PLAYER_HEADER)
   if (databaseReady && playerId !== null) {
-    games = await findOngoingGames(getDb(), playerId)
+    const db = getDb()
+    games = await findOngoingGames(db, playerId)
+    daily = await puzzleProgress(db, playerId)
   }
 
   return (
@@ -59,6 +64,19 @@ export default async function HomePage() {
 
         {/* P0: chơi ngay là hành động đầu tiên, không bắt người mới điền form. */}
         <QuickPlay />
+
+        {daily !== null && (
+          <DailyPuzzleCard
+            puzzle={daily.puzzle}
+            solved={daily.solved}
+            streak={{
+              currentStreak: daily.currentStreak,
+              bestStreak: daily.bestStreak,
+              totalSolves: daily.totalSolves,
+              lastSolvedDay: daily.lastSolvedDay,
+            }}
+          />
+        )}
 
         {games.length > 0 ? (
           <section style={{ display: 'grid', gap: 10 }} aria-label="Ván đang dở">

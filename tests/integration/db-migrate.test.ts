@@ -20,6 +20,8 @@ const BUSINESS_TABLES = [
   'ad_reward_sessions',
   'ad_rewards',
   'consents',
+  'daily_puzzle_progress',
+  'daily_streaks',
   'games',
   'leaderboard_weekly',
   'players',
@@ -38,7 +40,7 @@ describe('migration runner', () => {
     await ctx.close()
   })
 
-  it('AC1: tạo đủ 8 bảng nghiệp vụ + schema_migrations + 14 index', async () => {
+  it('AC1: tạo đủ 10 bảng nghiệp vụ + schema_migrations + 14 index', async () => {
     const applied = await migrate(ctx.db, MIGRATIONS_DIR)
 
     expect(applied).toEqual([
@@ -52,6 +54,7 @@ describe('migration runner', () => {
       '008_ad_rewards',
       '009_ad_reward_sessions',
       '010_reward_token_derived',
+      '011_daily_puzzle_streak',
     ])
 
     const tables = await ctx.db.query<{ table_name: string }>(
@@ -99,7 +102,7 @@ describe('migration runner', () => {
 
   it('AC1: chạy lần hai không apply lại gì (idempotent)', async () => {
     const first = await migrate(ctx.db, MIGRATIONS_DIR)
-    expect(first).toHaveLength(10)
+    expect(first).toHaveLength(11)
 
     const second = await migrate(ctx.db, MIGRATIONS_DIR)
     expect(second).toEqual([])
@@ -107,7 +110,7 @@ describe('migration runner', () => {
     const rows = await ctx.db.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM schema_migrations',
     )
-    expect(rows.rows[0]?.count).toBe(10)
+    expect(rows.rows[0]?.count).toBe(11)
   })
 
   it('AC2: migration lỗi giữa đường thì rollback toàn bộ file đó', async () => {

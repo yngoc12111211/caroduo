@@ -1,5 +1,5 @@
 generated: '2026-11-28'
-last_updated: '2026-11-29'
+last_updated: '2026-11-30'
 project: CaroDuo
 path_choice: 'B — Cân bằng'
 current_sprint: S7
@@ -171,9 +171,14 @@ metrics:
   stories_in_review: 40
   stories_blocked: 0
   stories_deferred: 3
-  ac_verified: 266
+  ac_verified: 280
   ac_pending_env: 3
-  tests_passing: 1207
+  tests_passing: 1220
+  p1_daily_puzzle: 'implemented 2026-11-30 — migration 011, 7 bài, streak, E2E 12/12'
+  e2e_pages: '23/23'
+  e2e_ai_match: '17/17'
+  e2e_daily: '12/12'
+  health_check: '4/4'
   coverage_core_rules: '100/100/100/100'
   total_dev_days_v1: 56
   estimated_weeks: '14-15'

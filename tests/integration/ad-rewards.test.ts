@@ -148,4 +148,19 @@ describe('7-5 AC2 — đổi token lấy gợi ý nước đi', () => {
   it('phòng không tồn tại ⇒ null', async () => {
     expect(await hintForFinishedGame(ctx.db, '000000')).toBeNull()
   })
+
+  it('người không tham gia ván ⇒ KHÔNG được hint (kể cả có token riêng)', async () => {
+    const code = await makeFinishedRoom()
+    const outsider = '22222222-3333-4444-8555-666666666666'
+    await ensurePlayer(ctx.db, outsider)
+    const found = await hintForFinishedGame(ctx.db, code, outsider)
+    expect(found?.result.error).toBe('not_a_player')
+    expect(found?.result.hint).toBeUndefined()
+  })
+
+  it('người tham gia ván ⇒ được hint', async () => {
+    const code = await makeFinishedRoom()
+    const found = await hintForFinishedGame(ctx.db, code, P)
+    expect(found?.result.ok).toBe(true)
+  })
 })
