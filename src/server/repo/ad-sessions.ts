@@ -72,7 +72,7 @@ export async function completeSsvSession(
       reward_token: string | null
     }>(
       `SELECT id, player_id, created_at, completed_at, reward_token
-         FROM ad_reward_sessions WHERE session_id = $1`,
+         FROM ad_reward_sessions WHERE session_id = $1 FOR UPDATE`,
       [sessionId],
     )
     const row = found.rows[0]

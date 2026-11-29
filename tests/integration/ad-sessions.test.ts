@@ -69,6 +69,26 @@ describe('reward session', () => {
     expect(await consumeReward(ctx.db, P, 'another-token', rows[0]?.id ?? '')).toBe(false)
   })
 
+  it('nhiều callback cùng lúc ⇒ CHỈ 1 token, 1 row reward (row lock)', async () => {
+    const s = await openRewardSession(ctx.db, P, false)
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        completeSsvSession(ctx.db, s.sessionId, `concurrent-token-${i}`),
+      ),
+    )
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(results.filter((r) => r.error === 'already_done')).toHaveLength(4)
+
+    const { rows } = await ctx.db.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM ad_rewards WHERE player_id = $1`,
+      [P],
+    )
+    expect(rows[0]?.count).toBe(1)
+    expect(await tokenForSession(ctx.db, P, s.sessionId)).toBe(
+      results.find((r) => r.ok)?.token ?? null,
+    )
+  })
+
   it('session không tồn tại ⇒ không phát token', async () => {
     expect((await completeSsvSession(ctx.db, 'no-such-session', 'x')).error).toBe('not_found')
   })

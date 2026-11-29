@@ -130,6 +130,24 @@ async function main() {
   const replay = await call(p, 'POST', `/api/rooms/${code}/hint`, { token })
   assert(replay.status === 403, 'token dùng lại ⇒ từ chối', `HTTP ${replay.status}`)
 
+  // Race thật trên pg Pool: 5 callback CÙNG LÚC cho 1 session. Row lock phải
+  // đảm bảo CHỈ 1 token được phát ⇒ status remaining giảm đúng 1 (2→1).
+  const beforeRace = await call(p, 'GET', '/api/ads/status')
+  const raced = await call(p, 'POST', '/api/ads/session')
+  const raceTs = Date.now()
+  const raceBase = `/api/ads/ssv?caroduo_sid=${encodeURIComponent(raced.json.sessionId)}&timestamp=${raceTs}&reward=1`
+  const raceSigned = `${raceBase}&signature=${encodeURIComponent(sign(raceBase, SECRET, FORMAT, ENCODING))}`
+  const results = await Promise.all(
+    Array.from({ length: 5 }, () => fetch(`${BASE}${raceSigned}`).then((r) => r.status)),
+  )
+  assert(results.every((s) => s === 200), '5 callback đồng thời ⇒ tất cả 200 (idempotent)', results.join(','))
+  const afterRace = await call(p, 'GET', '/api/ads/status')
+  assert(
+    afterRace.json?.remaining === beforeRace.json?.remaining - 1,
+    '5 callback đồng thời ⇒ CHỈ phát 1 reward',
+    `${beforeRace.json?.remaining} → ${afterRace.json?.remaining}`,
+  )
+
   console.log(`\n${pass} pass / ${fail} fail`)
   if (fail > 0) process.exit(1)
 }

@@ -45,11 +45,15 @@ Cả 3 script đã chạy thử local: AQ1 20/20 socket, RTT p95 3ms; AQ2 HTTP p
   (1 warning `RoomSeat` cũ).
 - E2E HTTP: session 15, pages 15, rule-vn 7, ads-demo 13, play 34.
 - E2E WS: realtime 23, ai-match 17, disconnect 10 ⇒ **134/134**.
-- E2E GAM SSV (mô phỏng Google ký callback): **12/12 cho mỗi biến thể**
+- E2E GAM SSV (mô phỏng Google ký callback): **14/14 cho mỗi biến thể**
   `caroduo/base64url`, `query/base64url`, `query/hex` — session → TFAT →
   chưa SSV từ chối → callback 200 → sai chữ ký 401 → token → retry idempotent
-  → đổi hint → token dùng lại bị từ chối. Chuyển format bằng `AD_SSV_FORMAT`
-  và (khi test) `ADS_SSV_FORMAT` / `ADS_SSV_ENCODING`.
+  → đổi hint → token dùng lại bị từ chối → **5 callback đồng thời chỉ phát 1
+  reward** (remaining 2→1). Chuyển format bằng `AD_SSV_FORMAT` và (khi test)
+  `ADS_SSV_FORMAT` / `ADS_SSV_ENCODING`.
+- Race condition SSV đã chặn bằng `SELECT ... FOR UPDATE` trong
+  `completeSsvSession` — kiểm chứng trên PostgreSQL thật (pg Pool, 5 kết nối),
+  không chỉ PGlite.
 - `health-check.mjs https://localhost`: 4/4 tầng ok (Caddy HTTPS path).
 - Migration 009 apply thành công trên PostgreSQL thật.
 
