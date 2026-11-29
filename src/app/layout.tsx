@@ -1,5 +1,6 @@
 import type { Viewport } from 'next'
 
+import { ErrorReporter } from '../client/errors/ErrorReporter'
 import { ogMetadata } from '../shared/og-meta'
 
 // Mỗi trang export metadata riêng — đây là fallback cho route chưa khai báo.
@@ -16,7 +17,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="vi">
-      <body>{children}</body>
+      <body>
+        <ErrorReporter />
+        {children}
+      </body>
     </html>
   )
 }

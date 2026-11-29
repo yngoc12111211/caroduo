@@ -233,6 +233,19 @@ Mọi event nghiệp vụ (`room.created`, `room.joined`, `game.started`,
 - Output tương thích Pino để sau này đổi sang Pino không phải sửa pipeline.
 - Lọc nhanh: `docker compose logs app ws | grep '"event":"move.rejected"'`.
 
+### Error tracking (NFR-O2)
+
+- **Client**: `ErrorReporter` trong root layout cài `window.onerror` +
+  `unhandledrejection`, gửi `POST /api/errors` (keepalive). Client **không gửi**
+  UUID — server lấy `playerId` từ cookie đã verify qua middleware.
+- **Server (ws)**: `installServerErrorTracking` log `error.server_uncaught` /
+  `error.server_unhandled_rejection` rồi `exit(1)` để supervisor restart.
+- Mọi message/stack/url được **sanitize** (cookie/token/secret ⇒ `[redacted]`),
+  tối đa 20 report/player/phút — attacker không spam log/RAM.
+- Xem lỗi: `docker compose logs app ws | grep '"event":"error'` (khớp cả
+  `error.client`, `error.server_uncaught`, `error.server_unhandled_rejection`).
+  Không cắm Sentry — output cùng pipeline JSON với NFR-O1, không tăng chi phí.
+
 ---
 
 ## 8. Rollback

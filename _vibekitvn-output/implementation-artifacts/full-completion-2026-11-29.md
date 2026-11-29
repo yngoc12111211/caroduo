@@ -230,3 +230,22 @@ Architecture yêu cầu 8 event JSON (`room.created/joined`, `game.started/ended
   trong Docker có đủ event; E2E hồi quy pages 30/30, daily 12/12, AI-match
   17/17, rematch 13/13, health 4/4, alerts exit 0.
   Chi tiết: `nfr-o1-structured-logging-2026-11-30.md`.
+
+## 10. NFR-O2 — error tracking client + server (2026-11-30)
+
+NFR-O1 đã log sự kiện game nhưng vẫn chưa có nơi bắt exception thật: client lỗi
+im lặng, server crash không có stack, không gắn anonymous ID.
+
+- `src/server/error-report.ts`: sanitize cookie/secret/token/Bearer ⇒ `[redacted]`,
+  normalize message/stack/url/atMs (cắt 1k/4k/300 chars), `ErrorReportLimiter`
+  20 report/player/phút (Map bounded 5.000 player), `installServerErrorTracking`
+  log `error.server_uncaught`/`error.server_unhandled_rejection` rồi `exit(1)`.
+- `POST /api/errors`: `playerId` **luôn lấy từ header middleware verify** — body
+  gửi UUID giả cũng bị bỏ qua; log `error.client` qua `logJson` (cùng pipeline
+  NFR-O1). Không ghi DB, reporter không làm hỏng trải nghiệm người chơi.
+- `ErrorReporter` ở root layout cài `window.onerror` + `unhandledrejection`, gửi
+  `fetch(keepalive)`; mọi lỗi bên trong bị nuốt, không retry.
+- Verify: 102 file / **1289 test pass**, coverage 100%; rebuild app+ws, log thật
+  `error.client` với `secret=[redacted]` trong Docker; E2E hồi quy pages 30/30,
+  daily 12/12, AI-match 17/17, rematch 13/13, health 4/4, alerts exit 0.
+  Chi tiết: `nfr-o2-error-tracking-2026-11-30.md`.

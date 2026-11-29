@@ -35,6 +35,7 @@ import { recordWcm } from '../repo/wcm'
 import { flagSuspiciousWinStreak } from '../repo/suspicious'
 import { recordRequest } from '../repo/metrics'
 import { LogEvent, logJson, maskIp } from '../log'
+import { installServerErrorTracking } from '../error-report'
 import {
   DISCONNECT_GRACE_MS,
   claimDisconnectWin,
@@ -815,6 +816,13 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 }
 
 function main(): void {
+  // NFR-O2 — error tracking server. Chỉ cài khi chạy thật (main), KHÔNG cài
+  // trong createGateway để test integration không chiếm process handlers.
+  installServerErrorTracking(
+    (event, fields) => logJson('error', event, fields),
+    { exitOnFatal: () => process.exit(1) },
+  )
+
   const config = createSessionConfig()
   const port = Number(process.env.PORT ?? DEFAULT_PORT)
   const host = process.env.HOST ?? DEFAULT_HOST
