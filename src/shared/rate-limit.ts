@@ -8,6 +8,11 @@ export const ROOM_RATE_LIMIT = 20
 export const ROOM_RATE_WINDOW_MS = 60 * 60 * 1000
 export const ROOM_RATE_WINDOW_SECONDS = ROOM_RATE_WINDOW_MS / 1000
 
+/** NFR-S3: tối đa 100 request HTTP / 1 IP / 1 phút. */
+export const IP_RATE_LIMIT = 100
+export const IP_RATE_WINDOW_MS = 60_000
+export const IP_RATE_WINDOW_SECONDS = IP_RATE_WINDOW_MS / 1000
+
 /**
  * Số giây phải đợi cho đến khi phòng cũ nhất rơi ra khỏi cửa sổ.
  * Làm tròn LÊN (Math.ceil) để client không retry sớm rồi lại dính 429.

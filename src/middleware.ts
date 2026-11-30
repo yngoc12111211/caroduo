@@ -22,16 +22,53 @@ import {
   verifyPlayerId,
   type SessionConfig,
 } from './server/session'
+import { clientIp, ipRateLimiter, isExemptIp } from './server/ip-rate-limit'
 
 // Module-level — Next middleware được gọi mỗi request; không tạo HMAC config
 // lại từ env mỗi lần (dù rẻ) để tránh dev sinh secret mới giữa chừng.
 const sessionConfig = createSessionConfig()
 
+export interface ApplySessionOptions {
+  /** Inject limiter cho test; mặc định dùng singleton module-level. */
+  readonly limiter?: { check(ip: string, nowMs?: number): { limited: boolean; retryAfterSeconds: number } }
+  readonly nowMs?: number
+}
+
 /**
  * Logic middleware tách riêng để unit test truyền config tường minh. Dùng config
  * module-level trong test sẽ khác env (`NODE_ENV=test`) ⇒ verify sai.
  */
-export function applySession(request: NextRequest, config: SessionConfig): NextResponse {
+export function applySession(
+  request: NextRequest,
+  config: SessionConfig,
+  options: ApplySessionOptions = {},
+): NextResponse {
+  // NFR-S3 — 100 request/phút/IP. Check TRƯỚC khi gắn cookie/ID để request
+  // bị chặn không tạo side effect. `/health` và `/metrics` được miễn để
+  // uptime/alert checker không tự khóa mình (chúng cũng rất rẻ).
+  const path = request.nextUrl.pathname
+  const exempt = path === '/health' || path === '/metrics'
+  const limiter = options.limiter ?? ipRateLimiter
+  if (!exempt) {
+    const ip = clientIp(request)
+    // Loopback/private exempt: E2E chạy từ host qua Caddy/Docker thấy IP gateway
+    // private. IP public thật từ internet vẫn bị limit. `unknown` fail-closed.
+    if (!isExemptIp(ip)) {
+      const status = limiter.check(ip, options.nowMs)
+      if (status.limited) {
+        return NextResponse.json(
+          { error: 'rate_limited', note: 'Quá nhiều yêu cầu. Thử lại sau ít phút.' },
+          {
+            status: 429,
+            headers: {
+              'Retry-After': String(status.retryAfterSeconds),
+              'Cache-Control': 'no-store',
+            },
+          },
+        )
+      }
+    }
+  }
   const raw = request.cookies.get(COOKIE_NAME)?.value
   const verified = verifyPlayerId(raw, config)
 

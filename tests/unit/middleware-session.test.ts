@@ -3,10 +3,11 @@
  * Dùng `NextRequest` thật của Next 15, không cần server chạy.
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 import { applySession } from '../../src/middleware'
+import { ipRateLimiter } from '../../src/server/ip-rate-limit'
 import {
   COOKIE_NAME,
   PLAYER_HEADER,
@@ -33,6 +34,9 @@ function requestWith(options: {
 }
 
 describe('middleware — AC1', () => {
+  beforeEach(() => {
+    ipRateLimiter.reset()
+  })
   it('không có cookie ⇒ set cookie mới, UUID v4, httpOnly, SameSite=Lax', () => {
     const response = applySession(requestWith({}), config)
     const setCookie = response.headers.get('set-cookie')
@@ -65,6 +69,9 @@ describe('middleware — AC1', () => {
 })
 
 describe('middleware — AC3: header giả bị bỏ qua', () => {
+  beforeEach(() => {
+    ipRateLimiter.reset()
+  })
   it('client gửi header giả + cookie hợp lệ ⇒ header thành VALID_ID', () => {
     const request = requestWith({ cookie: VALID_COOKIE, header: FAKE_ID })
     const response = applySession(request, config)
@@ -83,6 +90,9 @@ describe('middleware — AC3: header giả bị bỏ qua', () => {
 })
 
 describe('middleware — AC9: SameSite=Lax, không Strict', () => {
+  beforeEach(() => {
+    ipRateLimiter.reset()
+  })
   it('cookie có SameSite=Lax, KHÔNG có Strict', () => {
     const setCookie = applySession(requestWith({}), config).headers.get('set-cookie') ?? ''
     expect(setCookie).toContain('SameSite=lax')

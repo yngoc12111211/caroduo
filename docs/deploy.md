@@ -276,6 +276,19 @@ Mọi event nghiệp vụ (`room.created`, `room.joined`, `game.started`,
 
 ---
 
+### Rate limit HTTP theo IP (NFR-S3)
+
+Middleware app chặn **100 request/phút/IP** (trả `429` + `Retry-After`). Đếm theo
+`X-Forwarded-For` phần tử đầu (Caddy đặt). `/health` và `/metrics` được miễn để
+monitor/alert không tự khóa mình; loopback (`127.0.0.1`, `::1`) được miễn cho E2E/
+probe cùng host. IP `unknown` **không** miễn (fail closed).
+
+Không cần cấu hình thêm. Nếu deploy sau proxy khác Caddy, đảm bảo proxy set
+`X-Forwarded-For` đúng — nếu không, mọi request có thể bị gom vào một IP và bị
+429 (noisy nhưng an toàn hơn tắt bảo vệ).
+
+---
+
 ## 8. Rollback
 
 **Code xấu (app lỗi sau deploy):**
