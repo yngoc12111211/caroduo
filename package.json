@@ -36,6 +36,7 @@
     "review:suspicious": "node scripts/review-suspicious.mjs",
     "alerts:check": "node scripts/check-alerts.mjs",
     "ads:purge": "node scripts/purge-ad-sessions.mjs",
+    "wcm:job": "pnpm build:ws && node scripts/wcm-job.mjs",
     "verify": "pnpm lint && pnpm typecheck && pnpm test:coverage"
   },
   "dependencies": {

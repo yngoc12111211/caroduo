@@ -264,3 +264,19 @@ của mục tiêu "WCAG 2.1 AA một phần" (đã có A1–A4, A6 từ trước
 - Verify: 102 file / **1293 test pass**, coverage 100%; rebuild app+ws, E2E hồi
   quy pages 30/30, daily 12/12, AI-match 17/17, rematch 13/13, health 4/4,
   alerts exit 0. Chi tiết: `nfr-a5-stone-shape-2026-11-30.md`.
+
+## 12. NFR-O4 — job WCM mỗi giờ (2026-11-30)
+
+PRD 9.5 yêu cầu job đếm WCM mỗi giờ. Trước đó chỉ có `recordWcm` inline — sót
+ván nếu gateway crash. Thêm `recomputeWcm` tính **lại từ bảng `games`** trong cửa
+sổ 14 ngày (7 gần + 7 trước), dùng chung `AI_EXCLUDED`, trong 1 transaction,
+idempotent (xóa+rupsert trong cửa sổ, không đụng ngày cũ). CLI `scripts/wcm-job.mjs`
+dùng `createPgDb` thật, service `jobs` profile `tools`, cron đầu giờ trong
+`docs/deploy.md`.
+
+- 10 test mới (5 integration PGlite schema thật + 5 unit hợp đồng CLI).
+- `pnpm verify`: 104 file / **1303 test pass**, coverage 100%.
+- Chạy thật Docker PostgreSQL: `WCM recomputed 2026-11-17..2026-11-30: 91 trận / 2
+  ngày`; chạy lại cùng số; `--lookback 0` exit 2; health 4/4, alerts exit 0.
+- Phát hiện + sửa lỗi thật khi chạy: adapter tự bọc thiếu `transaction` ⇒ đổi sang
+  `createPgDb`. Chi tiết: `nfr-o4-wcm-hourly-job-2026-11-30.md`.

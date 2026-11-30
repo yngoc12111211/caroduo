@@ -213,7 +213,35 @@ ngày trước; baseline 0 ⇒ bỏ qua). Exit 0 = sạch, exit 1 = có alert ho
 alert gần nhất, cùng mã trong 1 giờ (`ALERT_COOLDOWN_MS`) không gửi lại webhook
 — chống spam nhưng exit code vẫn là 1.
 
-**Kiểm chứng:** chạy tay `node scripts/check-alerts.mjs https://caroduo.com`
+### NFR-O4 — WCM mỗi giờ
+
+`recordWcm` đã chạy inline lúc ván kết thúc, nhưng nếu gateway crash ngay sau
+khi ván xong thì WCM bị sót. Chạy thêm job **tính lại từ bảng `games`** — không
+cộng dồn nên chạy lại bao nhiêu lần cũng không nhân đôi (idempotent). Ván AI bị
+loại bằng chung `AI_EXCLUDED` như mọi nơi khác.
+
+```bash
+# /etc/cron.d/caroduo-wcm — chạy đầu mỗi giờ
+0 * * * * root cd /opt/caroduo && \
+  docker compose --profile tools run --rm jobs node scripts/wcm-job.mjs \
+    >>/var/log/caroduo/wcm-job.log 2>&1
+```
+
+Chạy tay để kiểm chứng (phải in `WCM recomputed …` + exit 0):
+
+```bash
+docker compose --profile tools run --rm jobs node scripts/wcm-job.mjs
+# WCM recomputed 2026-11-17..2026-11-30: N trận / M ngày.
+```
+
+Mặc định nhìn lại 14 ngày (7 ngày gần + 7 ngày trước cho NFR-O5). Có thể đổi:
+`node scripts/wcm-job.mjs --lookback 30`. DB lỗi ⇒ exit 1; sai `--lookback` ⇒ exit 2.
+Script chạy trong transaction nên không có cửa sổ ngắn `/metrics` thấy `wcm_daily`
+rỗng trong lúc đang ghi. Integration test
+(`tests/integration/wcm-backfill.test.ts`) kiểm thật trên PGlite: idempotent,
+loại AI, sửa ván bị sót, không đụng ngày ngoài cửa sổ.
+
+**Kiểm chứng alerts:** chạy tay `node scripts/check-alerts.mjs https://caroduo.com`
 phải in `✓ Không có alert` + exit 0. Để thử đường dẫn alert, tạm đổi
 `ERROR_RATE_THRESHOLD` trong script thành `0` (mọi tỉ lệ >0 đều báo), chạy lại
 với `--state /tmp/alerts-test.json` + webhook thật, xác nhận nhận được tin

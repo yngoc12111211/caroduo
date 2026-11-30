@@ -111,6 +111,23 @@ services:
         condition: service_healthy
     restart: 'no'
 
+  # ---------- Job WCM hàng giờ (NFR-O4) ----------
+  # Dùng chung stage migrator (có pg, có dist), khác CMD. Cùng profile `tools`
+  # nên KHÔNG tự chạy khi `docker compose up`.
+  jobs:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+    image: caroduo-jobs:local
+    profiles: ['tools']
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+    command: ['node', 'scripts/wcm-job.mjs']
+
 volumes:
   pgdata:
   caddy_data:
