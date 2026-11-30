@@ -58,6 +58,8 @@ export async function recordGameResult(
       [week, playerId, wins],
     )
   }
+  // Invalidate cache để ván vừa xong hiện ngay; TTL 5 phút vẫn bảo vệ đọc burst.
+  resetLeaderboardCache()
 }
 
 export interface LeaderboardEntry {
@@ -74,6 +76,21 @@ export function displayNameOf(name: string | null): string {
   return name === null || name.trim() === '' ? 'Người chơi Ẩn danh' : name.trim()
 }
 
+const LEADERBOARD_CACHE_TTL_MS = 5 * 60 * 1000
+
+interface LeaderboardCache {
+  week: string
+  atMs: number
+  rows: Array<{ player_id: string; display_name: string | null; wins: number; games: number }>
+}
+
+let leaderboardCache: LeaderboardCache | null = null
+
+/** Test helper — xóa cache giữa các case. */
+export function resetLeaderboardCache(): void {
+  leaderboardCache = null
+}
+
 export async function weeklyTop(
   db: Db,
   now: Date = new Date(),
@@ -81,21 +98,30 @@ export async function weeklyTop(
   viewerId?: string,
 ): Promise<LeaderboardEntry[]> {
   const week = weekStart(now)
-  const { rows } = await db.query<{
-    player_id: string
-    display_name: string | null
-    wins: number
-    games: number
-  }>(
-    `SELECT l.player_id, p.display_name, l.wins, l.games
-       FROM leaderboard_weekly l
-       JOIN players p ON p.id = l.player_id
-      WHERE l.week_start = $1
-      ORDER BY l.wins DESC, l.games ASC, l.player_id ASC
-      LIMIT $2`,
-    [week, limit],
-  )
-  return rows.map((row, idx) => ({
+  const nowMs = now.getTime()
+  if (
+    leaderboardCache === null ||
+    leaderboardCache.week !== week ||
+    nowMs - leaderboardCache.atMs > LEADERBOARD_CACHE_TTL_MS
+  ) {
+    const { rows } = await db.query<{
+      player_id: string
+      display_name: string | null
+      wins: number
+      games: number
+    }>(
+      `SELECT l.player_id, p.display_name, l.wins, l.games
+         FROM leaderboard_weekly l
+         JOIN players p ON p.id = l.player_id
+        WHERE l.week_start = $1
+        ORDER BY l.wins DESC, l.games ASC, l.player_id ASC
+        LIMIT 50`,
+      [week],
+    )
+    leaderboardCache = { week, atMs: nowMs, rows }
+  }
+
+  return leaderboardCache.rows.slice(0, limit).map((row, idx) => ({
     rank: idx + 1,
     playerId: row.player_id,
     displayName: displayNameOf(row.display_name),

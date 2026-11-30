@@ -17,6 +17,7 @@ import {
   myRank,
   recordGameResult,
   recordLeaderboardForGame,
+  resetLeaderboardCache,
   weekStart,
   weeklyTop,
 } from '../../src/server/repo/leaderboard'
@@ -51,6 +52,7 @@ async function makePvpGame(status = 'black_win'): Promise<string> {
 }
 
 beforeEach(async () => {
+  resetLeaderboardCache()
   ctx = await freshDb()
   await migrate(ctx.db, MIGRATIONS_DIR)
   for (const id of [A, B, C]) await ensurePlayer(ctx.db, id)

@@ -84,6 +84,8 @@ export interface GatewayDeps {
   readonly sweepIntervalMs?: number
   /** Ngưỡng tự xử thắng (5-2) — mặc định 10 phút. */
   readonly disconnectAbandonMs?: number
+  /** Đóng socket im lặng quá lâu (T3) — mặc định 5 phút. Injectable cho test. */
+  readonly idleTimeoutMs?: number
   /**
    * Tính nước AI (6-3). Production truyền pool worker ⇒ AI chạy ngoài main
    * thread (Gap G3). Test/không truyền ⇒ gọi `calibratedMove` inline (6-5,
@@ -192,6 +194,9 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   /** F-20 AC3 — 10 move / 5s / playerId, RAM. */
   const moveLimiter = new MoveRateLimiter(deps.moveRateLimitWindowMs)
   const graceMs = deps.disconnectGraceMs ?? DISCONNECT_GRACE_MS
+  /** Idle timeout: đóng kết nối không có message > 5 phút (T3). */
+  const idleTimeoutMs = deps.idleTimeoutMs ?? 5 * 60 * 1000
+  const lastSeen = new Map<WebSocket, number>()
 
   /** Gửi `peer_disconnected` tới mọi người trong phòng trừ người vừa rớt. */
   function notifyPeerDisconnected(code: string): void {
@@ -239,6 +244,27 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   }, sweepIntervalMs)
   sweepTimer.unref()
 
+  // T3 — đóng kết nối idle > 5 phút (không gửi/ping message).
+  const idleSweepTimer = setInterval(() => {
+    const now = Date.now()
+    for (const [socket, seenAt] of lastSeen) {
+      if (now - seenAt > idleTimeoutMs) {
+        try {
+          socket.close(4008, 'Idle timeout')
+        } catch {
+          socket.terminate()
+        }
+      }
+    }
+    // Dọn lastSeen cho socket đã đóng/terminated.
+    for (const socket of lastSeen.keys()) {
+      if (socket.readyState !== WebSocket.OPEN && socket.readyState !== WebSocket.CONNECTING) {
+        lastSeen.delete(socket)
+      }
+    }
+  }, Math.min(sweepIntervalMs, 60_000))
+  idleSweepTimer.unref()
+
   const httpServer: HttpServer = createServer((req, res) => {
     if (req.url === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' })
@@ -273,8 +299,10 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
   wss.on('connection', (socket: WebSocket, _request: unknown, playerId: string) => {
     log('client connected, total =', wss.clients.size)
+    lastSeen.set(socket, Date.now())
 
     socket.on('message', async (data) => {
+      lastSeen.set(socket, Date.now())
       const parsed = parseClientMessage(data.toString())
       if (!parsed.ok) {
         sendJson(socket, { type: 'error', code: parsed.code, message: parsed.message })
@@ -729,6 +757,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
     socket.on('error', (err) => logError('socket error:', err.message))
 
     socket.on('close', (code) => {
+      lastSeen.delete(socket)
       const timer = timeouts.get(playerId)
       if (timer !== undefined) clearTimeout(timer)
       timeouts.delete(playerId)
@@ -738,12 +767,9 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
         const gameId = gameIds.get(roomCode) ?? null
         if (gameId !== null) {
           // 5-4 D4 — correspondence cho phép đóng tab giữa ván; KHÔNG mark rớt.
-          // Đọc mode từ DB (registry đã detach ⇒ không còn view ở đây) rồi mới
-          // mark — handler 'close' là sync nên phải dùng async IIFE.
           void findRoomForCode(deps.db, roomCode)
             .then((room) => {
               if (room?.mode === 'correspondence') return
-              // F-08 — ghi nhận rớt để đối thủ có thể "Nhận thắng" sau 60s.
               return markDisconnected(deps.db, gameId, playerId).then((marked) => {
                 if (marked) {
                   logEvent(LogEvent.PLAYER_DISCONNECTED, {
@@ -807,7 +833,11 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       for (const timer of timeouts.values()) clearTimeout(timer)
       timeouts.clear()
       clearInterval(sweepTimer)
+      clearInterval(idleSweepTimer)
       matchQueue.clear()
+      lastSeen.clear()
+      for (const timer of aiTimers.values()) clearTimeout(timer)
+      aiTimers.clear()
       for (const client of wss.clients) client.terminate()
       await new Promise<void>((resolve) => wss.close(() => resolve()))
       await new Promise<void>((resolve) => httpServer.close(() => resolve()))

@@ -264,11 +264,18 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
     const onVisible = () => {
       if (document.visibilityState === 'visible') connectRef.current?.()
     }
+    // T3 keepalive: ping mỗi 60s để server idle-timeout 5 phút không cắt.
+    const pingInterval = setInterval(() => {
+      if (socketRef.current?.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({ type: 'ping' }))
+      }
+    }, 60_000)
     window.addEventListener('online', onOnline)
     document.addEventListener('visibilitychange', onVisible)
 
     return () => {
       disposed = true
+      clearInterval(pingInterval)
       window.removeEventListener('online', onOnline)
       document.removeEventListener('visibilitychange', onVisible)
       connectRef.current = null
