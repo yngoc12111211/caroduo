@@ -173,7 +173,7 @@ metrics:
   stories_deferred: 3
   ac_verified: 280
   ac_pending_env: 3
-  tests_passing: 1318
+  tests_passing: 1319
   p1_daily_puzzle: 'implemented 2026-11-30 — migration 011, 7 bài, streak, E2E 12/12'
   f20_ac4: 'implemented 2026-11-30 — migration 012, flag review thủ công (KHÔNG tự ban), 4 integration test, review:suspicious'
   nfr_c1_c4: 'implemented 2026-11-30 — /privacy SSR + nút Xóa dữ liệu trên trang chủ, sitemap, E2E 30/30'
@@ -184,7 +184,7 @@ metrics:
   nfr_a5: 'implemented 2026-11-30 — black stones have inner dot (shape, not color only), consistent on board/preview/rules page'
   nfr_o4: 'implemented 2026-11-30 — hourly WCM recompute job from games, idempotent, transactional, real Docker run 91 trận'
   nfr_s3: 'implemented 2026-11-30 — HTTP 100 req/min/IP in Next middleware, 429+Retry-After, loopback/private exempt, unknown fail-closed'
-  t3_idle_timeout: 'implemented 2026-11-30 — WS idle timeout 5min (4008), client 60s ping keepalive, leaderboard cache 5min invalidated on record'
+  t3_idle_timeout: 'implemented 2026-11-30 — WS idle timeout 5min (4008), 1 WS/playerId replace, client 60s ping keepalive, leaderboard cache 5min invalidated on record'
   migrations_applied: 12
   e2e_pages: '30/30'
   e2e_ai_match: '17/17'

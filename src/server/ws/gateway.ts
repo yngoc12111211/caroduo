@@ -197,6 +197,8 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   /** Idle timeout: đóng kết nối không có message > 5 phút (T3). */
   const idleTimeoutMs = deps.idleTimeoutMs ?? 5 * 60 * 1000
   const lastSeen = new Map<WebSocket, number>()
+  /** T3/PRD R5 — 1 kết nối WS / playerId. Connection mới thay thế cũ. */
+  const playerSockets = new Map<string, WebSocket>()
 
   /** Gửi `peer_disconnected` tới mọi người trong phòng trừ người vừa rớt. */
   function notifyPeerDisconnected(code: string): void {
@@ -298,6 +300,16 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   })
 
   wss.on('connection', (socket: WebSocket, _request: unknown, playerId: string) => {
+    const previousSocket = playerSockets.get(playerId)
+    if (previousSocket !== undefined && previousSocket !== socket) {
+      // Dọn state gắn với socket cũ; connection mới sẽ tự join/queue lại.
+      matchQueue.remove(playerId)
+      const oldTimer = timeouts.get(playerId)
+      if (oldTimer !== undefined) clearTimeout(oldTimer)
+      timeouts.delete(playerId)
+      previousSocket.terminate()
+    }
+    playerSockets.set(playerId, socket)
     log('client connected, total =', wss.clients.size)
     lastSeen.set(socket, Date.now())
 
@@ -758,38 +770,48 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
     socket.on('close', (code) => {
       lastSeen.delete(socket)
-      const timer = timeouts.get(playerId)
-      if (timer !== undefined) clearTimeout(timer)
-      timeouts.delete(playerId)
-      matchQueue.remove(playerId)
+      const isReplaced = playerSockets.get(playerId) !== socket
+      if (!isReplaced) {
+        playerSockets.delete(playerId)
+        const timer = timeouts.get(playerId)
+        if (timer !== undefined) clearTimeout(timer)
+        timeouts.delete(playerId)
+        matchQueue.remove(playerId)
+      }
+
       const roomCode = registry.findCode(socket)
       if (roomCode !== null && registry.detach(roomCode, playerId, socket)) {
-        const gameId = gameIds.get(roomCode) ?? null
-        if (gameId !== null) {
-          // 5-4 D4 — correspondence cho phép đóng tab giữa ván; KHÔNG mark rớt.
-          void findRoomForCode(deps.db, roomCode)
-            .then((room) => {
-              if (room?.mode === 'correspondence') return
-              return markDisconnected(deps.db, gameId, playerId).then((marked) => {
-                if (marked) {
-                  logEvent(LogEvent.PLAYER_DISCONNECTED, {
-                    gameId, playerId, code: roomCode,
-                    extra: { graceMs },
-                  })
-                  notifyPeerDisconnected(roomCode)
-                }
+        // Socket bị thay bởi kết nối mới cùng playerId (T3/PRD R5): dọn registry
+        // để tránh stale socket/count, nhưng KHÔNG mark disconnected/peer_left
+        // vì phiên mới còn sống — client mới sẽ join lại.
+        if (!isReplaced) {
+          const gameId = gameIds.get(roomCode) ?? null
+          if (gameId !== null) {
+            // 5-4 D4 — correspondence cho phép đóng tab giữa ván; KHÔNG mark rớt.
+            void findRoomForCode(deps.db, roomCode)
+              .then((room) => {
+                if (room?.mode === 'correspondence') return
+                return markDisconnected(deps.db, gameId, playerId).then((marked) => {
+                  if (marked) {
+                    logEvent(LogEvent.PLAYER_DISCONNECTED, {
+                      gameId, playerId, code: roomCode,
+                      extra: { graceMs },
+                    })
+                    notifyPeerDisconnected(roomCode)
+                  }
+                })
               })
-            })
-            .catch((err: unknown) => {
-              logError('markDisconnected failed:', err instanceof Error ? err.message : String(err))
-            })
+              .catch((err: unknown) => {
+                logError('markDisconnected failed:', err instanceof Error ? err.message : String(err))
+              })
+          }
+          broadcast(registry.get(roomCode) ?? { players: new Map() }, {
+            type: 'peer_left',
+            count: registry.count(roomCode),
+          })
         }
-        broadcast(registry.get(roomCode) ?? { players: new Map() }, {
-          type: 'peer_left',
-          count: registry.count(roomCode),
-        })
       }
-      log('client disconnected, code =', code, ', total =', wss.clients.size)
+      log(isReplaced ? 'replaced socket closed, code =' : 'client disconnected, code =', code, ', total =', wss.clients.size)
     })
   })
 
@@ -836,6 +858,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       clearInterval(idleSweepTimer)
       matchQueue.clear()
       lastSeen.clear()
+      playerSockets.clear()
       for (const timer of aiTimers.values()) clearTimeout(timer)
       aiTimers.clear()
       for (const client of wss.clients) client.terminate()

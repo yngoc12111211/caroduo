@@ -285,18 +285,17 @@ dùng `createPgDb` thật, service `jobs` profile `tools`, cron đầu giờ tro
 
 PRD 9.4 có "100 request/phút/IP" nhưng trước đó chỉ có 20 phòng/giờ/ID và 10 nước/5s/ID.
 
-- src/server/ip-rate-limit.ts: limiter in-memory bounded (10k IP, FIFO eviction), clientIp() lấy XFF đầu / X-Real-Ip / unknown; isExemptIp() miễn loopback + private/link-local (RFC1918, 172.16-31, 169.254, ULA, fe80, IPv4-mapped) vì E2E/probe qua Docker gateway; unknown fail-closed.
-- src/middleware.ts: check limit **trước** session/cookie side effect; /health,/metrics exempt cho monitor; quá hạn trả 429 + Retry-After + Cache-Control: no-store.
-- Verify: **107 file / 1318 test pass**, core 100%. Docker app rebuild+up; E2E pages 30/30, health 4/4, alerts exit 0.
-- Chi tiết: 
-fr-s3-ip-rate-limit-2026-11-30.md.
+- `src/server/ip-rate-limit.ts`: limiter in-memory bounded (10k IP, FIFO eviction), `clientIp()` lấy XFF đầu / X-Real-Ip / unknown; `isExemptIp()` miễn loopback + private/link-local (RFC1918, 172.16-31, 169.254, ULA, fe80, IPv4-mapped) vì E2E/probe qua Docker gateway; `unknown` fail-closed.
+- `src/middleware.ts`: check limit **trước** session/cookie side effect; `/health`,`/metrics` exempt cho monitor; quá hạn trả `429` + `Retry-After` + `Cache-Control: no-store`.
+- Verify: **108 file / 1319 test pass** (sau T3 1-connection/ID), core 100%. Docker app rebuild+up; E2E pages 30/30, health 4/4, alerts exit 0.
+- Chi tiết: `nfr-s3-ip-rate-limit-2026-11-30.md`.
 
-## 14. T3 — WS idle timeout 5 phút + leaderboard cache 5 phút (2026-11-30)
+## 14. T3 — WS idle timeout 5 phút, 1 kết nối/ID, leaderboard cache 5 phút (2026-11-30)
 
-PRD 9.4: "Đóng kết nối idle sau 5 phút. Cache leaderboard (tính lại mỗi 5 phút, không realtime)."
+PRD 9.4 T3: "Giới hạn 1 kết nối/ID; đóng kết nối idle sau 5 phút. Cache leaderboard (tính lại mỗi 5 phút, không realtime)."
 
-- src/server/ws/gateway.ts: idleTimeoutMs mặc định 5 phút (injectable), lastSeen theo socket; mọi message cập nhật; idle sweep đóng socket im lặng với code 4008 Idle timeout; cleanup timers/maps ở close.
-- src/client/room/LiveRoom.tsx: ping keepalive mỗi 60s khi socket OPEN, clear ở cleanup — tránh server cắt tab đang mở.
-- src/server/repo/leaderboard.ts: cache module-level 5 phút theo tuần, invalidate khi ecordGameResult ghi; esetLeaderboardCache() cho test.
-- Verify: **107 file / 1318 test pass**, core 100%. Docker app+ws rebuild+up; pages 30/30, health 4/4, alerts exit 0.
-- Chi tiết: 	3-ws-idle-timeout-2026-11-30.md.
+- `src/server/ws/gateway.ts`: `idleTimeoutMs` mặc định 5 phút (injectable), `lastSeen` theo socket, `playerSockets` map 1 WS/playerId; connection mới thay socket cũ (terminate + dọn queue/timeout cũ), close handler bỏ qua mark-disconnect/peer_left cho socket bị thay; idle sweep đóng 4008; cleanup timers/maps ở close.
+- `src/client/room/LiveRoom.tsx`: ping keepalive mỗi 60s khi socket OPEN, clear ở cleanup.
+- `src/server/repo/leaderboard.ts`: cache module-level 5 phút theo tuần, invalidate khi `recordGameResult` ghi; `resetLeaderboardCache()` cho test.
+- Verify: **108 file / 1319 test pass**, core 100%. Docker app+ws rebuild+up; pages 30/30, health 4/4, alerts exit 0.
+- Chi tiết: `t3-ws-idle-timeout-2026-11-30.md`.

@@ -79,9 +79,9 @@ describe('T3 — WS idle timeout 5 phút', () => {
     let closed = false
     ws.once('close', () => { closed = true })
 
-    // Gửi ping mỗi 30ms trong 200ms (< idle 80ms giữa các lần? 30ms < 80ms)
-    for (let i = 0; i < 6; i += 1) {
-      await new Promise((r) => setTimeout(r, 30))
+    // Gửi ping mỗi 20ms trong 300ms; idleTimeoutMs=80ms nên phải ping đủ dày.
+    for (let i = 0; i < 15; i += 1) {
+      await new Promise((r) => setTimeout(r, 20))
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }))
     }
     expect(closed).toBe(false)
