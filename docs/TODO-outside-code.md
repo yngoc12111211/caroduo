@@ -1,0 +1,93 @@
+# Việc cần làm bên ngoài code (CaroDuo)
+
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-01 (theo trạng thái sau commit `bc33a1d`).
+
+## Trạng thái nhanh (tham khảo)
+
+- `pnpm.cmd verify`: **108 file / 1319 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- Docker `app`/`ws` đã rebuild/recreate với code mới; E2E qua Caddy (`https://localhost`, bỏ qua TLS tự ký): `scripts/e2e-pages.mjs` 30/30, `scripts/health-check.mjs` 4/4, `scripts/check-alerts.mjs` exit 0.
+- Git: branch `main`, có commit local (gần nhất `bc33a1d T3: enforce 1 WS connection per player ID`), **chưa có remote** (`git remote -v` trống) nên chưa push.
+
+---
+
+## 1) Git / Remote (bắt buộc nếu muốn backup/publish)
+
+- [ ] Nếu đã có repo remote (GitHub/GitLab/...):
+  - `git remote add origin <url>` (nếu chưa có)
+  - `git push -u origin main`
+- [ ] Nếu chưa có remote: tạo repo rồi mới push.
+- Ghi chú: hiện **không có remote** trong repo; mọi commit chỉ nằm local.
+
+---
+
+## 2) Hạ tầng production thật (B2)
+
+- [ ] **B2**: mua domain, trỏ DNS về server (ví dụ Hetzner CX22 Singapore).
+- [ ] Cấu hình Caddy/domain thật theo `docs/deploy.md` (không chỉ dùng `https://localhost`).
+- [ ] Triển khai stack Docker Compose theo `docs/deploy.md` (app/ws/caddy/db; jobs nếu dùng WCM theo lịch).
+- [ ] Xác nhận chạy thực tế: health/metrics/robots, HTTPS hợp lệ, OG crawler dùng domain thật (sau khi có domain).
+
+---
+
+## 3) Đo/khảo sát thật (có script sẵn)
+
+Trong `package.json`:
+
+- `pnpm probe:capacity` → `node scripts/capacity-probe.mjs`
+- `pnpm probe:rtt` → `node scripts/rtt-probe.mjs`
+
+### AQ1 — PoC socket capacity trên CX22 (chưa đo thật)
+
+- [ ] Chạy từ máy/hạ tầng **khác VPS** (hoặc đúng chiến lược đo mạng thật) để kết quả đáng tin cậy.
+- Ví dụ (tham khảo trong script comment):
+  ```bash
+  node scripts/capacity-probe.mjs wss://<domain>/ws 200 30 https://<domain>
+  ```
+- [ ] Điều chỉnh `TARGET`, `DURATION_S` theo mục tiêu; ghi lại: tỷ lệ kết nối thành công, RTT ping (p50/p95/p99), số disconnect/bất thường.
+- [ ] Lưu kết quả vào artifact ghi chú (ví dụ `_vibekitvn-output/implementation-artifacts/` hoặc nơi team thống nhất).
+
+### AQ2 — RTT Singapore → Việt Nam (chưa đo thật)
+
+- [ ] Chạy từ **máy ở Việt Nam**.
+- Ví dụ:
+  ```bash
+  node scripts/rtt-probe.mjs https://<domain> wss://<domain>/ws 10
+  ```
+- [ ] Ghi lại p50/p95/p99 cho HTTP `/health`, WS ping/pong và phần round-trip move nếu script có thực hiện (theo output thực tế).
+- [ ] Lưu kết quả cùng nơi với AQ1 hoặc file riêng có ngày.
+
+---
+
+## 4) Ads / Monetization thật (AQ3)
+
+- [ ] **AQ3**: có tài khoản Google Ad Manager (GAM), rewarded web ad unit/line item phù hợp, **shared secret** cho SSV.
+- [ ] Xác nhận **định dạng SSV callback/fields/signature thật** cho web (hiện có `TODO(AQ3-confirm)` trong code: `src/server/ads/ssv.ts`, `src/app/api/ads/ssv/route.ts`). Chỉ sau khi xác nhận mới cân nhắc bật.
+- [ ] Khi sẵn sàng: cấu hình env theo `docs/deploy.md` (production mặc định `ADS_PROVIDER=none`). Cân nhắc bật `ADS_PROVIDER=gam` và điền các biến liên quan.
+- [ ] Tuân thủ: **không personalized ads cho minors**; không dùng provider “giả tạo doanh thu ảo”.
+
+---
+
+## 5) F-12 AC2 — Win rate AI với người thật (chưa đo)
+
+- [ ] Lên kế hoạch test: số người, tiêu chí “người trung bình”, cách ghi nhận kết quả (ván thắng/thua/hòa theo rule set phù hợp).
+- [ ] Mục tiêu PRD: AI “vừa” **40–60% thắng trước người trung bình thật** (scrimmage trong repo chỉ là proxy).
+- [ ] Cập nhật artifact/sprint status khi có số liệu chính thức.
+
+---
+
+## 6) Deferred (v1.1) — không bắt buộc cho v1 hiện tại
+
+- [ ] `1-8` Renju (deferred v1.1, theo sprint).
+- [ ] `1-9` Swap2 (deferred v1.1, theo sprint).
+
+---
+
+## 7) Checklist nhanh (tick khi xong)
+
+- [ ] Remote + push `main`
+- [ ] Domain + DNS + Caddy/domain thật (B2)
+- [ ] AQ1 hoàn tất, kết quả đã lưu
+- [ ] AQ2 hoàn tất, kết quả đã lưu
+- [ ] AQ3 + SSV xác nhận + (nếu có) bật GAM đúng chính sách
+- [ ] F-12 AC2 đo người thật + cập nhật tài liệu
+- [ ] Quyết định lịch v1.1 cho Renju/Swap2
