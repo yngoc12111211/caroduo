@@ -1,12 +1,22 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-01.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-02.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **108 file / 1319 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- `pnpm.cmd verify`: **109 file / 1336 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
 - Docker `app`/`ws` đã rebuild/recreate với code mới; E2E qua Caddy (`https://localhost`, bỏ qua TLS tự ký): `scripts/e2e-pages.mjs` 30/30, `scripts/health-check.mjs` 4/4, `scripts/check-alerts.mjs` exit 0.
+- E2E qua Cloudflare Quick Tunnel (host công khai): `e2e-pages` 30/30, `e2e-play` 34/34, `e2e-realtime` 23/23, `e2e-share-link` 16/16.
 - Git: `main` đang track `origin/main` tại `git@github.com:yngoc12111211/caroduo.git`; đã push đến HEAD hiện tại.
+
+### Đã đóng trong phiên 2026-12-02
+
+- [x] **Bug F-03 — link mời bạn trỏ host sai.** Trước: API trả `https://0.0.0.0:3000/r/<code>`,
+      HTML trang phòng hiện `https://localhost/r/<code>`, `og:url` cũng sai ⇒ gửi link cho bạn là
+      bạn mở không được (mất USP "chơi bằng link"). Nay origin lấy theo
+      `PUBLIC_ORIGIN` → `X-Forwarded-Host` → `Host` → `request.nextUrl.origin` → `NEXT_PUBLIC_SITE_URL`
+      (`src/shared/public-origin.ts`), áp cho API, ô "Link phòng", `og:url`/`metadataBase`.
+      Thêm `scripts/e2e-share-link.mjs` (16 assert) làm lưới hồi quy. Commit `f6c7ef4`.
 
 ---
 

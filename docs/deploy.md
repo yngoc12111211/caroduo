@@ -58,6 +58,32 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 **Kiểm chứng:** `grep -c 'THAY_BANG' .env` phải ra **0**.
 
+### 2.0. Link mời bạn phải trỏ đúng domain (F-03)
+
+Next.js standalone bind `0.0.0.0:3000`, nên nếu code dựng link từ
+`request.nextUrl.origin` thì link "mời bạn" sẽ là `https://0.0.0.0:3000/r/123456`
+— gửi cho bạn là bạn mở không được. Đây là **bug thật gặp 2026-12-01**, unit test
+không bắt được.
+
+Code hiện lấy origin theo thứ tự: `PUBLIC_ORIGIN` → `X-Forwarded-Host` → `Host`
+→ `request.nextUrl.origin` → `NEXT_PUBLIC_SITE_URL`.
+
+- **VPS + Caddy có domain thật:** Caddy forward đúng `Host`, nên **không cần**
+  đặt `PUBLIC_ORIGIN`.
+- **Sau tunnel/PaaS/CDN có ghi đè Host** (vd `cloudflared --http-host-header`):
+  đặt `PUBLIC_ORIGIN=https://<host-công-khai>` trong `.env` rồi
+  `docker compose up -d app`.
+
+**Kiểm chứng bắt buộc sau mỗi lần đổi domain/proxy:**
+
+```bash
+node scripts/e2e-share-link.mjs https://<domain>
+```
+
+Script kiểm cả 3 chỗ phải cùng một origin: `POST /api/rooms` → `url`, ô
+"Link phòng" trong HTML `/r/<code>`, và `<meta property="og:url">`. Phải là
+`16 pass / 0 fail`. Nếu fail, link mời của bạn bè sẽ hỏng dù mọi trang khác vẫn 200.
+
 ### 2.1. Rewarded ads (tuỳ chọn — mặc định TẮT)
 
 Để production chạy không quảng cáo, **không cần làm gì** (`ADS_PROVIDER` mặc định
