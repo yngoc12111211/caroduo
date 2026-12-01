@@ -353,6 +353,18 @@ Tab đang chờ "Đấu lại" **không poll** nữa. Nó mở `GET /api/rooms/<
 (Server-Sent Events) và server đẩy sự kiện `room_changed` khi có ván mới. Đang chờ
 tốn 0 request thay vì 30 request/phút.
 
+**Trần kết nối (quan trọng):** mỗi stream SSE là MỘT request rồi giữ mở, nên rate
+limit "100 request/phút" **không** chặn được việc mở nhiều kết nối — đo 2026-12-02
+một cookie mở được **98 stream** cùng lúc. Vì vậy có trần riêng:
+
+| Trần | Giá trị | Lý do |
+|---|---|---|
+| Mỗi người chơi | 3 stream | Người thật cần 1; 3 cho trường hợp mở nhiều tab |
+| Toàn server | 500 stream | ~vài chục KB/stream, an toàn cho VPS 2GB |
+
+Vượt trần ⇒ `429` + `Retry-After: 60`. Client hiểu 429 là "đừng SSE nữa" và lùi
+ngay về poll chậm 30s, nên người dùng không thấy lỗi.
+
 Nếu proxy/CDN đệm hoặc cắt stream (một số corporate proxy, Cloudflare Quick Tunnel),
 client tự phát hiện: im lặng > 60s (server ping mỗi 25s) hoặc `EventSource` đóng hẳn
 ⇒ chuyển sang **poll chậm 30s** (2 request/phút). Hạ tầng tốt thì gần 0 request, hạ
@@ -360,6 +372,14 @@ tầng xấu vẫn hoạt động.
 
 Nếu thấy log Caddy nhiều `GET /api/rooms/.../events` bị đóng sớm, kiểm tra proxy có
 buffer response không — cần `X-Accel-Buffering: no` (app đã set) và tắt buffer ở CDN.
+
+**Kiểm chứng:**
+
+```bash
+node scripts/e2e-rematch-sse.mjs https://caroduo.com wss://caroduo.com/ws
+node scripts/e2e-sse-limit.mjs https://caroduo.com     # trần + trả suất
+node scripts/probe-sse-limit.mjs https://caroduo.com 200
+```
 
 ---
 

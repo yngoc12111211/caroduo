@@ -17,6 +17,15 @@
  *   2. HTML `/r/<code>` → ô "Link phòng"
  *   3. `<meta property="og:url">` → crawler preview
  *
+ * ── PUBLIC_ORIGIN thắng Host header (có chủ đích) ─────────────────────────
+ * Khi server cấu hình `PUBLIC_ORIGIN` (production, hoặc tunnel tạm), app CỐ Ý
+ * trả origin đó thay vì Host của request — vì Host do client gửi và có thể bị
+ * sửa. Vì vậy tiêu chí đúng không phải "host == host đang gọi", mà là:
+ *   - link phải cùng MỘT host ở cả 3 chỗ (nhất quán)
+ *   - link phải mở được: không phải host nội bộ (0.0.0.0/localhost khi gọi từ
+ *     domain thật)
+ *   - nếu server KHÔNG cấu hình PUBLIC_ORIGIN thì mới bắt buộc == Host
+ *
  * Chỉ dùng `fetch` của Node 22 — không dependency, không đụng DB.
  */
 
@@ -64,10 +73,20 @@ async function main() {
   const code = body.code
   if (!assert(Boolean(code), 'tạo phòng', `code=${code}`)) throw new Error('không tạo được phòng')
 
+  /**
+   * Origin server CỐ Ý trả về. Có `PUBLIC_ORIGIN` (production/tunnel) thì đó là
+   * origin chuẩn — không phải Host của request. Không có thì phải trùng Host.
+   * Truyền qua env để script biết kỳ vọng:
+   *   PUBLIC_ORIGIN=https://caroduo.com node scripts/e2e-share-link.mjs https://localhost
+   */
+  const configured = (process.env.PUBLIC_ORIGIN ?? '').trim().replace(/\/$/, '')
+  const expectedHost = configured !== '' ? new URL(configured).host : HOST
+  if (configured !== '') console.log(`PUBLIC_ORIGIN đang bật → kỳ vọng host: ${expectedHost}\n`)
+
   // 1. API trả link
   assert(typeof body.url === 'string', 'API trả url')
   assert(!isJunk(body.url), 'API url KHÔNG phải host nội bộ', body.url)
-  assert(new URL(body.url).host === HOST, 'API url đúng host đang truy cập', body.url)
+  assert(new URL(body.url).host === expectedHost, 'API url đúng host', `${body.url} (kỳ vọng ${expectedHost})`)
   assert(body.url.endsWith(`/r/${code}`), 'API url đúng định dạng /r/<code>', body.url)
 
   // 2. HTML ô "Link phòng"
@@ -76,7 +95,7 @@ async function main() {
   if (assert(shares.length > 0, 'trang phòng có ô Link phòng')) {
     const link = shares[0]
     assert(!isJunk(link), 'Link phòng KHÔNG phải host nội bộ', link)
-    assert(new URL(link).host === HOST, 'Link phòng đúng host đang truy cập', link)
+    assert(new URL(link).host === expectedHost, 'Link phòng đúng host', `${link} (kỳ vọng ${expectedHost})`)
     assert(link.endsWith(`/r/${code}`), 'Link phòng đúng mã', link)
   }
 
@@ -85,8 +104,23 @@ async function main() {
   if (assert(ogMatch !== null, 'có og:url')) {
     const ogUrl = ogMatch[1]
     assert(!isJunk(ogUrl), 'og:url KHÔNG phải host nội bộ', ogUrl)
-    assert(new URL(ogUrl).host === HOST, 'og:url đúng host đang truy cập', ogUrl)
+    assert(new URL(ogUrl).host === expectedHost, 'og:url đúng host', `${ogUrl} (kỳ vọng ${expectedHost})`)
   }
+
+  // 5. Cả 3 chỗ phải dùng CÙNG một origin — lệch nhau là link gửi bạn sẽ hỏng
+  //    ở một trong các đường (vd API đúng nhưng og sai).
+  const hosts = new Set(
+    [body.url, shares[0], ogMatch?.[1]]
+      .filter((u) => typeof u === 'string')
+      .map((u) => {
+        try {
+          return new URL(u).host
+        } catch {
+          return '(unparseable)'
+        }
+      }),
+  )
+  assert(hosts.size === 1, 'cả 3 chỗ dùng CÙNG một origin', [...hosts].join(' vs '))
 
   // 4. Không rò host nội bộ ở bất kỳ đâu trong HTML
   assert(!page.includes('0.0.0.0'), 'HTML không chứa 0.0.0.0')

@@ -13,17 +13,28 @@
  * ── Không lộ dữ liệu ──────────────────────────────────────────────────────
  * Sự kiện chỉ chứa mã phòng và lý do — không UUID, không trạng thái bàn. Mã
  * phòng vốn đã công khai (nằm trong URL).
+ *
+ * ── Trần kết nối ──────────────────────────────────────────────────────────
+ * Mỗi stream là MỘT request rồi giữ mở ⇒ rate limit 100 request/phút không
+ * chặn được. Đo 2026-12-02: một cookie mở 98 stream cùng lúc. Vì vậy giữ suất
+ * qua `roomEvents.acquireSlot` (3/người, 500 tổng); vượt ⇒ 429 kèm
+ * `Retry-After` để client lùi về poll chậm thay vì retry dồn dập.
  */
 
 import type { NextRequest } from 'next/server'
 
 import { roomEvents } from '../../../../../server/room-events'
+import { PLAYER_HEADER } from '../../../../../server/session'
 import { isValidCode } from '../../../../../shared/join-code'
 
 export const dynamic = 'force-dynamic'
 
 /** Nhịp heartbeat — giữ kết nối sống qua proxy/tunnel có idle timeout. */
 const HEARTBEAT_MS = 25_000
+
+/** Client lùi 60s rồi thử lại khi bị từ chối vì hết suất. */
+const RETRY_AFTER_SECONDS = 60
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ code: string }> },
@@ -33,9 +44,34 @@ export async function GET(
     return new Response('invalid_code', { status: 400 })
   }
 
+  // Middleware đã verify cookie và gắn header — route KHÔNG tự parse cookie.
+  const playerId = request.headers.get(PLAYER_HEADER)
+  if (playerId === null) {
+    return new Response('missing_player_id', { status: 401 })
+  }
+
+  const slot = roomEvents.acquireSlot(playerId)
+  if (slot === null) {
+    return new Response('too_many_streams', {
+      status: 429,
+      headers: {
+        'retry-after': String(RETRY_AFTER_SECONDS),
+        'cache-control': 'no-store',
+        'content-type': 'text/plain; charset=utf-8',
+      },
+    })
+  }
+
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | null = null
   let heartbeat: ReturnType<typeof setInterval> | null = null
+  // `cancel` và `abort` có thể cùng bắn ⇒ phải bảo đảm trả suất đúng 1 lần.
+  let slotReleased = false
+  const releaseSlot = (): void => {
+    if (slotReleased) return
+    slotReleased = true
+    slot.release()
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -57,6 +93,7 @@ export async function GET(
         heartbeat = null
         unsubscribe?.()
         unsubscribe = null
+        releaseSlot()
         try {
           controller.close()
         } catch {
@@ -74,7 +111,7 @@ export async function GET(
 
       heartbeat = setInterval(() => send(': ping\n\n'), HEARTBEAT_MS)
 
-      // Client đóng tab / chuyển trang ⇒ huỷ subscriber, tránh rò rỉ listener.
+      // Client đóng tab / chuyển trang ⇒ huỷ subscriber, trả suất.
       request.signal.addEventListener('abort', cleanup, { once: true })
     },
     cancel() {
@@ -82,6 +119,7 @@ export async function GET(
       unsubscribe = null
       if (heartbeat !== null) clearInterval(heartbeat)
       heartbeat = null
+      releaseSlot()
     },
   })
 

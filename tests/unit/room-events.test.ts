@@ -8,7 +8,11 @@
 
 import { describe, it, expect } from 'vitest'
 
-import { roomEvents } from '../../src/server/room-events'
+import {
+  MAX_STREAMS_PER_PLAYER,
+  MAX_STREAMS_TOTAL,
+  roomEvents,
+} from '../../src/server/room-events'
 
 describe('roomEvents', () => {
   it('notify tới đúng subscriber của phòng', () => {
@@ -72,5 +76,94 @@ describe('roomEvents', () => {
     roomEvents.notify({ code: 'TWICE1', reason: 'rematch_created', atMs: 1 })
     expect(hits).toEqual(['two'])
     off2()
+  })
+})
+
+describe('roomEvents — trần stream đồng thời', () => {
+  it('cho mở tối đa MAX_STREAMS_PER_PLAYER rồi từ chối', () => {
+    const player = 'player-a-limit'
+    const slots = []
+    for (let i = 0; i < MAX_STREAMS_PER_PLAYER; i += 1) {
+      const slot = roomEvents.acquireSlot(player)
+      expect(slot).not.toBeNull()
+      slots.push(slot)
+    }
+    expect(roomEvents.acquireSlot(player)).toBeNull()
+    expect(roomEvents.streamsFor(player)).toBe(MAX_STREAMS_PER_PLAYER)
+
+    for (const s of slots) s?.release()
+    expect(roomEvents.streamsFor(player)).toBe(0)
+  })
+
+  it('trả suất thì mở lại được', () => {
+    const player = 'player-reopen'
+    const slots = []
+    for (let i = 0; i < MAX_STREAMS_PER_PLAYER; i += 1) slots.push(roomEvents.acquireSlot(player))
+    expect(roomEvents.acquireSlot(player)).toBeNull()
+
+    slots[0]?.release()
+    const again = roomEvents.acquireSlot(player)
+    expect(again).not.toBeNull()
+    again?.release()
+    for (const s of slots.slice(1)) s?.release()
+    expect(roomEvents.streamsFor(player)).toBe(0)
+  })
+
+  it('release gọi 2 lần chỉ trừ 1 suất (không âm)', () => {
+    const player = 'player-double-release'
+    const slot = roomEvents.acquireSlot(player)
+    expect(slot).not.toBeNull()
+
+    slot?.release()
+    slot?.release()
+    slot?.release()
+
+    expect(roomEvents.streamsFor(player)).toBe(0)
+    // Trần vẫn còn nguyên: mở lại đủ 3 suất được.
+    const slots = []
+    for (let i = 0; i < MAX_STREAMS_PER_PLAYER; i += 1) {
+      const s = roomEvents.acquireSlot(player)
+      expect(s).not.toBeNull()
+      slots.push(s)
+    }
+    for (const s of slots) s?.release()
+  })
+
+  it('trần tổng chặn dù mỗi người còn suất riêng', () => {
+    const opened = []
+    // Mở tới sát trần tổng bằng nhiều người chơi khác nhau.
+    let i = 0
+    while (roomEvents.streamCount() < MAX_STREAMS_TOTAL) {
+      const slot = roomEvents.acquireSlot(`bulk-player-${i}`)
+      if (slot === null) break
+      opened.push(slot)
+      i += 1
+      if (i > MAX_STREAMS_TOTAL + 10) break
+    }
+    expect(roomEvents.streamCount()).toBe(MAX_STREAMS_TOTAL)
+
+    // Người mới, chưa có suất nào, vẫn bị từ chối vì trần tổng.
+    expect(roomEvents.acquireSlot('brand-new-player')).toBeNull()
+
+    for (const s of opened) s.release()
+    expect(roomEvents.streamCount()).toBe(0)
+    // Sau khi giải phóng, người mới mở được.
+    const after = roomEvents.acquireSlot('brand-new-player')
+    expect(after).not.toBeNull()
+    after?.release()
+  })
+
+  it('hai người chơi khác nhau không tiêu suất của nhau', () => {
+    const a = []
+    for (let i = 0; i < MAX_STREAMS_PER_PLAYER; i += 1) a.push(roomEvents.acquireSlot('iso-a'))
+    expect(roomEvents.acquireSlot('iso-a')).toBeNull()
+
+    const b = roomEvents.acquireSlot('iso-b')
+    expect(b).not.toBeNull()
+
+    for (const s of a) s?.release()
+    b?.release()
+    expect(roomEvents.streamsFor('iso-a')).toBe(0)
+    expect(roomEvents.streamsFor('iso-b')).toBe(0)
   })
 })

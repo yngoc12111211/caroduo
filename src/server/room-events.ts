@@ -16,6 +16,13 @@
  * Nếu sau này chạy nhiều instance app sau load balancer thì emitter này chỉ
  * báo được trong instance nhận request. Lúc đó cần Redis pub/sub. Hiện tại
  * (1 container app) chưa cần, và ghi rõ ở đây để không ai tưởng nó scale ngang.
+ *
+ * ── Trần kết nối (chống giữ stream) ───────────────────────────────────────
+ * Mỗi stream SSE là MỘT request rồi giữ mở, nên rate limit "100 request/phút"
+ * KHÔNG chặn được việc mở nhiều kết nối — đo 2026-12-02: một cookie mở được 98
+ * stream cùng lúc, và mỗi phút lại mở thêm được 100. Mỗi stream giữ 1 timer
+ * heartbeat + 1 listener + 1 ReadableStream, nên không có trần là rò rỉ tài
+ * nguyên. Vì vậy đếm số stream đang mở theo playerId và theo tổng toàn server.
  */
 
 import { EventEmitter } from 'node:events'
@@ -28,10 +35,31 @@ export interface RoomChange {
   readonly atMs: number
 }
 
+/**
+ * Trần số stream SSE đồng thời cho MỘT người chơi.
+ *
+ * Người thật chỉ cần đúng 1: họ chỉ ở một màn hình kết quả. Để 3 cho trường hợp
+ * mở nhiều tab sau khi ván xong (đấu lại nhiều phòng). Vượt trần ⇒ 429.
+ */
+export const MAX_STREAMS_PER_PLAYER = 3
+
+/**
+ * Trần tổng số stream SSE toàn server.
+ *
+ * Mỗi stream ≈ vài chục KB (ReadableStream + timer + closure). 500 stream là
+ * mức an toàn cho VPS 2GB; vượt thì từ chối thay vì để container tự chết vì
+ * hết RAM — từ chối 1 tab là hỏng nhẹ, hết RAM là hỏng toàn bộ.
+ */
+export const MAX_STREAMS_TOTAL = 500
+
 class RoomEvents {
   // 0 = không giới hạn listener: mỗi tab đang chờ là 1 listener, phòng đông
   // có thể vượt mặc định 10 và in warning vô ích.
   private readonly emitter = new EventEmitter().setMaxListeners(0)
+
+  /** Số stream đang mở của từng playerId. */
+  private readonly perPlayer = new Map<string, number>()
+  private total = 0
 
   /** Báo mọi subscriber của phòng này. Không throw nếu không ai nghe. */
   notify(change: RoomChange): void {
@@ -46,9 +74,48 @@ class RoomEvents {
     }
   }
 
+  /**
+   * Giữ một "suất" stream cho người chơi. Trả `null` khi vượt trần.
+   *
+   * Phải gọi TRƯỚC khi tạo timer/subscriber, và PHẢI gọi hàm `release` trả về
+   * đúng một lần khi stream đóng — nếu không suất sẽ bị giữ mãi và người chơi
+   * đó vĩnh viễn không mở lại được (rò rỉ ngược).
+   */
+  acquireSlot(playerId: string): { release: () => void } | null {
+    const current = this.perPlayer.get(playerId) ?? 0
+    if (current >= MAX_STREAMS_PER_PLAYER) return null
+    if (this.total >= MAX_STREAMS_TOTAL) return null
+
+    this.perPlayer.set(playerId, current + 1)
+    this.total += 1
+
+    let released = false
+    return {
+      release: () => {
+        // Gọi 2 lần (vd abort + cancel cùng bắn) không được trừ 2 lần.
+        if (released) return
+        released = true
+        const now = this.perPlayer.get(playerId)
+        if (now === undefined || now <= 1) this.perPlayer.delete(playerId)
+        else this.perPlayer.set(playerId, now - 1)
+        this.total = Math.max(0, this.total - 1)
+      },
+    }
+  }
+
   /** Test helper — số listener hiện có cho một phòng (kiểm rò rỉ). */
   listenerCount(code: string): number {
     return this.emitter.listenerCount(code)
+  }
+
+  /** Test helper — số stream đang mở của một người chơi. */
+  streamsFor(playerId: string): number {
+    return this.perPlayer.get(playerId) ?? 0
+  }
+
+  /** Test helper — tổng số stream đang mở. */
+  streamCount(): number {
+    return this.total
   }
 }
 
