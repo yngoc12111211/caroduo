@@ -1,22 +1,21 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-01 (theo trạng thái sau commit `bc33a1d`).
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-01.
 
 ## Trạng thái nhanh (tham khảo)
 
 - `pnpm.cmd verify`: **108 file / 1319 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
 - Docker `app`/`ws` đã rebuild/recreate với code mới; E2E qua Caddy (`https://localhost`, bỏ qua TLS tự ký): `scripts/e2e-pages.mjs` 30/30, `scripts/health-check.mjs` 4/4, `scripts/check-alerts.mjs` exit 0.
-- Git: branch `main`, có commit local (gần nhất `bc33a1d T3: enforce 1 WS connection per player ID`), **chưa có remote** (`git remote -v` trống) nên chưa push.
+- Git: `main` đang track `origin/main` tại `git@github.com:yngoc12111211/caroduo.git`; đã push đến HEAD hiện tại.
 
 ---
 
 ## 1) Git / Remote (bắt buộc nếu muốn backup/publish)
 
-- [ ] Nếu đã có repo remote (GitHub/GitLab/...):
-  - `git remote add origin <url>` (nếu chưa có)
-  - `git push -u origin main`
-- [ ] Nếu chưa có remote: tạo repo rồi mới push.
-- Ghi chú: hiện **không có remote** trong repo; mọi commit chỉ nằm local.
+- [x] Repo remote đã cấu hình và đã push `main`.
+  - Remote: `git@github.com:yngoc12111211/caroduo.git` (https://github.com/yngoc12111211/caroduo)
+  - Branch tracking: `main...origin/main`
+- [ ] (Tùy chọn) Thêm remote HTTPS/backup khác nếu cần.
 
 ---
 
@@ -44,7 +43,7 @@ Trong `package.json`:
   node scripts/capacity-probe.mjs wss://<domain>/ws 200 30 https://<domain>
   ```
 - [ ] Điều chỉnh `TARGET`, `DURATION_S` theo mục tiêu; ghi lại: tỷ lệ kết nối thành công, RTT ping (p50/p95/p99), số disconnect/bất thường.
-- [ ] Lưu kết quả vào artifact ghi chú (ví dụ `_vibekitvn-output/implementation-artifacts/` hoặc nơi team thống nhất).
+- [ ] Lưu kết quả vào artifact ghi chú. Có sẵn template: `_vibekitvn-output/implementation-artifacts/aq1-capacity-probe-template.md`.
 
 ### AQ2 — RTT Singapore → Việt Nam (chưa đo thật)
 
@@ -54,7 +53,7 @@ Trong `package.json`:
   node scripts/rtt-probe.mjs https://<domain> wss://<domain>/ws 10
   ```
 - [ ] Ghi lại p50/p95/p99 cho HTTP `/health`, WS ping/pong và phần round-trip move nếu script có thực hiện (theo output thực tế).
-- [ ] Lưu kết quả cùng nơi với AQ1 hoặc file riêng có ngày.
+- [ ] Lưu kết quả cùng nơi với AQ1 hoặc file riêng có ngày. Có sẵn template: `_vibekitvn-output/implementation-artifacts/aq2-rtt-probe-template.md`.
 
 ---
 
@@ -71,7 +70,7 @@ Trong `package.json`:
 
 - [ ] Lên kế hoạch test: số người, tiêu chí “người trung bình”, cách ghi nhận kết quả (ván thắng/thua/hòa theo rule set phù hợp).
 - [ ] Mục tiêu PRD: AI “vừa” **40–60% thắng trước người trung bình thật** (scrimmage trong repo chỉ là proxy).
-- [ ] Cập nhật artifact/sprint status khi có số liệu chính thức.
+- [ ] Cập nhật artifact/sprint status khi có số liệu chính thức. Có sẵn template: `_vibekitvn-output/implementation-artifacts/f12-ai-winrate-human-template.md`.
 
 ---
 
@@ -84,7 +83,7 @@ Trong `package.json`:
 
 ## 7) Checklist nhanh (tick khi xong)
 
-- [ ] Remote + push `main`
+- [x] Remote + push `main`
 - [ ] Domain + DNS + Caddy/domain thật (B2)
 - [ ] AQ1 hoàn tất, kết quả đã lưu
 - [ ] AQ2 hoàn tất, kết quả đã lưu
