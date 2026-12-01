@@ -8,7 +8,26 @@
  * CÙNG PHÒNG và đổi bên. Sau đó reload để SSR hydrate ván mới.
  *
  * Hai người có thể bấm gần như cùng lúc ⇒ endpoint idempotent (trả ván đang
- * chơi thay vì tạo ván thứ hai). Poll GET mỗi 2s để người kia cũng tự chuyển.
+ * chơi thay vì tạo ván thứ hai).
+ *
+ * ── Vì sao không poll, mà mở SSE ──────────────────────────────────────────
+ * Bản trước poll `GET .../rematch` mỗi 2 giây. Đo 2026-12-02: mỗi tab ở màn
+ * hình kết quả phát sinh **30 request/phút** chỉ để chờ. Với 200 người chơi
+ * trong một sự kiện (chung một IP), con số đó chạm trần rate limit ngay.
+ *
+ * Nay tab chờ mở MỘT kết nối `GET .../events` (SSE) và server đẩy sự kiện khi
+ * có ván mới. Đang chờ tốn 0 request; chỉ 1 kết nối HTTP giữ mở.
+ *
+ * ── Có đường lùi khi SSE bị chặn ──────────────────────────────────────────
+ * Đo 2026-12-02: một số proxy/CDN (Cloudflare Quick Tunnel, một số corporate
+ * proxy) đệm hoặc cắt stream SSE. Khi đó tab chờ sẽ im lặng mãi và người dùng
+ * tưởng nút hỏng. Vì vậy:
+ *   - SSE im lặng > 60s (server ping mỗi 25s) ⇒ coi là chết
+ *   - `EventSource` đóng hẳn (readyState CLOSED) ⇒ coi là chết
+ *   - Chết ⇒ chuyển sang **poll chậm 30s** (2 request/phút, không phải 30)
+ *
+ * Như vậy hạ tầng tốt thì gần 0 request, hạ tầng xấu vẫn hoạt động — thay vì
+ * đánh đổi một trong hai.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -19,28 +38,91 @@ export interface RematchButtonProps {
   readonly code: string
 }
 
+/** Server ping mỗi 25s; im lặng quá ngưỡng này nghĩa là stream đã chết. */
+const SSE_SILENCE_LIMIT_MS = 60_000
+/** Poll chậm khi SSE không dùng được — 2 request/phút, không phải 30. */
+const FALLBACK_POLL_MS = 30_000
+
 export function RematchButton({ code }: RematchButtonProps) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState('')
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const mounted = useRef(true)
+  const reloaded = useRef(false)
 
-  // Khi có ván mới (người kia bấm), tự tải lại — không bắt họ bấm cùng.
+  // Đối thủ bấm "Đấu lại" ⇒ server phát sự kiện qua SSE ⇒ tab này tự tải lại.
+  // Đang chờ = 0 request (khác hẳn 30 request/phút của bản poll cũ).
   useEffect(() => {
-    const poll = async (): Promise<void> => {
-      try {
-        const response = await fetch(`/api/rooms/${code}/rematch`, { cache: 'no-store' })
-        if (!response.ok) return
-        const body = (await response.json()) as { status?: string }
-        if (body.status === 'playing') {
-          window.location.reload()
+    mounted.current = true
+    reloaded.current = false
+
+    const reloadOnce = (): void => {
+      if (reloaded.current) return
+      reloaded.current = true
+      window.location.reload()
+    }
+
+    let source: EventSource | null = null
+    let silenceTimer: ReturnType<typeof setTimeout> | null = null
+    let fallbackTimer: ReturnType<typeof setInterval> | null = null
+    let disposed = false
+
+    /** Poll chậm — chỉ dùng khi SSE không khả dụng. Không bật lại SSE. */
+    const startFallback = (): void => {
+      if (disposed || fallbackTimer !== null) return
+      source?.close()
+      source = null
+      const poll = async (): Promise<void> => {
+        try {
+          const response = await fetch(`/api/rooms/${code}/rematch`, { cache: 'no-store' })
+          if (!response.ok) return
+          const body = (await response.json()) as { status?: string }
+          if (body.status === 'playing') reloadOnce()
+        } catch {
+          // Poll là lưới an toàn — lỗi mạng không làm hỏng màn hình kết quả.
         }
-      } catch {
-        // Poll là tiện ích — lỗi mạng không làm hỏng màn hình kết quả.
+      }
+      fallbackTimer = setInterval(() => void poll(), FALLBACK_POLL_MS)
+    }
+
+    const armSilenceTimer = (): void => {
+      if (silenceTimer !== null) clearTimeout(silenceTimer)
+      silenceTimer = setTimeout(startFallback, SSE_SILENCE_LIMIT_MS)
+    }
+
+    try {
+      source = new EventSource(`/api/rooms/${code}/events`)
+    } catch {
+      // Trình duyệt cổ bịt chặn EventSource ⇒ dùng poll chậm ngay.
+      startFallback()
+      return () => {
+        disposed = true
       }
     }
-    timerRef.current = setInterval(() => void poll(), 2000)
+
+    const onRoomChanged = (): void => reloadOnce()
+
+    // Mọi frame (kể cả `: ping` heartbeat) chứng minh stream còn sống.
+    const onAnyMessage = (): void => armSilenceTimer()
+
+    source.addEventListener('room_changed', onRoomChanged)
+    source.addEventListener('message', onAnyMessage)
+    source.addEventListener('open', () => armSilenceTimer())
+
+    source.addEventListener('error', () => {
+      // CLOSED = trình duyệt bỏ cuộc, không tự nối lại ⇒ sang poll chậm.
+      if (source?.readyState === EventSource.CLOSED) startFallback()
+    })
+
+    armSilenceTimer()
+
     return () => {
-      if (timerRef.current !== null) clearInterval(timerRef.current)
+      disposed = true
+      mounted.current = false
+      if (silenceTimer !== null) clearTimeout(silenceTimer)
+      if (fallbackTimer !== null) clearInterval(fallbackTimer)
+      source?.removeEventListener('room_changed', onRoomChanged)
+      source?.removeEventListener('message', onAnyMessage)
+      source?.close()
     }
   }, [code])
 
@@ -69,6 +151,7 @@ export function RematchButton({ code }: RematchButtonProps) {
       setMessage(body.created === true ? 'Ván mới đã tạo — đổi bên đi trước.' : 'Đang vào ván mới…')
       window.location.reload()
     } catch {
+      if (!mounted.current) return
       setPhase('error')
       setMessage('Không kết nối được máy chủ. Thử lại sau.')
     }

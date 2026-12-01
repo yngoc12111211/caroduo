@@ -183,7 +183,7 @@ metrics:
   nfr_o2: 'implemented 2026-11-30 — client+server error tracking, sanitize, anonymous ID, bounded 20/min, E2E regression green'
   nfr_a5: 'implemented 2026-11-30 — black stones have inner dot (shape, not color only), consistent on board/preview/rules page'
   nfr_o4: 'implemented 2026-11-30 — hourly WCM recompute job from games, idempotent, transactional, real Docker run 91 trận'
-  nfr_s3: 'implemented 2026-11-30 — HTTP 100 req/min/IP in Next middleware, 429+Retry-After, loopback/private exempt, unknown fail-closed'
+  nfr_s3: 'implemented 2026-11-30 — HTTP rate limit in Next middleware, 429+Retry-After, loopback/private exempt, unknown fail-closed; REDESIGNED 2026-12-02 → 2 lớp: playerId 100 req/phút (điều tiết thật, 200 người chung IP vẫn chơi được) + IP 1200 req/phút (trần chống flood); XFF lấy phần tử CUỐI (chống spoof) + TRUSTED_PROXY_HOPS cho CDN'
   t3_idle_timeout: 'implemented 2026-11-30 — WS idle timeout 5min (4008), 1 WS/playerId replace, client 60s ping keepalive, leaderboard cache 5min invalidated on record'
   migrations_applied: 12
   e2e_pages: '30/30'

@@ -67,11 +67,64 @@ describe('IpRateLimiter', () => {
 })
 
 describe('clientIp', () => {
-  it('ưu tiên phần tử đầu của X-Forwarded-For', () => {
+  it('lấy phần tử CUỐI của X-Forwarded-For (proxy gần nhất ghi, client không bịa được)', () => {
+    // `203.0.113.1` là giá trị client tự gửi ⇒ KHÔNG được tin. Caddy nối IP
+    // thật vào cuối. Lấy phần tử đầu = tự mở cửa cho spam đổi bucket.
     const req = new Request('https://x.test', {
       headers: { 'x-forwarded-for': '203.0.113.1, 10.0.0.1' },
     })
-    expect(clientIp(req)).toBe('203.0.113.1')
+    expect(clientIp(req)).toBe('10.0.0.1')
+  })
+
+  it('XFF một phần tử thì lấy chính nó', () => {
+    const req = new Request('https://x.test', { headers: { 'x-forwarded-for': '203.0.113.9' } })
+    expect(clientIp(req)).toBe('203.0.113.9')
+  })
+
+  it('bỏ phần tử rỗng/khoảng trắng trong XFF', () => {
+    const req = new Request('https://x.test', {
+      headers: { 'x-forwarded-for': '1.1.1.1,  , 2.2.2.2 ,' },
+    })
+    expect(clientIp(req)).toBe('2.2.2.2')
+  })
+
+  it('TRUSTED_PROXY_HOPS=1 lùi thêm 1 hop khi có CDN phía trước', () => {
+    const req = new Request('https://x.test', {
+      headers: { 'x-forwarded-for': '203.0.113.5, 172.70.1.1' },
+    })
+    process.env.TRUSTED_PROXY_HOPS = '1'
+    try {
+      // Cloudflare thêm `172.70.1.1` ở cuối ⇒ IP thật là phần tử trước đó.
+      expect(clientIp(req)).toBe('203.0.113.5')
+    } finally {
+      delete process.env.TRUSTED_PROXY_HOPS
+    }
+  })
+
+  it('TRUSTED_PROXY_HOPS rác/số âm ⇒ coi như 0 (an toàn)', () => {
+    const req = new Request('https://x.test', {
+      headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' },
+    })
+    for (const bad of ['abc', '-1', '']) {
+      process.env.TRUSTED_PROXY_HOPS = bad
+      try {
+        expect(clientIp(req)).toBe('10.0.0.1')
+      } finally {
+        delete process.env.TRUSTED_PROXY_HOPS
+      }
+    }
+  })
+
+  it('TRUSTED_PROXY_HOPS lớn hơn số phần tử ⇒ kẹp về phần tử đầu', () => {
+    const req = new Request('https://x.test', {
+      headers: { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' },
+    })
+    process.env.TRUSTED_PROXY_HOPS = '99'
+    try {
+      expect(clientIp(req)).toBe('203.0.113.5')
+    } finally {
+      delete process.env.TRUSTED_PROXY_HOPS
+    }
   })
 
   it('fallback x-real-ip rồi unknown', () => {

@@ -1,0 +1,97 @@
+/**
+ * E2E: rate limit 2 lớp.
+ *
+ *   node scripts/e2e-rate-limit.mjs https://domain
+ *
+ * Kiểm 3 điều:
+ *  1. MỘT người spam 105 request ⇒ bị 429 ở khoảng request 101 (lớp người chơi)
+ *  2. Người KHÁC (cookie riêng) vẫn vào được bình thường (không bị lây)
+ *  3. 429 có `Retry-After` + `Cache-Control: no-store`
+ */
+
+const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
+
+let pass = 0
+let fail = 0
+function check(ok, label, detail) {
+  if (ok) {
+    pass += 1
+    console.log(`  ✓ ${label}`)
+  } else {
+    fail += 1
+    console.log(`  ✗ ${label}${detail === undefined ? '' : ` — ${detail}`}`)
+  }
+}
+
+const cookieOf = (res) =>
+  (res.headers.getSetCookie?.() ?? []).map((r) => r.split(';')[0]).join('; ')
+
+async function newPlayer() {
+  const res = await fetch(`${BASE}/api/session`)
+  return { cookie: cookieOf(res) }
+}
+
+async function main() {
+  console.log(`E2E rate limit trên ${BASE}\n`)
+
+  const spammer = await newPlayer()
+  const innocent = await newPlayer()
+
+  console.log('1. Một người bắn 108 request liên tiếp')
+  let firstBlockedAt = null
+  let retryAfter = null
+  let cacheControl = null
+  let blocked = 0
+
+  for (let i = 1; i <= 108; i += 1) {
+    const res = await fetch(`${BASE}/api/rooms?probe=${i}`, {
+      headers: { cookie: spammer.cookie },
+      redirect: 'manual',
+    })
+    if (res.status === 429) {
+      blocked += 1
+      if (firstBlockedAt === null) {
+        firstBlockedAt = i
+        retryAfter = res.headers.get('retry-after')
+        cacheControl = res.headers.get('cache-control')
+      }
+    }
+  }
+
+  check(firstBlockedAt !== null, 'bị chặn sau khi vượt quota', `không bị chặn lần nào`)
+  if (firstBlockedAt !== null) {
+    // Cho phép 95..110 vì có request do trình duyệt/proxy phát sinh thêm.
+    check(
+      firstBlockedAt >= 95 && firstBlockedAt <= 110,
+      `chặn đúng khoảng quota (lần đầu ở request ${firstBlockedAt}, kỳ vọng ~101)`,
+    )
+    check(/^\d+$/.test(retryAfter ?? ''), '429 có Retry-After số giây', retryAfter ?? '(null)')
+    check(
+      (cacheControl ?? '').includes('no-store'),
+      '429 có Cache-Control: no-store',
+      cacheControl ?? '(null)',
+    )
+    console.log(`     (tổng ${blocked} request bị chặn)`)
+
+    console.log('\n2. Người khác KHÔNG bị lây')
+    const other = await fetch(`${BASE}/api/rooms?other=1`, {
+      headers: { cookie: innocent.cookie },
+      redirect: 'manual',
+    })
+    check(other.status !== 429, 'người chơi khác vẫn vào được', String(other.status))
+  }
+
+  console.log('\n3. Không cookie vẫn bị đếm (không lách được bằng xoá cookie)')
+  // Mỗi request không cookie được cấp ID mới ⇒ không bị chặn theo người,
+  // nhưng KHÔNG được trả 429 oan cho người dùng thật mở lần đầu.
+  const anon = await fetch(`${BASE}/join`, { redirect: 'manual' })
+  check(anon.status !== 429, 'khách mới vào lần đầu không bị chặn', String(anon.status))
+
+  console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} pass, ${fail} fail`)
+  if (fail > 0) process.exit(1)
+}
+
+main().catch((e) => {
+  console.error('CRASH', e.message)
+  process.exit(1)
+})

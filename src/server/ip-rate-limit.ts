@@ -1,8 +1,14 @@
 /**
- * NFR-S3 — rate limit HTTP theo IP: 100 request / phút / IP.
+ * Rate limit 2 lớp — NFR-S3.
  *
- * Middleware Next.js gọi `checkIpRateLimit` cho mọi request (trừ static đã bị
- * matcher loại). In-memory, bounded — cùng tư duy với `ErrorReportLimiter`.
+ * ── Lớp 1: theo NGƯỜI CHƠI (100 request/phút) ──────────────────────────────
+ * Đây là lớp điều tiết thật. Khoá theo playerId ẩn danh (cookie HMAC) nên 200
+ * người dùng chung một IP vẫn có 200 cửa sổ riêng — đúng tình huống "200 người
+ * cùng quán cà phê / lớp học / sự kiện".
+ *
+ * ── Lớp 2: theo IP (1200 request/phút) ────────────────────────────────────
+ * Chỉ để chặn flood thô. Đặt cao để không bao giờ là giới hạn của người dùng
+ * thật. Xem giải thích dài trong `shared/rate-limit.ts`.
  *
  * ── Vì sao ở middleware, không ở Caddy ────────────────────────────────────
  * Caddy standard (`caddy:2-alpine`) không có module rate_limit built-in; plugin
@@ -10,14 +16,14 @@
  * chạy cùng code.
  *
  * ── Bounded ────────────────────────────────────────────────────────────────
- * Map có tối đa `MAX_TRACKED_IPS` key. Khi đầy, xóa key cũ nhất (FIFO theo
- * insertion). Attacker spam nhiều IP khác nhau sẽ tự xoay key — chấp nhận được
+ * Map có tối đa `MAX_TRACKED_KEYS` key. Khi đầy, xóa key cũ nhất (FIFO theo
+ * insertion). Attacker spam nhiều khoá khác nhau sẽ tự xoay key — chấp nhận được
  * trên VPS nhỏ; mục tiêu là chặn flood rõ ràng, không phải hệ thống anti-DDoS.
  */
 
-import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS } from '../shared/rate-limit'
+import { IP_RATE_LIMIT, IP_RATE_WINDOW_MS, PLAYER_RATE_LIMIT } from '../shared/rate-limit'
 
-const MAX_TRACKED_IPS = 10_000
+const MAX_TRACKED_KEYS = 10_000
 
 export interface IpRateStatus {
   readonly limited: boolean
@@ -31,7 +37,7 @@ export class IpRateLimiter {
   constructor(
     private readonly windowMs: number = IP_RATE_WINDOW_MS,
     private readonly max: number = IP_RATE_LIMIT,
-    private readonly maxTracked: number = MAX_TRACKED_IPS,
+    private readonly maxTracked: number = MAX_TRACKED_KEYS,
   ) {}
 
   check(ip: string, nowMs: number = Date.now()): IpRateStatus {
@@ -65,16 +71,69 @@ export class IpRateLimiter {
 
 export const ipRateLimiter = new IpRateLimiter()
 
-/** Trích IP client từ request. Caddy/proxy đặt X-Forwarded-For. */
+/**
+ * Lớp điều tiết theo NGƯỜI CHƠI — cửa sổ riêng cho mỗi playerId.
+ *
+ * Dùng CÙNG class limiter nhưng khoá là playerId. Hai instance tách biệt để
+ * quota người chơi không lẫn với trần chống flood theo IP.
+ */
+export const playerRateLimiter = new IpRateLimiter(
+  IP_RATE_WINDOW_MS,
+  PLAYER_RATE_LIMIT,
+  MAX_TRACKED_KEYS,
+)
+
+/**
+ * Trích IP client từ request.
+ *
+ * ── Vì sao lấy phần tử CUỐI, không phải ĐẦU ────────────────────────────────
+ * `X-Forwarded-For` là danh sách được các proxy NỐI THÊM: `client, proxy1, proxy2`.
+ * Phần tử đầu do CLIENT tự gửi nên ai cũng bịa được ⇒ dùng nó để rate limit là
+ * tự mở cửa: kẻ spam chỉ cần đổi `X-Forwarded-For: 10.0.0.<n>` mỗi request là
+ * mỗi request rơi vào bucket mới, và vì IP private còn được miễn NFR-S3 nên
+ * limit biến mất hoàn toàn (đã kiểm chứng bằng script 2026-12-02).
+ *
+ * Phần tử CUỐI là IP do proxy GẦN NHẤT (Caddy của mình) ghi vào — client không
+ * chạm tới được khi Caddy là hop cuối. Đây là nguồn tin cậy duy nhất.
+ *
+ * Đánh đổi: nếu deploy sau CDN (Cloudflare) thì phần tử cuối là IP của CDN ⇒
+ * mọi người chung 1 bucket. Trường hợp đó set `TRUSTED_PROXY_HOPS=<n>` để lùi
+ * thêm n hop về phía trái (xem `trustedHopIndex`).
+ */
 export function clientIp(request: Request): string {
   const xff = request.headers.get('x-forwarded-for')
   if (xff !== null) {
-    const first = xff.split(',')[0]?.trim()
-    if (first !== undefined && first.length > 0) return first
+    const parts = xff
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0)
+    if (parts.length > 0) {
+      const hops = trustedProxyHops()
+      // hops = 0 (mặc định, Caddy là hop cuối) ⇒ lấy phần tử cuối.
+      const index = Math.max(0, parts.length - 1 - hops)
+      return parts[index] ?? 'unknown'
+    }
   }
   const real = request.headers.get('x-real-ip')?.trim()
   if (real !== undefined && real.length > 0) return real
   return 'unknown'
+}
+
+/**
+ * Số proxy TIN CẬY đứng sau (phía phải) ngoài Caddy của mình.
+ *
+ * `TRUSTED_PROXY_HOPS=0` (mặc định): Caddy là hop cuối ⇒ lấy phần tử cuối XFF.
+ * `TRUSTED_PROXY_HOPS=1`: có thêm Cloudflare/CDN ⇒ lấy phần tử áp chót.
+ *
+ * Sai cấu hình thì hoặc gom mọi người vào 1 bucket (an toàn, dễ thấy 429), hoặc
+ * tin IP client bịa (nguy hiểm). Vì vậy giá trị mặc định là 0 — an toàn nhất.
+ */
+function trustedProxyHops(): number {
+  const raw = process.env.TRUSTED_PROXY_HOPS
+  if (raw === undefined) return 0
+  const parsed = Number.parseInt(raw, 10)
+  if (!Number.isFinite(parsed) || parsed < 0) return 0
+  return Math.min(parsed, 8)
 }
 
 /**

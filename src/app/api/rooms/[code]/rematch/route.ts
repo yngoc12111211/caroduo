@@ -14,6 +14,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getDb } from '../../../../../server/db/pool'
 import { withMetrics } from '../../../../../server/repo/metrics-wrap'
 import { createRematch, rematchStatus } from '../../../../../server/repo/rematch'
+import { roomEvents } from '../../../../../server/room-events'
 import { PLAYER_HEADER } from '../../../../../server/session'
 import { isValidCode } from '../../../../../shared/join-code'
 
@@ -45,6 +46,12 @@ async function postRoomRematch(
         { error: outcome.error },
         { status: ERROR_STATUS[outcome.error] ?? 500 },
       )
+    }
+    // Báo mọi tab đang chờ ở phòng này biết có ván mới ⇒ chúng tự tải lại.
+    // Nhờ vậy client KHÔNG cần poll `GET .../rematch` mỗi 2s nữa (30
+    // request/phút/tab — đo 2026-12-02, phá NFR-S3 khi đông người).
+    if (outcome.result.created) {
+      roomEvents.notify({ code, reason: 'rematch_created', atMs: Date.now() })
     }
     return NextResponse.json(outcome.result, { status: outcome.result.created ? 201 : 200 })
   } catch (err) {

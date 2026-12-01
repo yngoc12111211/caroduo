@@ -302,16 +302,64 @@ Mọi event nghiệp vụ (`room.created`, `room.joined`, `game.started`,
 
 ---
 
-### Rate limit HTTP theo IP (NFR-S3)
+### Rate limit HTTP — 2 lớp (NFR-S3)
 
-Middleware app chặn **100 request/phút/IP** (trả `429` + `Retry-After`). Đếm theo
-`X-Forwarded-For` phần tử đầu (Caddy đặt). `/health` và `/metrics` được miễn để
-monitor/alert không tự khóa mình; loopback (`127.0.0.1`, `::1`) được miễn cho E2E/
-probe cùng host. IP `unknown` **không** miễn (fail closed).
+Middleware app có **2 lớp**, cố ý khác nhau:
 
-Không cần cấu hình thêm. Nếu deploy sau proxy khác Caddy, đảm bảo proxy set
-`X-Forwarded-For` đúng — nếu không, mọi request có thể bị gom vào một IP và bị
-429 (noisy nhưng an toàn hơn tắt bảo vệ).
+| Lớp | Khoá | Ngưỡng | Mục đích |
+|---|---|---|---|
+| Người chơi | `playerId` (cookie HMAC) | **100 request/phút** | Điều tiết người dùng thật |
+| IP | IP client | **1200 request/phút** | Chỉ chặn flood thô |
+
+**Vì sao không còn "100 request/phút/IP":** PRD viết vậy, nhưng đo thực tế
+2026-12-02 cho thấy khoá theo IP phá sản phẩm ở đúng tình huống quan trọng nhất —
+200 người ngồi cùng một wifi (quán cà phê, lớp học, sự kiện) đi ra internet bằng
+**một IP công cộng**. Với ~5 request/phút/người, IP đó phát sinh ~1000 request/phút
+⇒ người thứ 20 trở đi nhận `429` dù không làm gì sai. Màn hình kết quả từng poll
+"Đấu lại" mỗi 2s (30 request/phút/tab) còn khiến việc này xảy ra với chỉ **3 người**.
+
+Vì vậy lớp điều tiết thật khoá theo `playerId` ẩn danh: một người không tiêu được
+quota của người khác, và 200 người chung IP vẫn có 200 cửa sổ riêng. Lớp IP giữ
+lại làm trần chống flood, đặt cao để **không bao giờ** là giới hạn của người dùng thật.
+
+**Bảo mật `X-Forwarded-For`:** lấy phần tử **CUỐI** (IP do proxy gần nhất ghi), không
+lấy phần tử đầu. Phần tử đầu do client tự gửi nên ai cũng bịa được — dùng nó là tự
+mở cửa cho spam đổi bucket (đã kiểm chứng khai thác được 2026-12-02). Nếu deploy sau
+CDN, set `TRUSTED_PROXY_HOPS=1` để lùi thêm 1 hop:
+
+```bash
+TRUSTED_PROXY_HOPS=1     # Cloudflare/CDN đứng trước Caddy
+```
+
+Sai cấu hình thì hoặc gom mọi người vào 1 bucket (thấy 429 ngay, an toàn), hoặc
+tin IP client bịa (nguy hiểm). Vì vậy mặc định là `0`.
+
+`/health` + `/metrics` miễn cả 2 lớp để monitor/alert không tự khoá mình. IP
+loopback/private được miễn lớp IP (E2E + probe cùng host); IP `unknown` **không**
+miễn (fail closed).
+
+**Kiểm chứng sau khi deploy:**
+
+```bash
+node scripts/e2e-rate-limit.mjs https://caroduo.com     # 6 assert
+node scripts/load-200.mjs https://caroduo.com wss://caroduo.com/ws 200
+```
+
+---
+
+### Màn hình kết quả — SSE thay polling
+
+Tab đang chờ "Đấu lại" **không poll** nữa. Nó mở `GET /api/rooms/<code>/events`
+(Server-Sent Events) và server đẩy sự kiện `room_changed` khi có ván mới. Đang chờ
+tốn 0 request thay vì 30 request/phút.
+
+Nếu proxy/CDN đệm hoặc cắt stream (một số corporate proxy, Cloudflare Quick Tunnel),
+client tự phát hiện: im lặng > 60s (server ping mỗi 25s) hoặc `EventSource` đóng hẳn
+⇒ chuyển sang **poll chậm 30s** (2 request/phút). Hạ tầng tốt thì gần 0 request, hạ
+tầng xấu vẫn hoạt động.
+
+Nếu thấy log Caddy nhiều `GET /api/rooms/.../events` bị đóng sớm, kiểm tra proxy có
+buffer response không — cần `X-Accel-Buffering: no` (app đã set) và tắt buffer ở CDN.
 
 ---
 
