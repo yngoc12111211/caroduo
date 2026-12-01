@@ -57,6 +57,14 @@ describe('AC1 — đủ title/description/image cho mọi trang', () => {
     expect(SITE_URL).toMatch(/^https:\/\//)
   })
 
+  it('SITE_URL ưu tiên PUBLIC_ORIGIN, rồi NEXT_PUBLIC_SITE_URL, rồi caroduo.com', () => {
+    // og:url/metadataBase sai host ⇒ crawler preview link mời thành localhost
+    // (bug 2026-12-01). SITE_URL phải theo đúng thứ tự ưu tiên này.
+    const expected =
+      process.env.PUBLIC_ORIGIN ?? process.env.NEXT_PUBLIC_SITE_URL ?? 'https://caroduo.com'
+    expect(SITE_URL).toBe(expected)
+  })
+
   it('không lộ UUID / trạng thái ván trong metadata', () => {
     for (const key of pages) {
       const json = JSON.stringify(ogMetadata(key))

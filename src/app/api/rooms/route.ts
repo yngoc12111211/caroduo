@@ -33,6 +33,7 @@ import {
   ROOM_RATE_WINDOW_SECONDS,
   retryAfterSeconds,
 } from '../../../shared/rate-limit'
+import { originFromHeaders } from '../../../shared/public-origin'
 import {
   DEFAULT_ROOM_SETTINGS,
   isImplementedSettings,
@@ -138,7 +139,13 @@ async function createRoomHandler(request: NextRequest) {
     logJson('info', LogEvent.ROOM_CREATED, {
       playerId, roomId: room.id, code: room.code, ...settings,
     })
-    const url = `${request.nextUrl.origin}/r/${room.code}`
+    // KHÔNG dùng `request.nextUrl.origin` — sau Caddy/tunnel nó trả host nội bộ
+    // `0.0.0.0:3000` và link mời gửi cho bạn bè sẽ mở không được (bug 2026-12-01).
+    const origin = originFromHeaders({
+      headers: request.headers,
+      requestOrigin: request.nextUrl.origin,
+    })
+    const url = `${origin}/r/${room.code}`
     return NextResponse.json({
       code: room.code,
       url,

@@ -8,7 +8,18 @@
 
 import type { Metadata } from 'next'
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://caroduo.com'
+/**
+ * Origin tuyệt đối dùng cho canonical/OG/sitemap.
+ *
+ * `PUBLIC_ORIGIN` thắng `NEXT_PUBLIC_SITE_URL`: khi chạy sau proxy ghi đè Host
+ * (tunnel/PaaS) người vận hành chỉ cần khai MỘT biến, và link chia sẻ lẫn thẻ
+ * preview đều trỏ đúng host — tránh cảnh `og:url = https://localhost` khiến
+ * crawler preview link mời thành localhost (bug gặp 2026-12-01).
+ */
+export const SITE_URL =
+  process.env.PUBLIC_ORIGIN ??
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  'https://caroduo.com'
 export const OG_IMAGE = '/og-cover.png'
 export const OG_IMAGE_WIDTH = 1200
 export const OG_IMAGE_HEIGHT = 630

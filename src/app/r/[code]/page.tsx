@@ -27,6 +27,7 @@ import { winningCellsFor } from '../../../server/repo/replay'
 import { buildRoomView, findFinishedGamePlayers, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
 import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
+import { originFromHeaders } from '../../../shared/public-origin'
 import { roomLabel } from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
 import type { RulesetId } from '../../../core/rules/types'
@@ -97,6 +98,10 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   const viewerId: string | null = verified.ok && verified.playerId !== null
     ? verified.playerId
     : null
+
+  // Link phòng phải trỏ host THẬT người chơi đang mở, không phải host nội bộ
+  // mà app bind (0.0.0.0:3000) — bug gặp 2026-12-01 khi chia sẻ qua tunnel/proxy.
+  const shareOrigin = originFromHeaders({ headers: headerList })
 
   if (view.kind === 'expired') {
     return (
@@ -277,7 +282,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
         {!isPlaying && (
           <input
             readOnly
-            value={`${process.env.NEXT_PUBLIC_SITE_URL ?? ''}/r/${view.room.code}`}
+            value={`${shareOrigin}/r/${view.room.code}`}
             aria-label="Link phòng"
             style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #c7d2c9', font: '400 14px system-ui, sans-serif' }}
           />
