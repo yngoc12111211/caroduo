@@ -163,6 +163,9 @@ export default async function HomePage() {
           <Link href="/rules" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
             Luật chơi →
           </Link>
+          <Link href="/how-to-play" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+            Cách chơi →
+          </Link>
           <Link href="/privacy" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
             Quyền riêng tư →
           </Link>

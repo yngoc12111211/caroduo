@@ -279,6 +279,20 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             Creator vào link trước ⇒ tự chiếm slot Đen; bạn vào sau ⇒ slot Trắng. */}
         {seat.canSeat ? <RoomSeat code={view.room.code} active /> : null}
 
+        {/*
+          Người mở link mời thường CHƯA từng chơi: họ không biết phải chạm hai
+          lần mới đặt được quân, và sẽ tưởng bàn bị treo. Nhắc ngay dưới bàn —
+          đúng chỗ mắt đang nhìn — thay vì bắt họ đi tìm trang hướng dẫn.
+        */}
+        {isPlaying && !isCorrespondence ? (
+          <p style={{ margin: 0, color: '#5c6b61', font: '400 13px/1.5 system-ui, sans-serif' }}>
+            Điện thoại: chạm 2 lần vào một ô (lần đầu xem trước, lần hai đặt quân).{' '}
+            <Link href="/how-to-play" style={{ color: '#1f7a3d', fontWeight: 600 }}>
+              Cách chơi
+            </Link>
+          </p>
+        ) : null}
+
         {!isPlaying && (
           <input
             readOnly

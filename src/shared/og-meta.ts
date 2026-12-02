@@ -58,6 +58,11 @@ export const OG_PAGES = {
     title: 'Xếp hạng tuần — CaroDuo',
     description: 'Top 50 người chơi caro theo số ván thắng mỗi tuần.',
   },
+  howToPlay: {
+    title: 'Cách chơi caro — hướng dẫn từng bước | CaroDuo',
+    description:
+      'Cách vào bàn trong 10 giây, cách đi một nước trên điện thoại (chạm 2 lần) và máy tính, khi nào thắng theo luật caro Việt Nam, và chuyện gì xảy ra khi mất mạng.',
+  },
   rules: {
     title: 'Luật chơi caro Việt Nam — CaroDuo',
     description:

@@ -192,6 +192,9 @@ export default function RulesPage() {
             Luật caro Việt Nam
           </h1>
           <p style={pStyle}>
+            Mới chơi lần đầu? <Link href="/how-to-play" style={{ color: '#1f7a3d', fontWeight: 600 }}>Xem hướng dẫn từng bước</Link> — bấm vào đâu, đi nước thế nào, khi nào thắng.
+          </p>
+          <p style={pStyle}>
             CaroDuo chơi đúng luật caro Việt Nam — điểm khác biệt lớn nhất là{' '}
             <strong>luật chặn hai đầu</strong>: một hàng 5 quân chỉ bị coi là thua khi{' '}
             <em>cả hai đầu</em> đều bị chặn. Dưới đây là toàn bộ luật, kèm ví dụ minh hoạ và

@@ -91,6 +91,25 @@ async function main() {
   assert(privacy.includes('dưới 18 tuổi'), '/privacy nêu chính sách người chưa thành niên')
   assert(!uuidPattern.test(privacy), '/privacy KHÔNG lộ UUID')
 
+  // 7. Trang hướng dẫn — SSR đủ nội dung, có số liệu đúng, không lộ UUID.
+  // Người mới vào từ link mời cần đọc được hướng dẫn mà KHÔNG chạy JS.
+  const guide = await (await fetch(`${BASE}/how-to-play`)).text()
+  assert(guide.includes('Cách chơi caro trên CaroDuo'), '/how-to-play render tiêu đề')
+  assert(guide.includes('chạm 2 lần'), '/how-to-play nói rõ chạm 2 lần trên điện thoại')
+  assert(guide.includes('1,5 giây'), '/how-to-play nêu đúng ngưỡng double-tap')
+  assert(guide.includes('15 giây'), '/how-to-play nêu đúng thời gian chờ ghép')
+  assert(guide.includes('60 giây'), '/how-to-play nêu đúng grace đối thủ rớt')
+  assert(guide.includes('chặn hai đầu') || guide.includes('cả hai đầu'), '/how-to-play giải thích luật chặn 2 đầu')
+  assert(guide.includes('id="moves"') && guide.includes('id="win"'), '/how-to-play có anchor để chia sẻ')
+  assert(guide.includes('"@type":"HowTo"'), '/how-to-play có JSON-LD HowTo')
+  assert(guide.includes('"@type":"FAQPage"'), '/how-to-play có JSON-LD FAQPage')
+  assert(!uuidPattern.test(guide), '/how-to-play KHÔNG lộ UUID')
+
+  // 8. Trang chủ và trang luật phải dẫn tới hướng dẫn — nếu không thì không ai tìm thấy.
+  assert(home.includes('/how-to-play'), 'trang chủ có link Cách chơi')
+  const rulesPage = await (await fetch(`${BASE}/rules`)).text()
+  assert(rulesPage.includes('/how-to-play'), '/rules dẫn tới trang hướng dẫn')
+
   console.log(`\n${pass} pass / ${fail} fail`)
   if (fail > 0) process.exit(1)
 }

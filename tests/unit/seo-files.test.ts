@@ -18,6 +18,7 @@ describe('sitemap', () => {
     const urls = entries.map((entry) => entry.url)
     expect(urls).toContain(`${SITE_URL}/`)
     expect(urls).toContain(`${SITE_URL}/rules`)
+    expect(urls).toContain(`${SITE_URL}/how-to-play`)
     expect(urls).toContain(`${SITE_URL}/privacy`)
   })
 

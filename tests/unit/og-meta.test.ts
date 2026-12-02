@@ -112,6 +112,7 @@ describe('AC3 — mỗi trang có title/description RIÊNG', () => {
       'board',
       'history',
       'home',
+      'howToPlay',
       'join',
       'leaderboard',
       'newRoom',
