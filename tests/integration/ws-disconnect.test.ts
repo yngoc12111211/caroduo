@@ -86,6 +86,24 @@ async function backdate(ms: number): Promise<void> {
   )
 }
 
+/**
+ * Chờ một giá trị "có dần" — ghi sổ kết thúc ván là fire-and-forget
+ * (`applyGameFinished` không `await`), nên assert ngay sau `game_over` sẽ flaky.
+ * Poll tối đa `timeoutMs`; hết giờ trả `null` để assert báo lỗi rõ ràng.
+ */
+async function waitForValue<T>(
+  read: () => Promise<T | null>,
+  timeoutMs = 2000,
+): Promise<T | null> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const value = await read()
+    if (value !== null) return value
+    if (Date.now() >= deadline) return null
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
 beforeEach(async () => {
   ctx = await freshDb()
   await migrate(ctx.db, MIGRATIONS_DIR)
@@ -186,6 +204,80 @@ describe('AC2 — claim thành công', () => {
         'SELECT status, end_reason FROM games LIMIT 1',
       )
       expect(rows[0]).toMatchObject({ status: 'black_win', end_reason: 'disconnect' })
+    } finally {
+      await close(a)
+    }
+  })
+
+  /**
+   * Hồi quy 2026-12-03 (bug #1) — thắng do đối thủ rớt KHÔNG được ghi sổ.
+   *
+   * `finishByDisconnect()` chỉ broadcast `game_over` rồi thôi; 3 lời gọi
+   * leaderboard/WCM/cờ bất thường chỉ tồn tại ở nhánh thắng 5 quân. Vì leaderboard
+   * KHÔNG có job backfill, số liệu đó mất vĩnh viễn ⇒ F-08 AC2 / F-18 AC4 hỏng.
+   *
+   * Ghi sổ là fire-and-forget nên phải chờ có điều kiện, không assert ngay.
+   */
+  it('claim thành công ⇒ cộng leaderboard_weekly + WCM (F-08 AC2)', async () => {
+    const a = await connect(A)
+    const b = await connect(B)
+    try {
+      await join(a)
+      await join(b)
+      const disconnected = waitFor(a, 'peer_disconnected')
+      await close(b)
+      await disconnected
+      await backdate(GRACE_MS + 500)
+
+      const over = waitFor(a, 'game_over')
+      send(a, { type: 'claim_win' })
+      await over
+
+      // A = Đen thắng ⇒ leaderboard tuần của A: 1 thắng.
+      const row = await waitForValue(async () => {
+        const { rows } = await ctx.db.query<{ wins: number; games: number }>(
+          'SELECT wins, games FROM leaderboard_weekly WHERE player_id = $1',
+          [A],
+        )
+        return rows[0] ?? null
+      })
+      expect(row).toMatchObject({ wins: 1, games: 1 })
+
+      const wcm = await waitForValue(async () => {
+        const { rows } = await ctx.db.query<{ matches: number }>(
+          'SELECT matches FROM wcm_daily',
+        )
+        return rows[0]?.matches ?? null
+      })
+      expect(wcm).toBe(1)
+    } finally {
+      await close(a)
+    }
+  })
+
+  it('claim thành công ⇒ đóng phòng (rooms.status = finished)', async () => {
+    const a = await connect(A)
+    const b = await connect(B)
+    try {
+      await join(a)
+      await join(b)
+      const disconnected = waitFor(a, 'peer_disconnected')
+      await close(b)
+      await disconnected
+      await backdate(GRACE_MS + 500)
+
+      const over = waitFor(a, 'game_over')
+      send(a, { type: 'claim_win' })
+      await over
+
+      const status = await waitForValue(async () => {
+        const { rows } = await ctx.db.query<{ status: string }>(
+          'SELECT status FROM rooms LIMIT 1',
+        )
+        const value = rows[0]?.status
+        return value === 'finished' ? value : null
+      })
+      expect(status).toBe('finished')
     } finally {
       await close(a)
     }

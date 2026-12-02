@@ -350,6 +350,32 @@ rỗng trong lúc đang ghi. Integration test
 (`tests/integration/wcm-backfill.test.ts`) kiểm thật trên PGlite: idempotent,
 loại AI, sửa ván bị sót, không đụng ngày ngoài cửa sổ.
 
+### F-03 AC4 — dọn phòng trống hết hạn
+
+Gateway đã tự gọi `expireStaleRooms` mỗi 10 phút trong process. Cron dưới đây là
+lưới thứ hai (gateway có thể đang restart, hoặc ai đó chạy app không kèm gateway)
+— và quan trọng hơn: nếu không có nó, phòng `waiting` bị bỏ hoang sẽ giữ mã
+phòng **vĩnh viễn** vì `idx_rooms_code_active` là partial index trên
+`status IN ('waiting','playing')`.
+
+```bash
+# /etc/cron.d/caroduo-rooms — mỗi 10 phút
+*/10 * * * * root cd /opt/caroduo && \
+  docker compose --profile tools run --rm jobs node scripts/rooms-job.mjs \
+    >>/var/log/caroduo/rooms-job.log 2>&1
+```
+
+Chạy tay để kiểm chứng (phải in `{"event":"rooms.expired","expired":N,…}` + exit 0):
+
+```bash
+docker compose --profile tools run --rm jobs node scripts/rooms-job.mjs
+# {"event":"rooms.expired","expired":3,"ts":"2026-12-03T..."}
+```
+
+Idempotent: chỉ đụng phòng `waiting` quá `expires_at` và **không có ván nào**.
+Phòng `playing` không bao giờ bị cắt giữa ván. Chạy lại lần hai trả `expired: 0`.
+Integration test: `tests/integration/game-finish.test.ts` (nhóm `expireStaleRooms`).
+
 **Kiểm chứng alerts:** chạy tay `node scripts/check-alerts.mjs https://caroduo.com`
 phải in `✓ Không có alert` + exit 0. Để thử đường dẫn alert, tạm đổi
 `ERROR_RATE_THRESHOLD` trong script thành `0` (mọi tỉ lệ >0 đều báo), chạy lại

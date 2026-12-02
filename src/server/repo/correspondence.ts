@@ -54,19 +54,38 @@ export async function joinCorrespondenceGame(
 /**
  * Kiểm tra một người có phải player trong ván correspondence không — REST route
  * dùng để chặn spectator gọi move (dù `commitMove` cũng đã kiểm NOT_A_PLAYER).
+ *
+ * ── Thứ tự chọn phòng phải KHỚP `findRoomForCode` ─────────────────────────
+ * Hàm này quyết định "route này có phục vụ mã đó không", còn `buildRoomView` mới
+ * là bên đọc ra phòng cụ thể. Nếu hai bên chọn KHÁC row thì route sẽ ghi nước đi
+ * vào một ván mà người dùng không nhìn thấy.
+ *
+ * Tình huống thật (2026-12-03): mã phòng được nhả khi phòng cũ `finished`, nên
+ * phòng MỚI (realtime, `waiting`) có thể dùng lại đúng mã đó. Bản trước chỉ lọc
+ * `mode='correspondence'` không xét trạng thái ⇒ trả `true` nhờ phòng correspondence
+ * CŨ, trong khi `buildRoomView` trả phòng realtime MỚI ⇒ REST `/moves` ghi được
+ * nước vào ván realtime đang chơi của người khác.
  */
 export async function isCorrespondenceRoom(db: Db, code: string): Promise<boolean> {
-  const { rows } = await db.query<{ code: string }>(
-    "SELECT code FROM rooms WHERE code = $1 AND mode = 'correspondence' LIMIT 1",
+  const { rows } = await db.query<{ mode: string }>(
+    `SELECT mode FROM rooms
+      WHERE code = $1
+        AND status IN ('waiting', 'playing', 'finished', 'expired')
+      ORDER BY CASE status WHEN 'playing' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
+               created_at DESC
+      LIMIT 1`,
     [code],
   )
-  return rows[0] !== undefined
+  return rows[0]?.mode === 'correspondence'
 }
 
 /** Chỉ đọc mode của phòng — route `/seat` dùng để chọn repo path đúng. */
 export async function findRoomMode(db: Db, code: string): Promise<PrivateRoomMode | null> {
   const { rows } = await db.query<{ mode: string }>(
-    "SELECT mode FROM rooms WHERE code = $1 AND status IN ('waiting', 'playing') LIMIT 1",
+    `SELECT mode FROM rooms
+      WHERE code = $1 AND status IN ('waiting', 'playing')
+      ORDER BY created_at DESC
+      LIMIT 1`,
     [code],
   )
   const mode = rows[0]?.mode

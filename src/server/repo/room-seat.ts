@@ -95,8 +95,12 @@ export async function seatAvailability(
   viewerId: string | null,
 ): Promise<SeatAvailability> {
   const { rows: rooms } = await db.query<{ id: string; status: string }>(
+    // `ORDER BY created_at DESC`: mã phòng được tái sử dụng sau khi phòng cũ
+    // 'finished'/'expired', nên phải lấy phòng MỚI NHẤT mang mã này.
     `SELECT id, status FROM rooms
-      WHERE code = $1 AND status IN ('waiting', 'playing') LIMIT 1`,
+      WHERE code = $1 AND status IN ('waiting', 'playing')
+      ORDER BY created_at DESC
+      LIMIT 1`,
     [code],
   )
   const room = rooms[0]
@@ -179,6 +183,7 @@ export async function joinRoomSeat(
   }>(
     `SELECT id, code, mode, status, created_by FROM rooms
       WHERE code = $1 AND mode = $2 AND status IN ('waiting', 'playing')
+      ORDER BY created_at DESC
       LIMIT 1`,
     [input.code, input.mode],
   )

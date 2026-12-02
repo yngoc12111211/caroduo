@@ -95,6 +95,22 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
   const [claimable, setClaimable] = useState(false)
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const socketRef = useRef<WebSocket | null>(null)
+  /**
+   * Đã nhận `game_over` — chốt một lần, không reload lặp.
+   *
+   * Bug #4 (sửa 2026-12-03): trước đây nhánh `game_over` chỉ tắt banner mất kết
+   * nối. Bàn vẫn NHẬN CHẠM (vì `interactive` chỉ phụ thuộc `myColor`/kết nối),
+   * và KHÔNG có màn hình kết quả — người chơi phải tự F5 mới thấy mình thắng,
+   * nên F-18 AC1/AC2 hỏng hoàn toàn ở đường realtime.
+   *
+   * Màn hình kết quả đúng nằm ở SSR `/r/[code]` (đọc `games.status` từ DB, tô ô
+   * thắng bằng engine ở server, có nút "Đấu lại" và rewarded hint). Client
+   * KHÔNG được tự dựng lại kết quả (I1: không import `core/`), nên cách đúng là
+   * tải lại trang một lần để server render. `reloadedRef` chặn vòng lặp.
+   */
+  const finishedRef = useRef(false)
+  /** Hiện banner "đang mở kết quả" trong lúc chờ `location.reload()`. */
+  const [finished, setFinished] = useState(false)
   /** Timer backoff đang chờ — hủy khi unmount hoặc reconnect ngay. */
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Hàm mở socket mới, gán bởi effect; `null` trước mount / sau unmount. */
@@ -133,6 +149,25 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
       attempt += 1
       clearRetry()
       retryTimerRef.current = setTimeout(open, delay)
+    }
+
+    /**
+     * Ván vừa kết thúc ⇒ tải lại trang MỘT lần để SSR render màn hình kết quả
+     * (bàn cuối + ô thắng + "Đấu lại"). Không tự dựng ở client: `core/` không
+     * được import ở đây (I1), và kết quả thật phải đọc từ `games.status` trong
+     * DB chứ không suy từ bàn (ván thắng do đối thủ rớt chỉ có vài nước).
+     */
+    const reloadForResult = () => {
+      if (finishedRef.current) return
+      finishedRef.current = true
+      setPeerGone(false)
+      setClaimable(false)
+      setFinished(true)
+      if (graceTimerRef.current !== null) {
+        clearTimeout(graceTimerRef.current)
+        graceTimerRef.current = null
+      }
+      window.location.reload()
     }
 
     const open = () => {
@@ -188,6 +223,9 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
           if (fresh !== undefined) {
             dispatch({ type: 'reset', serverState: fresh })
             dispatchConnection({ type: 'snapshot', moves: fresh.moves.length })
+            // Nước quyết định: server đã ghi xong, snapshot về với status kết
+            // thúc. Chuyển sang màn hình kết quả SSR (xem `finishedRef`).
+            if (fresh.status !== 'playing') reloadForResult()
           }
           return
         }
@@ -205,6 +243,8 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
         if (message.type === 'game_over') {
           setPeerGone(false)
           setClaimable(false)
+          // Kết quả (thắng 5 quân / hòa / đối thủ rớt) chỉ được render ở SSR.
+          reloadForResult()
           return
         }
         if (message.type === 'peer_disconnected') {
@@ -295,7 +335,7 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
   }, [code])
 
   const onPlace = useCallback((cell: Position) => {
-    if (myColor === null) return
+    if (myColor === null || finishedRef.current) return
     const socket = socketRef.current
     if (socket === null || socket.readyState !== WebSocket.OPEN) {
       dispatch({ type: 'reject', code: 'OFFLINE' })
@@ -341,13 +381,17 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
   }, [])
 
   const announcement = useMemo(() => {
+    if (finished) return 'Ván đã kết thúc, đang mở kết quả…'
     if (state.notice !== '') return state.notice
     if (state.pending !== null) return 'Đang gửi nước đi…'
     return undefined
-  }, [state.notice, state.pending])
+  }, [finished, state.notice, state.pending])
 
   return (
     <>
+      {finished ? (
+        <div style={bannerStyle} role="status">Ván đã kết thúc — đang mở kết quả…</div>
+      ) : null}
       {connection.phase === 'connecting' ? (
         <div style={bannerStyle} role="status">Đang kết nối…</div>
       ) : null}
@@ -407,7 +451,9 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
         state={state.serverState}
         pending={state.pending}
         pendingPlayer={state.pendingPlayer}
-        interactive={myColor !== null && connected}
+        // Ván đã xong ⇒ khoá bàn: server sẽ từ chối mọi nước đi (GAME_OVER), và
+        // quân mờ không bao giờ được xác nhận nên bàn sẽ "treo" cảm giác.
+        interactive={myColor !== null && connected && !finished && state.serverState.status === 'playing'}
         onPlace={onPlace}
         announcement={announcement}
         label={`Bàn phòng ${code}`}

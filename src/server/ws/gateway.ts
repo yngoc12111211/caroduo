@@ -30,9 +30,8 @@ import { RULESETS, type ImplementedRulesetId } from '../../core/rules/rulesets'
 import type { GameState, Position } from '../../shared/types'
 import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
-import { recordLeaderboardForGame } from '../repo/leaderboard'
-import { recordWcm } from '../repo/wcm'
-import { flagSuspiciousWinStreak } from '../repo/suspicious'
+import { applyGameFinished } from '../repo/game-finish'
+import { expireStaleRooms } from '../repo/rooms'
 import { recordRequest } from '../repo/metrics'
 import { LogEvent, logJson, maskIp } from '../log'
 import { installServerErrorTracking } from '../error-report'
@@ -224,6 +223,39 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
     })
   }
 
+  /**
+   * Ghi hệ quả của một ván ĐÃ kết thúc: leaderboard tuần + WCM + cờ bất thường
+   * + đóng phòng. Ủy quyền cho `applyGameFinished` (một cửa duy nhất, dùng
+   * chung với route REST của phòng đánh theo lượt).
+   *
+   * ── Vì sao phải là MỘT hàm ────────────────────────────────────────────────
+   * Trước 2026-12-03 ba lời gọi này chỉ tồn tại ở nhánh thắng 5 quân. Hai đường
+   * kết thúc còn lại — "Nhận thắng" (`claim_win`) và sweep 10 phút — chỉ
+   * broadcast `game_over` rồi thôi. Đo được: thắng do đối thủ rớt KHÔNG tăng
+   * `leaderboard_weekly`, và vì không có job backfill cho leaderboard nên số
+   * liệu đó mất vĩnh viễn (F-08 AC2 / F-18 AC4).
+   *
+   * Không `await` — kết quả ván không được phụ thuộc vào việc ghi số liệu.
+   */
+  function recordFinishedGame(
+    gameId: string,
+    winner: 'black' | 'white' | 'draw',
+    playerId: string | null,
+  ): void {
+    void applyGameFinished(deps.db, gameId, winner)
+      .then((effects) => {
+        if (effects.flags > 0) {
+          logEvent('suspicious.rapid_win_streak', {
+            level: 'warn', gameId, playerId,
+            extra: { flags: effects.flags },
+          })
+        }
+      })
+      .catch((err: unknown) => {
+        logError('applyGameFinished failed:', err instanceof Error ? err.message : String(err))
+      })
+  }
+
   /** Xử thắng cho người còn lại + broadcast `game_over` (claim hoặc sweep). */
   async function finishByDisconnect(
     code: string,
@@ -244,6 +276,8 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
     logEvent(LogEvent.GAME_ENDED, {
       gameId, code, extra: { reason: 'disconnect', winner },
     })
+    // Bug #1 (sửa 2026-12-03): nhánh này trước đây KHÔNG ghi leaderboard/WCM.
+    recordFinishedGame(gameId, winner, null)
   }
 
   // F-08 AC4 — sweep 10 phút. `unref` để không giữ process sống (1-1 shutdown).
@@ -255,12 +289,41 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           const code = [...gameIds.entries()]
             .find(([, id]) => id === outcome.gameId)?.[0]
           if (code !== undefined) await finishByDisconnect(code, outcome.winner, outcome.gameId)
-          else log('swept abandoned game without live room:', outcome.gameId)
+          else {
+            // Bug #1 nhánh 2 (sửa 2026-12-03): phòng không còn socket sống —
+            // điển hình là process vừa restart, registry rỗng. Trước đây nhánh
+            // này chỉ log rồi BỎ QUA, nên ván bị sweep cũng không vào
+            // leaderboard/WCM và phòng không bao giờ đóng (mã phòng giữ mãi).
+            // Không có gì để broadcast, nhưng ghi sổ + đóng phòng thì vẫn phải.
+            log('swept abandoned game without live room:', outcome.gameId)
+            recordFinishedGame(outcome.gameId, outcome.winner, null)
+          }
         }
       })
       .catch((err: unknown) => logError('sweep failed:', err instanceof Error ? err.message : String(err)))
   }, sweepIntervalMs)
   sweepTimer.unref()
+
+  // F-03 AC4 — phòng trống quá hạn phải được hủy để nhả mã phòng.
+  //
+  // Bug #3 (sửa 2026-12-03): `expireStaleRooms` đã tồn tại từ story 3-2 nhưng
+  // KHÔNG có caller nào trong production — chỉ test nhắc tới. Hệ quả: phòng
+  // "Đang chờ đối thủ" không ai vào nằm mãi ở `waiting`, và partial unique
+  // index `idx_rooms_code_active` giữ mã đó VĨNH VIỄN (900.000 mã cạn dần).
+  //
+  // Chạy in-process (không phụ thuộc cron ngoài) với chu kỳ 10 phút — phòng chỉ
+  // hết hạn sau 30 phút nên quét dày hơn không cần thiết. Có `scripts/rooms-job.mjs`
+  // cho ai muốn chạy bằng cron và cho trường hợp gateway không chạy.
+  const expireTimer = setInterval(() => {
+    void expireStaleRooms(deps.db, new Date())
+      .then((result) => {
+        if (result.expired > 0) log('expired stale waiting rooms:', result.expired)
+      })
+      .catch((err: unknown) => {
+        logError('expireStaleRooms failed:', err instanceof Error ? err.message : String(err))
+      })
+  }, 10 * 60_000)
+  expireTimer.unref()
 
   // T3 — đóng kết nối idle > 5 phút (không gửi/ping message).
   const idleSweepTimer = setInterval(() => {
@@ -514,24 +577,8 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
               ms: Date.now() - moveStartedAt,
               extra: { reason: result.outcome === 'draw' ? 'draw' : 'five', winner },
             })
-            // 7-1 D5 — cập nhật leaderboard tuần cho ván PvP. Helper tự bỏ qua
-            // ván AI (is_ai=true) ⇒ F-14 AC4/F-11 AC2. Không chặn broadcast.
-            void recordLeaderboardForGame(deps.db, gameId, winner).catch((err: unknown) => {
-              logError('recordLeaderboardForGame failed:', err instanceof Error ? err.message : String(err))
-            })
-            // 7-2 — WCM north-star. Cùng điều kiện is_ai=false ⇒ ván AI không tính.
-            void recordWcm(deps.db, gameId).catch((err: unknown) => {
-              logError('recordWcm failed:', err instanceof Error ? err.message : String(err))
-            })
-            // F-20 AC4 — chỉ ĐÁNH DẤU pattern thắng 20 ván/<5phút để review
-            // thủ công. Không tự ban, không đụng leaderboard/WCM.
-            void flagSuspiciousWinStreak(deps.db, gameId).then((flags) => {
-              for (const f of flags) {
-                log('suspicious rapid win streak flagged:', f.winStreak, 'games')
-              }
-            }).catch((err: unknown) => {
-              logError('flagSuspiciousWinStreak failed:', err instanceof Error ? err.message : String(err))
-            })
+            // 7-1/7-2/F-20 AC4 — dùng CHUNG với nhánh disconnect (bug #1).
+            recordFinishedGame(gameId, winner, playerId)
           }
           recordMove(200)
         } catch (err) {
@@ -938,6 +985,12 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
     )
     if (reconciled.length > 0) {
       log('reconciled abandoned games on startup:', reconciled.length)
+      // Bug #1 nhánh 3 (sửa 2026-12-03): reconcile lúc start cũng là một đường
+      // kết thúc ván — trước đây chỉ log, không ghi leaderboard/WCM, không đóng
+      // phòng. Registry luôn rỗng ở đây nên không thể broadcast; chỉ ghi sổ.
+      for (const outcome of reconciled) {
+        recordFinishedGame(outcome.gameId, outcome.winner, null)
+      }
     }
   } catch (err) {
     logError('startup reconcile failed:', err instanceof Error ? err.message : String(err))
@@ -964,6 +1017,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       timeouts.clear()
       clearInterval(sweepTimer)
       clearInterval(idleSweepTimer)
+      clearInterval(expireTimer)
       matchQueue.clear()
       lastSeen.clear()
       playerSockets.clear()

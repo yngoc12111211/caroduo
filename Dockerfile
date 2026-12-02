@@ -128,6 +128,10 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/db ./db
 COPY --from=builder /app/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY --from=builder /app/scripts/wcm-job.mjs ./scripts/wcm-job.mjs
+# Job dọn phòng hết hạn (F-03 AC4). Thiếu dòng này thì cron
+# `docker compose --profile tools run --rm jobs node scripts/rooms-job.mjs`
+# chết với MODULE_NOT_FOUND — im lặng, vì cron chỉ ghi log.
+COPY --from=builder /app/scripts/rooms-job.mjs ./scripts/rooms-job.mjs
 
 USER node
 

@@ -16,6 +16,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../../server/db/pool'
+import { applyGameFinished, type FinishedWinner } from '../../../../../server/repo/game-finish'
 import {
   commitMove,
   findPlayingGameForRoom,
@@ -61,6 +62,13 @@ function messageFor(error: MoveError): string {
 
 function isNonNegativeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
+}
+
+/** `games.status` sau nước cuối ⇒ người thắng mà leaderboard cần biết. */
+function winnerFromStatus(status: string): FinishedWinner {
+  if (status === 'black_win') return 'black'
+  if (status === 'white_win') return 'white'
+  return 'draw'
 }
 
 export async function POST(
@@ -128,6 +136,11 @@ export async function POST(
     // state cuối, nếu không người đi nước quyết định nhận 500 dù DB đã ghi
     // thành công và không bao giờ thấy mình thắng.
     if (fresh.kind === 'finished') {
+      // Bug #1 (sửa 2026-12-03): ván correspondence kết thúc qua REST KHÔNG đi
+      // qua gateway, nên trước đây không ai ghi leaderboard/WCM/end_reason cho
+      // nó. `applyGameFinished` là cửa chung cho mọi đường kết thúc ván.
+      // Await vì route này ngắn và người chơi vừa đi nước cuối.
+      await applyGameFinished(db, gameId, winnerFromStatus(result.status))
       return NextResponse.json({
         moveNumber: result.moveNumber,
         player: result.player,

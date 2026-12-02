@@ -21,6 +21,7 @@ import { encodeMove, MoveLogCorruptError } from '../../core/rules/notation'
 import { RULESETS, type ImplementedRulesetId } from '../../core/rules/rulesets'
 import type { MoveRejection } from '../../core/rules/types'
 import type { BoardSize, Outcome, Player } from '../../shared/types'
+import { endReasonForStatus } from './end-reason'
 
 export type MoveErrorCode =
   | 'MOVE_REJECTED'
@@ -131,16 +132,22 @@ export async function commitMove(db: Db, input: CommitMoveInput): Promise<Commit
   const status = statusForOutcome(result.outcome, yourColor)
   const moveNumber = input.expectedMoveCount + 1
 
+  // `end_reason` PHẢI được ghi cùng `status`. Trước 2026-12-03 câu UPDATE này
+  // chỉ set status ⇒ cột end_reason luôn NULL cho mọi ván thắng bằng 5 quân.
+  // Hệ quả đo được: `flagSuspiciousWinStreak` lọc `end_reason = 'five'` nên
+  // F-20 AC4 không bao giờ chạy (im lặng, vì cột cho phép NULL nên DB không chặn).
+  const endReason = endReasonForStatus(status)
   const updated = await db.query<{ id: string }>(
     `UPDATE games
         SET move_log = move_log || $2,
             move_count = move_count + 1,
             status = $3,
+            end_reason = CASE WHEN $5::text IS NULL THEN end_reason ELSE $5::text END,
             last_move_at = now(),
             ended_at = CASE WHEN $3 IN ('black_win','white_win','draw') THEN now() ELSE NULL END
       WHERE id = $1 AND status = 'playing' AND move_count = $4
       RETURNING id`,
-    [input.gameId, chunk, status, input.expectedMoveCount],
+    [input.gameId, chunk, status, input.expectedMoveCount, endReason],
   )
   if (updated.rows.length === 0) throw new MoveError({ code: 'MOVE_CONFLICT' })
 

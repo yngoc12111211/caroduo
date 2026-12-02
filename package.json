@@ -41,6 +41,7 @@
     "probe:sse-headers": "node scripts/probe-sse-headers.mjs",
     "probe:sse-limit": "node scripts/probe-sse-limit.mjs",
     "review:suspicious": "node scripts/review-suspicious.mjs",
+    "rooms:job": "pnpm build:ws && node scripts/rooms-job.mjs",
     "start": "next start",
     "start:ws": "node dist/server/ws/gateway.js",
     "test": "vitest run",

@@ -51,12 +51,22 @@ function toGameInfo(row: GameRow): GameInfo {
   }
 }
 
-/** Tìm room theo mã. Chỉ trả các trạng thái còn có nghĩa với người vào. */
+/**
+ * Tìm room theo mã. Chỉ trả các trạng thái còn có nghĩa với người vào.
+ *
+ * `ORDER BY` là bắt buộc, không phải trang trí: partial unique index chỉ chặn
+ * mã TRÙNG khi cả hai phòng đang hoạt động, nên một mã có thể ứng với nhiều row
+ * theo thời gian (phòng cũ 'finished'/'expired' + phòng mới 'waiting'). Không
+ * sắp xếp thì `LIMIT 1` trả row tuỳ ý — người chơi mở link của mình lại rơi vào
+ * phòng đã đóng (hoặc tệ hơn, phòng của người khác dùng lại mã đó).
+ */
 export async function findRoomForCode(db: Db, code: string): Promise<RoomInfo | null> {
   const { rows } = await db.query<RoomRow>(
     `SELECT id, code, mode, rule_set, opening_rule, board_size, status
        FROM rooms
       WHERE code = $1 AND status IN ('waiting', 'playing', 'finished', 'expired')
+      ORDER BY CASE status WHEN 'playing' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
+               created_at DESC
       LIMIT 1`,
     [code],
   )

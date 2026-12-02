@@ -14,6 +14,7 @@ import {
   flagSuspiciousWinStreak,
   recentSuspiciousFlags,
 } from '../../src/server/repo/suspicious'
+import { commitMove } from '../../src/server/repo/moves'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -125,5 +126,59 @@ describe('F-20 AC4 — rapid win streak', () => {
       last = await addGame({ winner: 'black', endedAt: new Date(start + i * 1000) })
     }
     expect(await flagSuspiciousWinStreak(ctx.db, last, new Date(start + 18_000))).toEqual([])
+  })
+
+  /**
+   * Hồi quy 2026-12-03 (bug #2) — đường THẬT từ `commitMove` tới F-20 AC4.
+   *
+   * Test trên INSERT thẳng `end_reason='five'` vào DB, nên nó xanh kể cả khi
+   * production không bao giờ ghi cột đó (đó chính là bug #2). Bài học: test một
+   * module đọc dữ liệu mà KHÔNG test bên ghi dữ liệu sẽ luôn xanh.
+   *
+   * Ở đây ván cuối được tạo bằng `commitMove` thật (5 quân liền), rồi mới hỏi
+   * `flagSuspiciousWinStreak`. Nếu `commitMove` quên `end_reason`, chuỗi này
+   * đứt và không có cờ nào.
+   */
+  it('chuỗi thắng đi qua commitMove thật (không INSERT tay) vẫn sinh cờ', async () => {
+    const start = Date.parse('2026-12-01T10:00:00.000Z')
+    const endedAt = new Date(start)
+    // 19 ván "nền" — dựng trực tiếp cho nhanh, đây không phải phần đang kiểm.
+    for (let i = 1; i < 20; i += 1) {
+      await addGame({ winner: 'black', endedAt: new Date(start + i * 1000) })
+    }
+
+    // Ván thứ 20: đi qua `commitMove` thật, có ended_at lùi về `endedAt`.
+    const room = await createRoom(ctx.db, {
+      mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
+      creatorId: P, codeGenerator: () => 900_001,
+    })
+    const { rows } = await ctx.db.query<{ id: string }>(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
+                          board_size, status, started_at)
+       VALUES ($1, $2, $3, 'vn', 'none', 15, 'playing', now()) RETURNING id`,
+      [room.id, P, O],
+    )
+    const gameId = rows[0]?.id ?? ''
+    // Đen đi 5 quân liền hàng 7, Trắng xen kẽ — mọi bước qua `commitMove`.
+    const blackCols = [3, 4, 5, 6, 7]
+    let expected = 0
+    for (let i = 0; i < 5; i += 1) {
+      await commitMove(ctx.db, {
+        gameId, playerId: P, col: blackCols[i] ?? 0, row: 7, expectedMoveCount: expected++,
+      })
+      if (i < 4) {
+        await commitMove(ctx.db, {
+          gameId, playerId: O, col: i, row: 0, expectedMoveCount: expected++,
+        })
+      }
+    }
+    // `ended_at` do commitMove ghi bằng now(); lùi về cùng cửa sổ 5 phút.
+    await ctx.db.query('UPDATE games SET ended_at = $2 WHERE id = $1', [
+      gameId, new Date(start + 20_000).toISOString(),
+    ])
+
+    const flags = await flagSuspiciousWinStreak(ctx.db, gameId, new Date(start + 20_000))
+    expect(flags).toHaveLength(1)
+    expect(flags[0]).toMatchObject({ gameId, playerId: P, winStreak: 20 })
   })
 })

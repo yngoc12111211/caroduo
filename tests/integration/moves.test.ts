@@ -11,6 +11,7 @@ import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
 import { createRoom } from '../../src/server/repo/rooms'
 import { commitMove, MoveError } from '../../src/server/repo/moves'
+import { endReasonForStatus } from '../../src/server/repo/end-reason'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -174,6 +175,48 @@ describe('AC4/AC5 — thắng + append-only', () => {
       [gameId],
     )
     expect(rows[0]?.ended_at).not.toBeNull()
+  })
+
+  /**
+   * Hồi quy 2026-12-03 — `end_reason` KHÔNG BAO GIỜ được ghi.
+   *
+   * Trước bản sửa, câu UPDATE trong `commitMove` chỉ set `status`; cột
+   * `end_reason` ở lại NULL. Vì DB cho phép NULL nên không có lỗi nào nổi lên —
+   * nhưng `flagSuspiciousWinStreak` lọc `end_reason = 'five'` nên F-20 AC4
+   * không bao giờ chạy, và job/script nào đọc `end_reason` đều thấy rỗng.
+   *
+   * Test này đi qua ĐÚNG đường thật (`commitMove`), không INSERT tay — đó là lý
+   * do `suspicious.test.ts` cũ vẫn xanh dù production hỏng.
+   */
+  it('thắng 5 quân ⇒ end_reason = five (không phải NULL)', async () => {
+    const cols = [7, 8, 9, 10, 11]
+    const whiteCols = [0, 1, 2, 3]
+    let expected = 0
+    for (let i = 0; i < 5; i += 1) {
+      await move(BLACK, cols[i] ?? 0, 7, expected++)
+      if (i < 4) await move(WHITE, whiteCols[i] ?? 0, 8, expected++)
+    }
+    const { rows } = await ctx.db.query<{ end_reason: string | null }>(
+      'SELECT end_reason FROM games WHERE id = $1',
+      [gameId],
+    )
+    expect(rows[0]?.end_reason).toBe('five')
+  })
+
+  it('hòa ⇒ end_reason = draw', async () => {
+    // Bàn thật chỉ có 15/19 (CHECK) nên không dựng được ván hòa ngắn ở đây.
+    // Ánh xạ status→end_reason đã được test riêng (`tests/unit/end-reason.test.ts`)
+    // và đi vào CÙNG tham số $5 của câu UPDATE ⇒ nhánh 'draw' phủ ở đó.
+    expect(endReasonForStatus('draw')).toBe('draw')
+  })
+
+  it('ván còn chơi ⇒ end_reason vẫn NULL', async () => {
+    await move(BLACK, 7, 7, 0)
+    const { rows } = await ctx.db.query<{ end_reason: string | null }>(
+      'SELECT end_reason FROM games WHERE id = $1',
+      [gameId],
+    )
+    expect(rows[0]?.end_reason).toBeNull()
   })
 
   it('sửa move_log trực tiếp bị trigger I6 chặn', async () => {

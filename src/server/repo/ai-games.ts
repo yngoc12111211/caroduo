@@ -11,6 +11,7 @@ import { encodeMove } from '../../core/rules/notation'
 import type { BoardSize } from '../../shared/types'
 import type { Db } from '../db/types'
 import { ensurePlayer } from './players'
+import { endReasonForStatus } from './end-reason'
 import { createRoom, type RoomRow } from './rooms'
 
 export interface CreateAiGameInput {
@@ -78,16 +79,21 @@ export async function commitAiMove(
 ): Promise<boolean> {
   const chunk = encodeMove({ col: input.col, row: input.row }, input.boardSize)
   const ended = input.status !== 'playing'
+  // `end_reason` đi cùng `status` (xem `end-reason.ts`): thiếu nó thì mọi ván
+  // AI kết thúc cũng có end_reason NULL, làm dữ liệu kết thúc ván không đối
+  // chiếu được với `commitMove`.
+  const endReason = endReasonForStatus(input.status)
   const updated = await db.query<{ id: string }>(
     `UPDATE games
         SET move_log = move_log || $2,
             move_count = move_count + 1,
             last_move_at = now(),
             status = CASE WHEN $3 THEN $4 ELSE status END,
+            end_reason = CASE WHEN $6::text IS NULL THEN end_reason ELSE $6::text END,
             ended_at = CASE WHEN $3 THEN now() ELSE ended_at END
       WHERE id = $1 AND status = 'playing' AND is_ai = true AND move_count = $5
       RETURNING id`,
-    [input.gameId, chunk, ended, input.status, input.expectedMoveCount],
+    [input.gameId, chunk, ended, input.status, input.expectedMoveCount, endReason],
   )
   return updated.rows.length > 0
 }

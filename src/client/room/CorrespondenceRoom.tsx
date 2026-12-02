@@ -96,6 +96,24 @@ export function CorrespondenceRoom({
   const [nowTick, setNowTick] = useState(() => Date.now())
   const gameOver = state.serverState.status !== 'playing'
 
+  /**
+   * Ván vừa kết thúc ⇒ tải lại MỘT lần để SSR render màn hình kết quả.
+   *
+   * Bug #4 nhánh 2 (sửa 2026-12-03): trước đây khi ván xong, `CorrespondenceRoom`
+   * chỉ khoá bàn và dừng poll — người chơi KHÔNG thấy thắng/thua/hòa, không có
+   * lý do, không có nút "Đấu lại" (F-18 AC1/AC2 hỏng). Màn hình kết quả đúng
+   * nằm ở SSR `/r/[code]` (đọc `games.status` từ DB + tô ô thắng ở server), nên
+   * cách đúng là reload một lần. Client không tự dựng kết quả (I1).
+   */
+  const reloadedRef = useRef(false)
+  const [finishing, setFinishing] = useState(false)
+  const reloadForResult = useCallback(() => {
+    if (reloadedRef.current) return
+    reloadedRef.current = true
+    setFinishing(true)
+    window.location.reload()
+  }, [])
+
   // Poll (5-5) — refs để handler focus/interval không cần tạo lại effect mỗi render.
   const sendingRef = useRef(false)
   const hiddenAtRef = useRef<number | null>(null)
@@ -113,7 +131,9 @@ export function CorrespondenceRoom({
     expectedRef.current = result.state.moves.length
     if (result.lastMoveAtMs !== null) setLastMoveAt(result.lastMoveAtMs)
     dispatch({ type: 'reset', serverState: result.state })
-  }, [code, gameOver])
+    // Đối thủ vừa đi nước quyết định ⇒ chuyển sang màn hình kết quả SSR.
+    if (result.state.status !== 'playing') reloadForResult()
+  }, [code, gameOver, reloadForResult])
 
   useEffect(() => {
     if (gameOver) return
@@ -171,7 +191,13 @@ export function CorrespondenceRoom({
         expectedRef.current = body.state.moves.length
         setLastMoveAt(Date.now())
         dispatch({ type: 'confirm', serverState: body.state })
-        setSavedNotice('Đã lưu — đối thủ sẽ thấy nước này khi mở lại.')
+        // Nước vừa đi làm ván KẾT THÚC ⇒ sang màn hình kết quả SSR, thay vì
+        // để người chơi nhìn bàn đã khoá mà không biết mình thắng hay thua.
+        if (body.state.status !== 'playing') {
+          reloadForResult()
+        } else {
+          setSavedNotice('Đã lưu — đối thủ sẽ thấy nước này khi mở lại.')
+        }
       } catch {
         dispatch({ type: 'reject', code: 'OFFLINE' })
       } finally {
@@ -179,7 +205,7 @@ export function CorrespondenceRoom({
         setSending(false)
       }
     })()
-  }, [code, playerColor])
+  }, [code, playerColor, reloadForResult])
 
   const lastMove = state.serverState.moves[state.serverState.moves.length - 1]
   const timeLine = moveTimeLabel(lastMove?.player, playerColor, lastMoveAt, nowTick)
@@ -204,6 +230,9 @@ export function CorrespondenceRoom({
       </p>
       {savedNotice !== '' ? (
         <div style={bannerStyle} role="status">{savedNotice}</div>
+      ) : null}
+      {finishing ? (
+        <div style={bannerStyle} role="status">Ván đã kết thúc — đang mở kết quả…</div>
       ) : null}
       {state.notice !== '' ? (
         <div style={warnStyle} role="alert">{state.notice}</div>

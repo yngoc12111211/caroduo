@@ -65,13 +65,33 @@ export async function createRematch(
     }>(
       `SELECT id, code, mode, rule_set, opening_rule, board_size, status
          FROM rooms
-        WHERE code = $1 AND status IN ('playing', 'finished')
+        WHERE code = $1 AND status IN ('playing', 'waiting', 'finished')
+        ORDER BY CASE status
+                   WHEN 'playing' THEN 0
+                   WHEN 'waiting' THEN 1
+                   ELSE 2
+                 END,
+                 created_at DESC
         FOR UPDATE OF rooms
         LIMIT 1`,
       [code],
     )
     const room = roomRows.rows[0]
     if (room === undefined) return { ok: false, error: 'room_not_found' }
+    /**
+     * Bug (sửa 2026-12-03) — mã phòng đã bị phòng KHÁC dùng lại.
+     *
+     * Từ khi `rooms.status='finished'` được ghi thật, `idx_rooms_code_active`
+     * (partial UNIQUE) nhả mã, nên một phòng mới có thể nhận đúng mã này và
+     * đang `waiting`. Câu SELECT trên (có xếp hạng) giờ chọn phòng MỚI — đúng
+     * ý người dùng link. Nhưng nếu phòng mới chưa có ván nào thì đây không thể
+     * là phòng của `playerId`, và UPDATE `status='playing'` sau đó sẽ đụng
+     * unique index ⇒ 23505 ⇒ route trả 500 (test
+     * `tests/integration/rematch-code-reuse.test.ts` bắt được).
+     *
+     * Trả `room_not_found`: phòng mà người chơi đang xem KHÔNG còn tồn tại.
+     */
+    if (room.status === 'waiting') return { ok: false, error: 'room_not_found' }
     if (room.mode !== 'realtime' && room.mode !== 'correspondence') {
       return { ok: false, error: 'bad_mode' }
     }
@@ -125,6 +145,11 @@ export async function createRematch(
     const gameId = inserted.rows[0]?.id
     if (gameId === undefined) throw new Error('createRematch: INSERT game trả về 0 row')
 
+    // Phòng đã bị đóng (`finished`) khi ván trước kết thúc để nhả mã phòng.
+    // Ván mới đang chơi ⇒ phải mở lại, nếu không `seatAvailability`,
+    // `findRoomMode` và `idx_rooms_code_active` đều coi phòng này đã xong.
+    await tx.query("UPDATE rooms SET status = 'playing' WHERE id = $1", [room.id])
+
     return {
       ok: true,
       result: { gameId, code: room.code, mode: room.mode, created: true },
@@ -144,7 +169,10 @@ export async function rematchStatus(
   readonly status: 'playing' | 'finished' | 'unavailable'
 } | null> {
   const { rows: rooms } = await db.query<{ id: string }>(
-    `SELECT id FROM rooms WHERE code = $1 AND status IN ('playing', 'finished') LIMIT 1`,
+    `SELECT id FROM rooms
+      WHERE code = $1 AND status IN ('playing', 'finished')
+      ORDER BY created_at DESC
+      LIMIT 1`,
     [code],
   )
   const room = rooms[0]

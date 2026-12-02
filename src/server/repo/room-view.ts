@@ -64,7 +64,17 @@ export function toGameState(game: GameInfo): GameState | 'unsupported_rule' | 'c
 /** Quyết định view cuối cùng từ room + game đang chơi. Không đụng DB. */
 export function viewFor(room: RoomInfo | null, game: GameInfo | null): RoomView {
   if (room === null) return { kind: 'not_found' }
-  if (room.status === 'expired' || room.status === 'finished') return { kind: 'expired' }
+
+  // ── Vì sao 'finished' KHÔNG còn bị coi là 'expired' ──────────────────────
+  // Từ 2026-12-03 phòng được đóng (`rooms.status='finished'`) ngay khi ván cuối
+  // kết thúc, để `idx_rooms_code_active` nhả mã — trước đó mã phòng KHÔNG BAO
+  // GIỜ được tái sử dụng (900.000 mã cạn dần dù phòng đã xong từ lâu).
+  //
+  // Nhưng nếu 'finished' ánh xạ sang `expired` thì người chơi mở lại link sẽ
+  // thấy banner "phòng đã hết hạn" thay vì bàn cuối + kết quả + nút "Đấu lại":
+  // F-18 AC1/AC2 chết. Vì vậy quyết định dựa trên TRẠNG THÁI VÁN trước, và chỉ
+  // phòng 'finished' KHÔNG có ván nào mới là phòng đã đóng.
+  if (room.status === 'expired') return { kind: 'expired' }
 
   if (game !== null) {
     if (game.status === 'playing') {
@@ -80,6 +90,9 @@ export function viewFor(room: RoomInfo | null, game: GameInfo | null): RoomView 
       ? { kind: 'finished', room, gameStatus: game.status }
       : { kind: 'finished', room, state: finalState, gameStatus: game.status }
   }
+
+  // Phòng đã đóng mà chưa từng có ván (vd. hủy trước khi ai vào).
+  if (room.status === 'finished') return { kind: 'expired' }
 
   return { kind: 'waiting', room }
 }

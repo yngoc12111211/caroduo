@@ -44,8 +44,31 @@ describe('AC3 — not_found / expired', () => {
     expect(viewFor(null, null)).toEqual({ kind: 'not_found' })
   })
 
-  it.each(['expired', 'finished'] as const)('room %s ⇒ expired (banner hết hạn)', (status) => {
-    expect(viewFor(room({ status }), null)).toEqual({ kind: 'expired' })
+  it('room expired ⇒ expired (banner hết hạn)', () => {
+    expect(viewFor(room({ status: 'expired' }), null)).toEqual({ kind: 'expired' })
+  })
+
+  /**
+   * Hồi quy 2026-12-03 (bug #3) — 'finished' KHÔNG được coi là 'expired'.
+   *
+   * Phòng giờ được đóng (`rooms.status='finished'`) ngay khi ván cuối kết thúc
+   * để partial index `idx_rooms_code_active` nhả mã phòng. Nếu 'finished' ánh
+   * xạ sang `expired` thì người chơi mở lại link sẽ thấy banner "phòng đã hết
+   * hạn" thay vì bàn cuối + kết quả + "Đấu lại" (F-18 AC1/AC2).
+   *
+   * Phân biệt bằng "có ván hay không": phòng 'finished' KHÔNG có ván nào mới
+   * thật sự là phòng đã đóng trước khi ai vào.
+   */
+  it('room finished + không có ván ⇒ expired (hủy trước khi ai vào)', () => {
+    expect(viewFor(room({ status: 'finished' }), null)).toEqual({ kind: 'expired' })
+  })
+
+  it('room finished + CÓ ván đã xong ⇒ finished (bàn cuối + kết quả, không phải banner hết hạn)', () => {
+    const view = viewFor(room({ status: 'finished' }), game({ status: 'black_win' }))
+    expect(view.kind).toBe('finished')
+    if (view.kind !== 'finished') throw new Error('expected finished')
+    expect(view.gameStatus).toBe('black_win')
+    expect(view.state).toBeDefined()
   })
 })
 
