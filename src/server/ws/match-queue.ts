@@ -43,9 +43,8 @@ export function pickOpponent(
   self: QueueEntry,
   now: number,
 ): number {
-  const waitingMs = now - self.enqueuedAt
-  const maxDiff = waitingMs >= WIDEN_AFTER_MS ? 10 : 2
   const selfTier = tierOf(self)
+  const selfWaitingMs = now - self.enqueuedAt
 
   let bestIndex = -1
   let bestDiff = Number.POSITIVE_INFINITY
@@ -56,10 +55,26 @@ export function pickOpponent(
     if (candidate === undefined || candidate.playerId === self.playerId) continue
     if (candidate.ruleSet !== self.ruleSet || candidate.boardSize !== self.boardSize) continue
 
+    /**
+     * Ngưỡng nới phải tính trên người chờ LÂU HƠN trong cặp, không chỉ `self`.
+     *
+     * Bản cũ dùng `now - self.enqueuedAt` cho cả hai phía. Vì `self` là người
+     * VỪA bấm nút (gateway gọi `takePair(entry, entry.enqueuedAt)` ngay sau khi
+     * vào queue) nên ngưỡng luôn = 2. Hệ quả: người đã chờ 14s vẫn bị so bằng
+     * ngưỡng hẹp, và nếu đối thủ tiềm năng vừa vào thì cả hai đều không ghép
+     * được — dù họ là cặp duy nhất còn lại trước timeout 15s.
+     *
+     * Người chờ lâu là người đang "cần" được ghép hơn; nới theo họ là đúng ý
+     * đồ của F-10 AC2 (ưu tiên gần tier, nhưng KHÔNG để ai phải chờ vô ích).
+     */
+    const candidateWaitingMs = now - candidate.enqueuedAt
+    const waitedMs = Math.max(selfWaitingMs, candidateWaitingMs)
+    const maxDiff = waitedMs >= WIDEN_AFTER_MS ? 10 : 2
+
     const diff = Math.abs(tierOf(candidate) - selfTier)
     if (diff > maxDiff) continue
 
-    const wait = now - candidate.enqueuedAt
+    const wait = candidateWaitingMs
     // Ưu tiên chênh tier nhỏ nhất, rồi người chờ lâu nhất.
     if (diff < bestDiff || (diff === bestDiff && wait > bestWait)) {
       bestIndex = i

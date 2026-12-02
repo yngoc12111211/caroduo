@@ -75,6 +75,29 @@ describe('pickOpponent — AC2', () => {
     expect(pickOpponent([wrongRule], self, now)).toBe(-1)
     expect(pickOpponent([wrongBoard], self, now)).toBe(-1)
   })
+
+  /**
+   * ── LỖI 1 (sửa 2026-12-02) ───────────────────────────────────────────────
+   * Ngưỡng nới được tính trên `self` — người VỪA bấm nút — nên nó luôn bằng 2
+   * cho tới khi chính họ chờ đủ 7.5s. Hệ quả: người đã chờ 14s mà vẫn bị so
+   * bằng ngưỡng hẹp, rồi một người lệch 10 tier vừa bấm thì CẢ HAI không được
+   * ghép — dù đôi đó là lựa chọn duy nhất còn lại trước timeout 15s.
+   *
+   * Kịch bản thật: giải đấu 200 người, phần lớn người mới (tier 5), một nhóm
+   * cao thủ (tier 9-10). Cao thủ chờ mãi rồi timeout dù có người chờ cùng lúc.
+   */
+  it('người chờ đã lâu được nới ngưỡng, dù người mới vào còn trong hạn', () => {
+    const strong = entry('strong', 9, 1, now - 14_000) // chờ 14s → đã được nới
+    const weak = entry('weak', 0, 10, now) // vừa vào → ngưỡng hẹp
+    expect(pickOpponent([strong], weak, now)).toBe(0)
+  })
+
+  it('nới ngưỡng dựa trên người chờ LÂU HƠN, không nới sớm', () => {
+    // Cả hai chưa chờ đủ 7.5s ⇒ vẫn ngưỡng hẹp.
+    const fresh = entry('fresh', 9, 1, now - 1_000)
+    const self = entry('self', 0, 10, now)
+    expect(pickOpponent([fresh], self, now)).toBe(-1)
+  })
 })
 
 describe('MatchQueue', () => {

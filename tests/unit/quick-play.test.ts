@@ -164,4 +164,41 @@ describe('quickPlay', () => {
     expect(socket?.closed).toBe(true)
     expect(qp.takeQuickPlaySocket('444444')).toBeNull()
   })
+
+  /**
+   * ── LỖI 4 (sửa 2026-12-02) ───────────────────────────────────────────────
+   * Server bắn `match_timeout` ở 15s (F-10 AC3) rồi GỠ người chơi khỏi queue.
+   * Launcher trên trang chủ chỉ xử lý `matched` và `error`, nên `match_timeout`
+   * bị bỏ qua ⇒ nó chờ tiếp tới timer riêng 20s mới reject.
+   *
+   * Hai hệ quả, cả hai đều người dùng thấy:
+   *  1. Chờ thêm 5s vô ích, trong khi server đã nói rõ là hết người.
+   *  2. Mất lựa chọn "Tiếp tục chờ" mà F-10 AC3 yêu cầu — người chơi chỉ nhận
+   *     một câu lỗi, phải tự bấm lại từ đầu.
+   *
+   * Đây là đường vào chính (nút "Ghép người thật" trên trang chủ), nên với 200
+   * người chơi thì đây là lỗ ai cũng gặp.
+   */
+  it('server match_timeout ⇒ reject NGAY (không chờ timer 20s)', async () => {
+    vi.useFakeTimers()
+    const promise = qp.quickPlay('match')
+    const socket = FakeSocket.instances[0]
+    socket?.open()
+    socket?.message({ type: 'match_timeout' })
+
+    await expect(promise).rejects.toBeInstanceOf(qp.MatchTimeoutError)
+    // Không đợi timer nào cả — promise đã settle ngay.
+    expect(socket?.closed).toBe(true)
+    // Server đã gỡ khỏi queue rồi, không được gửi match_cancel thừa.
+    expect(socket?.sent.some((raw) => JSON.parse(raw).type === 'match_cancel')).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('MatchTimeoutError phân biệt được với lỗi mất kết nối', async () => {
+    const promise = qp.quickPlay('match')
+    const socket = FakeSocket.instances[0]
+    socket?.open()
+    socket?.message({ type: 'match_timeout' })
+    await expect(promise).rejects.toBeInstanceOf(qp.MatchTimeoutError)
+  })
 })

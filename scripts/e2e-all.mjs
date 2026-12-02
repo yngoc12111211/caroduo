@@ -73,6 +73,7 @@ const SUITE = [
   { name: 'ads-ssv', script: 'e2e-ads-ssv.mjs', needWs: false, what: 'SSV từ chối khi chưa cấu hình' },
   { name: 'realtime', script: 'e2e-realtime.mjs', needWs: true, what: 'ván realtime qua WS' },
   { name: 'ai-match', script: 'e2e-ai-match.mjs', needWs: true, what: 'đánh với AI' },
+  { name: 'matchmaking', script: 'e2e-matchmaking.mjs', needWs: true, what: 'ghép trận ngẫu nhiên (F-10)' },
   { name: 'disconnect', script: 'e2e-disconnect.mjs', needWs: true, what: 'đối thủ rớt mạng' },
   { name: 'rematch', script: 'e2e-rematch.mjs', needWs: true, what: 'đấu lại (HTTP)' },
   { name: 'rematch-sse', script: 'e2e-rematch-sse.mjs', needWs: true, what: 'đấu lại qua SSE' },

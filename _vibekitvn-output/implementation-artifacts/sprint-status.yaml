@@ -186,7 +186,7 @@ metrics:
   nfr_s3: 'implemented 2026-11-30 - HTTP rate limit in Next middleware, 429+Retry-After, loopback/private exempt, unknown fail-closed; REDESIGNED 2026-12-02 → 2 lớp: playerId 100 req/phút (điều tiết thật, 200 người chung IP vẫn chơi được) + IP 1200 req/phút (trần chống flood); XFF lấy phần tử CUỐI (chống spoof) + TRUSTED_PROXY_HOPS cho CDN'
   sse_rematch: 'implemented 2026-12-02 - GET /api/rooms/[code]/events (SSE) thay poll 2s; trần 3 stream/người + 500 toàn server (429 + Retry-After 60); trả suất 3 lớp: abort signal + heartbeat 25s (event ping, KHÔNG phải comment) + TTL 180s (vì Cloudflare Quick Tunnel KHÔNG lan truyền abort); client watchdog 2 ngưỡng: firstByte 8s (proxy đệm response) + silence 60s; fallback poll 30s'
   t3_idle_timeout: 'implemented 2026-11-30 — WS idle timeout 5min (4008), 1 WS/playerId replace, client 60s ping keepalive, leaderboard cache 5min invalidated on record'
-  migrations_applied: 12
+  matchmaking_hardening: 'implemented 2026-12-02 - 5 l?i ghép tr?n s?a khi do 200 ngu?i: (1) n?i ngu?ng tier theo ngu?i cho LAU HON khong chi self (tru?c do self v?a b?m nen waitingMs=0, cao th? cho 14s v?n b? so ngu?ng h?p); (2) t?o ban th?t b?i thi dua d?i th? TR? L?I queue (tru?c do h? b? g? kh?i queue va khong nh?n tin gi, do du?c null); (3) clear timer cu tru?c khi set timer m?i (b?m 2 l?n => timeout s?m, do 200ms thay vi 600ms); (4) client xu ly match_timeout ngay + nut Tiep t?c ch? (F-10 AC3), tru?c do b? qua nen ch? thêm 5s; (5) c? matchInFlight ch?n 2 l?nh match ch?y ch?ng => "ban ma" 1 ngu?i (do 199 matched s? l? + 1 ban 1 ngu?i). Do 200 ngu?i: 100 ban dung 2 ngu?i, ghép xong 224ms, 4/4 l?n pass'
   e2e_pages: '30/30'
   e2e_ai_match: '17/17'
   e2e_daily: '12/12'

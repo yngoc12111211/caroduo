@@ -11,7 +11,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import { quickPlay, type QuickPlayMode } from './quick-play'
+import { MatchTimeoutError, quickPlay, type QuickPlayMode } from './quick-play'
 
 const actionStyle: React.CSSProperties = {
   minHeight: 48,
@@ -42,17 +42,26 @@ export function QuickPlay() {
   const router = useRouter()
   const [busy, setBusy] = useState<QuickPlayMode | null>(null)
   const [error, setError] = useState('')
+  /** Hết 15s không có đối thủ — mời "Tiếp tục chờ" (F-10 AC3). */
+  const [timedOut, setTimedOut] = useState(false)
 
   async function start(mode: QuickPlayMode): Promise<void> {
     if (busy !== null) return
     setBusy(mode)
     setError('')
+    setTimedOut(false)
     try {
       const { code } = await quickPlay(mode)
       // `qp=1` báo phòng dùng lại socket đã matched — tránh markDisconnected
       // trong khoảnh khắc chuyển trang (xem quick-play.ts).
       router.push(`/r/${code}?qp=1`)
     } catch (err) {
+      /**
+       * Server đã bắn `match_timeout` ở 15s ⇒ đây không phải lỗi, chỉ là chưa
+       * có người. Hiện nút "Tiếp tục chờ" thay vì một câu lỗi cụt — đúng
+       * F-10 AC3. Bấm vào là một phiên ghép MỚI (server đã gỡ entry cũ).
+       */
+      setTimedOut(err instanceof MatchTimeoutError)
       setError(err instanceof Error ? err.message : 'Không bắt đầu được ván. Thử lại nhé.')
       setBusy(null)
     }
@@ -78,6 +87,26 @@ export function QuickPlay() {
           {busy === 'match' ? 'Đang tìm đối thủ…' : 'Ghép người thật'}
         </button>
       </div>
+      {timedOut ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => void start('match')}
+            disabled={busy !== null}
+            style={{ ...actionStyle, minHeight: 40, padding: '8px 14px' }}
+          >
+            Tiếp tục chờ
+          </button>
+          <button
+            type="button"
+            onClick={() => void start('ai')}
+            disabled={busy !== null}
+            style={{ ...actionStyle, minHeight: 40, padding: '8px 14px' }}
+          >
+            Chơi với AI
+          </button>
+        </div>
+      ) : null}
       <p role="status" style={noteStyle}>
         {error !== '' ? error : busy === 'match' ? 'Đang chờ đối thủ — có thể mất vài giây.' : ''}
       </p>

@@ -16,6 +16,20 @@
 
 export type QuickPlayMode = 'ai' | 'match'
 
+/**
+ * Hết 15s mà server không tìm được đối thủ (F-10 AC3).
+ *
+ * Tách riêng khỏi lỗi chung để UI mời được "Tiếp tục chờ" thay vì chỉ hiện câu
+ * lỗi. Server đã GỠ người chơi khỏi queue khi bắn `match_timeout`, nên phải
+ * enqueue lại từ đầu — không thể "chờ tiếp" trên cùng queue entry.
+ */
+export class MatchTimeoutError extends Error {
+  constructor() {
+    super('Không tìm thấy đối thủ. Thử "Đánh với AI" hoặc chờ thêm nhé.')
+    this.name = 'MatchTimeoutError'
+  }
+}
+
 export interface QuickPlayResult {
   readonly code: string
   readonly color: 'black' | 'white'
@@ -108,6 +122,23 @@ export function quickPlay(mode: QuickPlayMode): Promise<QuickPlayResult> {
           failed?.reject(new Error(
             typeof message.message === 'string' ? message.message : 'Không bắt đầu được ván.',
           ))
+        }
+        /**
+         * Server bắn `match_timeout` ở 15s rồi GỠ khỏi queue (F-10 AC3).
+         *
+         * Bản cũ bỏ qua tin này ⇒ launcher chờ tiếp tới timer riêng 20s mới
+         * reject. Người chơi đợi thêm 5s vô ích trong khi server đã nói rõ là
+         * hết người, và mất lựa chọn "Tiếp tục chờ" mà F-10 AC3 yêu cầu.
+         *
+         * Đóng socket: server đã gỡ entry, giữ kết nối chỉ tốn tài nguyên. Lần
+         * "Tiếp tục chờ" mở phiên quick-play mới (đúng hành vi mong muốn).
+         */
+        if (message.type === 'match_timeout') {
+          const failed = pending
+          pending = null
+          if (failed !== null) detach(failed)
+          socket.close()
+          failed?.reject(new MatchTimeoutError())
         }
       },
       onClose: () => {

@@ -187,6 +187,22 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   const gameIds = new Map<string, string>()
   /** Hàng đợi ghép trận (4-4) — RAM, 1 instance. */
   const matchQueue = new MatchQueue()
+  /**
+   * playerId → đang xử lý lệnh `match` (từ lúc nhận tới lúc có kết quả).
+   *
+   * ── Vì sao cần cờ này (sửa 2026-12-02) ────────────────────────────────────
+   * Nhánh `match` có nhiều `await` (playerStats, createMatchRoom, buildRoomView)
+   * trước khi gọi `registry.attach`. Hai lệnh `match` từ cùng một socket chạy
+   * CHỒNG nhau trong các khoảng await đó, nên kiểm `registry` không đủ: cả hai
+   * đều thấy "chưa vào bàn", rồi mỗi handler `takePair` lấy một đối thủ khác.
+   *
+   * Đo 2026-12-02 với 200 socket: người thứ ba bị ghép với một người đang chơi
+   * ở bàn khác và ngồi chờ tới hết grace — "bàn ma" một người.
+   *
+   * Cờ được đặt NGAY, đồng bộ, không await ⇒ chỉ một lệnh `match` chạy tại một
+   * thời điểm cho mỗi player, đúng như ý đồ "mỗi người chỉ tìm một ván".
+   */
+  const matchInFlight = new Set<string>()
   /** playerId → timeout handle; clear khi cancel/close/matched. */
   const timeouts = new Map<string, ReturnType<typeof setTimeout>>()
   /** gameId → AI reply timer; nước người mới hủy timer cũ (4-5 D4). */
@@ -625,6 +641,35 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           return
         }
 
+        /**
+         * ── Chặn double-tap: cờ đồng bộ, đặt TRƯỚC mọi `await` ────────────
+         *
+         * Nhánh này có nhiều `await` (playerStats, createMatchRoom,
+         * buildRoomView) TRƯỚC khi `registry.attach`. Hai lệnh `match` từ cùng
+         * một socket chạy chồng trong các khoảng await đó. Kiểm `registry`
+         * không đủ vì lúc đó cả hai đều thấy "chưa vào bàn", rồi mỗi handler
+         * `takePair` lấy một đối thủ khác ⇒ người chơi ở 2 bàn.
+         *
+         * Đo 2026-12-02 với 200 socket: người thứ ba bị ghép với một người
+         * đang chơi ở bàn khác, ngồi chờ tới hết grace — "bàn ma" một người.
+         *
+         * `matchInFlight` được đặt ngay, không await ⇒ chỉ một lệnh `match`
+         * chạy tại một thời điểm cho mỗi player. Bỏ lặng lẽ, không báo lỗi:
+         * người dùng chỉ bấm hai lần, họ không cần thấy thông báo.
+         */
+        if (matchInFlight.has(playerId)) {
+          logEvent('match.ignored', {
+            level: 'warn', playerId, extra: { reason: 'duplicate_match' },
+          })
+          return
+        }
+        matchInFlight.add(playerId)
+
+        /**
+         * Khai báo NGOÀI `try` để khối `catch` biết ai đã bị gỡ khỏi queue.
+         * Nếu để trong `try`, `catch` không cứu được đối thủ khi tạo bàn hỏng.
+         */
+        let opponent: QueueEntry | null = null
         try {
           const stats = await playerStats(deps.db, playerId)
           const entry: QueueEntry = {
@@ -637,10 +682,24 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             boardSize: message.boardSize,
           }
 
-          const opponent = matchQueue.takePair(entry, entry.enqueuedAt)
+          // `now` để mặc định (Date.now()) — truyền `entry.enqueuedAt` làm
+          // `selfWaitingMs` luôn bằng 0, che mất logic nới ngưỡng.
+          opponent = matchQueue.takePair(entry)
           if (opponent === null) {
             matchQueue.add(entry)
             sendJson(socket, { type: 'match_queued', position: matchQueue.size })
+            /**
+             * PHẢI clear timer cũ trước khi set timer mới.
+             *
+             * `matchQueue.add` đã ghi đè entry trùng playerId, nhưng `timeouts`
+             * là Map riêng nên handle cũ vẫn sống. Bấm "Chơi ngay" hai lần
+             * (mạng lag, hoặc "Tiếp tục chờ" sau khi đã queued) ⇒ timer thứ
+             * nhất bắn `match_timeout` sớm hơn mốc 15s tính từ lần bấm cuối.
+             * Đo 2026-12-02: bấm lại lúc 400ms với timeout 600ms ⇒ timeout
+             * tới ở 200ms thay vì 600ms.
+             */
+            const stale = timeouts.get(playerId)
+            if (stale !== undefined) clearTimeout(stale)
             const timer = setTimeout(() => {
               timeouts.delete(playerId)
               if (!matchQueue.remove(playerId)) return
@@ -686,10 +745,59 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             sendJson(ws, { type: 'snapshot', code: match.room.code, view })
           }
         } catch (err) {
+          /**
+           * Tạo bàn thất bại sau khi ĐÃ ghép: đối thủ đã bị `takePair` gỡ khỏi
+           * queue từ trước, nên nếu chỉ báo lỗi cho người vừa bấm thì đối thủ
+           * bị bỏ rơi hoàn toàn — không trong queue, không nhận tin gì, ngồi
+           * chờ hết timeout rồi thấy "không tìm thấy đối thủ". Đo 2026-12-02:
+           * đối thủ nhận `null` (không tin nào).
+           *
+           * Đưa đối thủ TRỞ LẠI QUEUE kèm thời điểm chờ gốc (giữ nguyên vị thế
+           * ưu tiên) và bật lại timeout theo phần thời gian còn lại. Họ đang
+           * chờ thật, nên vẫn có cơ hội ghép với người khác.
+           */
           logError('match failed:', err instanceof Error ? err.message : String(err))
           sendJson(socket, {
             type: 'error', code: 'INVALID_MESSAGE', message: 'Ghép trận thất bại. Thử lại.',
           })
+
+          if (opponent !== null) {
+            /**
+             * Bản sao `const` cho closure bên dưới: `opponent` là `let` nên
+             * TypeScript không giữ được narrowing `!== null` bên trong
+             * `setTimeout` (closure chạy sau, biến có thể đã đổi).
+             */
+            const peer = opponent
+            // Chỉ đưa lại queue nếu socket đối thủ còn sống.
+            if (peer.socket.readyState === WebSocket.OPEN) {
+              matchQueue.add(peer)
+              sendJson(peer.socket, { type: 'match_queued', position: matchQueue.size })
+
+              const elapsed = Date.now() - peer.enqueuedAt
+              const limit = deps.matchTimeoutMs ?? MATCH_TIMEOUT_MS
+              const remaining = Math.max(0, limit - elapsed)
+              const previous = timeouts.get(peer.playerId)
+              if (previous !== undefined) clearTimeout(previous)
+              const timer = setTimeout(() => {
+                timeouts.delete(peer.playerId)
+                if (!matchQueue.remove(peer.playerId)) return
+                sendJson(peer.socket, { type: 'match_timeout' })
+              }, remaining)
+              timeouts.set(peer.playerId, timer)
+            } else {
+              // Đối thủ đã rớt — không giữ entry chết trong queue.
+              matchQueue.remove(peer.playerId)
+            }
+          }
+        } finally {
+          /**
+           * Giải phóng cờ ở MỌI nhánh (ghép xong, vào queue, lỗi, throw).
+           *
+           * Dùng `finally` chứ không đặt tay từng chỗ: thiếu một nhánh là người
+           * chơi đó KHÔNG BAO GIỜ ghép được nữa trong suốt phiên — hỏng im lặng
+           * mà chỉ đúng người đó thấy, và tải lại trang mới hết.
+           */
+          matchInFlight.delete(playerId)
         }
         return
       }
