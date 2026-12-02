@@ -37,6 +37,54 @@ dig +short www.caroduo.com
 Phải ra đúng IP VPS **trước khi** chạy compose. Nếu chưa, Let's Encrypt sẽ fail
 challenge và Caddy retry vô hạn — đây là lỗi phổ biến nhất khi deploy lần đầu.
 
+### 1.1. Domain miễn phí — dùng được, nhưng có 3 cái bẫy
+
+Không có TLD `.com`/`.vn` nào miễn phí vĩnh viễn. Cái miễn phí là **subdomain**.
+Ba lựa chọn thực tế, xếp theo mức khuyến nghị:
+
+| Cách | Được gì | Cái giá phải trả |
+|---|---|---|
+| **is-a.dev** (khuyến nghị) | `caroduo.is-a.dev`, A record trỏ VPS, Let's Encrypt chạy bình thường | Duyệt qua GitHub PR, 12 giờ–vài ngày. Bắt buộc liên quan "software development" |
+| **DuckDNS** | `caroduo.duckdns.org`, cập nhật IP bằng 1 dòng cron | **Không có TXT record** ⇒ không verify được Google Search Console, không dùng được nhiều dịch vụ. Bị nhiều firewall/ad-blocker chặn |
+| **FreeDNS (afraid.org)** | Hàng nghìn domain chia sẻ, đủ loại record | Domain gốc thuộc người khác, **họ xoá bất cứ lúc nào**. Không xây sản phẩm thật lên đây |
+
+Với is-a.dev, DNS record nằm trong một file JSON:
+
+```json
+{
+  "owner": { "username": "yngoc12111211" },
+  "record": {
+    "A": ["<IP-VPS>"],
+    "www": { "CNAME": "caroduo.is-a.dev" }
+  }
+}
+```
+
+Sau khi merge, `dig +short caroduo.is-a.dev` phải ra IP VPS rồi mới `compose up`.
+
+**Ba bẫy phải biết trước:**
+
+1. **Đừng đặt `PUBLIC_ORIGIN` khi đã có domain thật + Caddy.** Caddy forward
+   đúng `Host`, app tự suy ra origin. Đặt sai một lần (quên đổi từ tunnel) là
+   mọi canonical/og:url trỏ về tunnel cũ ⇒ Google index nhầm domain.
+2. **Đổi domain phải `docker compose build` lại**, không chỉ `up -d`. Origin
+   được đọc **lúc build** cho các route prerender (canonical, og:url, sitemap).
+   Đây là bug thật gặp 2026-12-02 — xem mục 2.2.
+3. **Subdomain miễn phí có thể bị thu hồi.** Không dùng làm domain chính của
+   sản phẩm có thu tiền. Mua `.com` (~$10/năm) trước khi mở cho người lạ.
+
+**Kiểm chứng sau khi gắn domain (bắt buộc, chạy cả 3 lệnh):**
+
+```bash
+node scripts/e2e-share-link.mjs https://caroduo.is-a.dev
+node scripts/e2e-seo-origin.mjs https://caroduo.is-a.dev
+node scripts/health-check.mjs https://caroduo.is-a.dev
+```
+
+Lệnh thứ hai là lệnh mới (2026-12-02): nó kiểm canonical, `og:url`, sitemap và
+robots cùng trỏ **một** origin. Bỏ qua lệnh này là kiểu hỏng không nhìn thấy —
+trang vẫn 200, sitemap vẫn hợp lệ, nhưng Google không index được gì.
+
 ---
 
 ## 2. Lấy code + cấu hình
@@ -84,7 +132,42 @@ Script kiểm cả 3 chỗ phải cùng một origin: `POST /api/rooms` → `url
 "Link phòng" trong HTML `/r/<code>`, và `<meta property="og:url">`. Phải là
 `16 pass / 0 fail`. Nếu fail, link mời của bạn bè sẽ hỏng dù mọi trang khác vẫn 200.
 
-### 2.1. Rewarded ads (tuỳ chọn — mặc định TẮT)
+### 2.1. Đổi domain phải BUILD LẠI, không chỉ restart (bug 2026-12-02)
+
+`.dockerignore` loại `.env` khỏi build context — đúng, vì secret không được nằm
+trong layer. Nhưng `SITE_URL` (`src/shared/og-meta.ts`) được đọc **lúc `next build`**
+cho các route prerender. Không có build arg thì lúc build không thấy
+`PUBLIC_ORIGIN`, và origin rơi về mặc định `https://caroduo.com`.
+
+Đo trên image thật trước khi sửa:
+
+```
+container env : PUBLIC_ORIGIN=https://<tunnel>
+/sitemap.xml  : <loc>https://caroduo.com/</loc>      ← SAI
+/rules        : canonical=https://caroduo.com/rules  ← SAI
+```
+
+Chạy trên domain khác `caroduo.com` (domain free, staging, VPS riêng) ⇒ sitemap
+nộp cho Google toàn URL của domain mình **không sở hữu**. Google báo "Couldn't
+fetch", không index trang nào. Không có triệu chứng nào trên màn hình: trang vẫn
+trả 200, XML vẫn đúng cú pháp.
+
+**Cách sửa:** `docker-compose.yml` truyền `PUBLIC_ORIGIN` +
+`NEXT_PUBLIC_SITE_URL` qua `build.args`; `Dockerfile` khai `ARG`/`ENV` trong
+stage builder (không sang runner nên không rò gì vào production image).
+
+| Việc bạn làm | Lệnh |
+|---|---|
+| Đổi domain lần đầu / đổi hẳn | `docker compose build && docker compose up -d` |
+| Chỉ đổi secret / database | `docker compose up -d` (không cần build) |
+| Nghi ngờ origin sai | `node scripts/e2e-seo-origin.mjs https://<domain>` |
+
+`e2e-seo-origin.mjs` kiểm 4 chỗ cùng một origin (canonical, `og:url`, sitemap,
+robots) và canonical **khác nhau** giữa các trang. Nó cũng bắt lỗi `og:url` luôn
+là `/` cho mọi trang — lỗi này từng làm thẻ preview link hướng dẫn trỏ về trang
+chủ mà không ai thấy.
+
+### 2.2. Rewarded ads (tuỳ chọn — mặc định TẮT)
 
 Để production chạy không quảng cáo, **không cần làm gì** (`ADS_PROVIDER` mặc định
 `none`). Khi đã có tài khoản Google Ad Manager và ad unit rewarded web, điền thêm:

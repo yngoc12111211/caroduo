@@ -15,10 +15,27 @@ import type { Metadata } from 'next'
  * (tunnel/PaaS) người vận hành chỉ cần khai MỘT biến, và link chia sẻ lẫn thẻ
  * preview đều trỏ đúng host — tránh cảnh `og:url = https://localhost` khiến
  * crawler preview link mời thành localhost (bug gặp 2026-12-01).
+ *
+ * ── Vì sao phải lọc chuỗi RỖNG (sửa 2026-12-02) ────────────────────────────
+ * `docker compose` truyền build arg dạng `PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}` —
+ * biến chưa đặt thì nó thành **chuỗi rỗng**, không phải "không tồn tại". Mà
+ * `'' ?? x` trả về `''` (toán tử `??` chỉ nhảy qua null/undefined). Kết quả là
+ * `SITE_URL = ''` ⇒ `new URL('')` ném lỗi giữa lúc `next build` ⇒ build đỏ với
+ * thông báo không liên quan gì tới nguyên nhân thật.
+ *
+ * Đây đúng kiểu lỗi chỉ xuất hiện khi có người cấu hình nửa vời — tức là đúng
+ * lúc đang gấp rưỡi để đổi domain. Lọc rỗng ở đây thì mọi nguồn đều an toàn.
  */
+function firstNonEmpty(...values: Array<string | undefined>): string | undefined {
+  for (const value of values) {
+    const trimmed = value?.trim()
+    if (trimmed !== undefined && trimmed !== '') return trimmed.replace(/\/+$/, '')
+  }
+  return undefined
+}
+
 export const SITE_URL =
-  process.env.PUBLIC_ORIGIN ??
-  process.env.NEXT_PUBLIC_SITE_URL ??
+  firstNonEmpty(process.env.PUBLIC_ORIGIN, process.env.NEXT_PUBLIC_SITE_URL) ??
   'https://caroduo.com'
 export const OG_IMAGE = '/og-cover.png'
 export const OG_IMAGE_WIDTH = 1200
@@ -80,8 +97,22 @@ export const OG_PAGES = {
 
 export type OgPageKey = keyof typeof OG_PAGES
 
-/** Metadata đầy đủ cho một trang — test được mà không cần Next runtime. */
-export function ogMetadata(page: OgPageKey): Metadata {
+/**
+ * Metadata đầy đủ cho một trang — test được mà không cần Next runtime.
+ *
+ * ── Vì sao có tham số `path` ───────────────────────────────────────────────
+ * Trước 2026-12-02 hàm này luôn đặt `openGraph.url = '/'` cho MỌI trang. Hệ quả
+ * đo được trên bản build thật: `/rules`, `/how-to-play`, `/privacy` đều phát ra
+ * `<meta property="og:url" content="https://caroduo.com">` — tức là dán link
+ * hướng dẫn vào Zalo/Telegram/Facebook thì crawler coi link đó LÀ TRANG CHỦ.
+ * Preview vẫn có tiêu đề đúng (og:title riêng) nên lỗi không nhìn thấy bằng mắt,
+ * nhưng thẻ preview trỏ sai địa chỉ và share-count dồn hết về `/`.
+ *
+ * `path` là đường dẫn TƯƠNG ĐỐI, Next ghép với `metadataBase` để ra URL tuyệt
+ * đối. Truyền tương đối (không phải `${SITE_URL}/rules`) để một chỗ duy nhất
+ * quyết định origin — đổi domain không phải sửa từng trang.
+ */
+export function ogMetadata(page: OgPageKey, path = '/'): Metadata {
   const info = OG_PAGES[page]
   return {
     title: info.title,
@@ -92,7 +123,7 @@ export function ogMetadata(page: OgPageKey): Metadata {
       siteName: 'CaroDuo',
       title: info.title,
       description: info.description,
-      url: '/',
+      url: path,
       images: [
         {
           url: OG_IMAGE,

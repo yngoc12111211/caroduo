@@ -126,4 +126,16 @@ describe('AC5 — docs/deploy.md', () => {
     expect(runbook).toContain('node scripts/health-check.mjs')
     expect(runbook).toContain('4/4 tầng ok')
   })
+
+  it('runbook cảnh báo domain miễn phí + bắt buộc build lại khi đổi domain', () => {
+    // Domain miễn phí (is-a.dev/DuckDNS) là cách duy nhất chạy thật với $0.
+    // Nhưng origin được đọc LÚC BUILD, nên chỉ `up -d` sẽ giữ domain cũ trong
+    // canonical/sitemap ⇒ Google không index được gì (bug 2026-12-02).
+    expect(runbook).toContain('is-a.dev')
+    expect(runbook).toContain('DuckDNS')
+    expect(runbook).toContain('docker compose build')
+    expect(runbook).toContain('e2e-seo-origin.mjs')
+    // Phải nói rõ DuckDNS không có TXT ⇒ không verify được Search Console.
+    expect(runbook).toContain('TXT')
+  })
 })

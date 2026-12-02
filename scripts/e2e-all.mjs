@@ -69,6 +69,9 @@ const SUITE = [
   { name: 'rule-vn', script: 'e2e-rule-vn.mjs', needWs: false, what: 'luật VN' },
   { name: 'daily', script: 'e2e-daily.mjs', needWs: false, what: 'thử thách ngày' },
   { name: 'share-link', script: 'e2e-share-link.mjs', needWs: false, what: 'link mời đúng host' },
+  // Canh hai lỗi SEO chỉ lộ trên domain thật: og:url luôn là "/", và origin bị
+  // nướng lúc build (sitemap ghi caroduo.com dù chạy domain khác).
+  { name: 'seo-origin', script: 'e2e-seo-origin.mjs', needWs: false, what: 'canonical/og:url/sitemap cùng origin' },
   { name: 'ads', script: 'e2e-ads.mjs', needWs: false, what: 'rewarded ads (provider none)' },
   { name: 'ads-ssv', script: 'e2e-ads-ssv.mjs', needWs: false, what: 'SSV từ chối khi chưa cấu hình' },
   { name: 'realtime', script: 'e2e-realtime.mjs', needWs: true, what: 'ván realtime qua WS' },

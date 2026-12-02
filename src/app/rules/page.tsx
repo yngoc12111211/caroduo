@@ -25,7 +25,7 @@ import {
 import { ogMetadata, SITE_URL } from '../../shared/og-meta'
 
 export const metadata = {
-  ...ogMetadata('rules'),
+  ...ogMetadata('rules', '/rules'),
   alternates: { canonical: '/rules' },
   robots: { index: true, follow: true },
 }

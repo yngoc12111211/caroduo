@@ -18,7 +18,7 @@ import { GUIDE_FAQ, GUIDE_LABELS, GUIDE_SECTIONS } from '../../shared/how-to-pla
 import { ogMetadata, SITE_URL } from '../../shared/og-meta'
 
 export const metadata = {
-  ...ogMetadata('howToPlay'),
+  ...ogMetadata('howToPlay', '/how-to-play'),
   alternates: { canonical: '/how-to-play' },
   robots: { index: true, follow: true },
 }

@@ -41,6 +41,25 @@ RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
 # Next.js telemetry: tắt để build không gọi mạng ra ngoài
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# ── Origin cho canonical/OG/sitemap (sửa 2026-12-02) ────────────────────────
+# `.dockerignore` loại `.env` khỏi build context (đúng: secret không được nằm
+# trong layer). Nhưng `SITE_URL` trong `shared/og-meta.ts` được đọc lúc BUILD
+# cho các route prerender — không có biến này thì nó rơi về `https://caroduo.com`
+# và origin đó bị "nướng" vào HTML. Đo trên image thật: container có
+# `PUBLIC_ORIGIN=<tunnel>` nhưng `/sitemap.xml` vẫn ghi `caroduo.com`.
+#
+# `ARG` + `ENV` chỉ ở builder (KHÔNG sang runner) nên không rò gì vào production
+# image. Giá trị này chỉ là đáp án mặc định; route sitemap/robots đã
+# `force-dynamic` để đọc env runtime, nên đổi domain chỉ cần restart.
+# Compose truyền qua `build.args` để `docker compose build` lấy từ `.env`.
+ARG NEXT_PUBLIC_SITE_URL=https://caroduo.com
+ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+# `PUBLIC_ORIGIN` thắng `NEXT_PUBLIC_SITE_URL` trong `og-meta.ts`. Phải khai ARG
+# thì compose mới truyền được; thiếu khai báo thì Docker chỉ cảnh báo rồi bỏ qua
+# và origin lại rơi về mặc định — đúng cái bug đang sửa.
+ARG PUBLIC_ORIGIN=
+ENV PUBLIC_ORIGIN=$PUBLIC_ORIGIN
+
 # Build Next.js (output: standalone) + biên dịch WS gateway sang dist/
 RUN pnpm build
 

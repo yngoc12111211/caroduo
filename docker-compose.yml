@@ -35,6 +35,19 @@ services:
       context: .
       dockerfile: Dockerfile
       target: runner
+      # Origin phải có LÚC BUILD: route prerender (sitemap, robots, canonical,
+      # og:url) đọc `SITE_URL` khi `next build` chạy, mà `.dockerignore` đã loại
+      # `.env`. Thiếu mấy dòng này ⇒ origin rơi về `caroduo.com` và bị nướng vào
+      # HTML: chạy trên domain khác thì sitemap trỏ sai domain, Google không
+      # index được. Đo thật 2026-12-02 (container có PUBLIC_ORIGIN nhưng sitemap
+      # vẫn caroduo.com).
+      #
+      # Truyền CẢ HAI biến, không tự chọn một: `og-meta.ts` đã có thứ tự ưu tiên
+      # PUBLIC_ORIGIN → NEXT_PUBLIC_SITE_URL → mặc định. Chọn hộ ở đây là nhân
+      # đôi logic và dễ lệch. Biến rỗng được coi như "không đặt" (xem SITE_URL).
+      args:
+        PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://caroduo.com}
     # Image name RIÊNG — nếu dùng tên mặc định <project>-app thì lệnh
     # `docker compose run --rm migrate` (cùng Dockerfile, target khác) sẽ
     # gắn nhãn trùng và làm app khởi động nhầm CMD migrate.

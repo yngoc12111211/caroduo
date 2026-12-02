@@ -23,7 +23,7 @@ import Link from 'next/link'
 import { ogMetadata } from '../../shared/og-meta'
 
 export const metadata = {
-  ...ogMetadata('privacy'),
+  ...ogMetadata('privacy', '/privacy'),
   alternates: { canonical: '/privacy' },
   robots: { index: true, follow: true },
 }
