@@ -43,6 +43,20 @@ async function main() {
   const b = await session()
 
   const status = await call(a, 'GET', '/api/ads/status')
+
+  /**
+   * `ADS_PROVIDER=none` (mặc định production) là trạng thái ĐÚNG theo AQ3: chưa
+   * chọn network được duyệt cho 15–17 thì không phát reward. Chạy E2E này trên
+   * môi trường `none` phải báo SKIP rõ ràng, không phải đỏ (làm người đọc tưởng
+   * app hỏng) và cũng không phải xanh (làm người đọc tưởng luồng reward đã kiểm).
+   */
+  if (status.json?.enabled !== true) {
+    console.log(`SKIP — ADS_PROVIDER=${status.json?.provider ?? 'unknown'} (chưa bật provider).`)
+    console.log('      Để kiểm luồng reward: ADS_PROVIDER=demo trong .env rồi chạy lại.')
+    console.log('      Đây là trạng thái ĐÚNG cho production khi chưa chốt network (AQ3).')
+    return
+  }
+
   assert(status.status === 200 && status.json?.enabled === true, 'provider demo bật', JSON.stringify(status.json))
   assert(status.json?.remaining === 3, 'cap 3 reward/ngày', `remaining=${status.json?.remaining}`)
 

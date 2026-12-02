@@ -23,7 +23,7 @@
 
 import type { NextRequest } from 'next/server'
 
-import { roomEvents } from '../../../../../server/room-events'
+import { roomEvents, STREAM_MAX_LIFETIME_MS } from '../../../../../server/room-events'
 import { PLAYER_HEADER } from '../../../../../server/session'
 import { isValidCode } from '../../../../../shared/join-code'
 
@@ -65,6 +65,7 @@ export async function GET(
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | null = null
   let heartbeat: ReturnType<typeof setInterval> | null = null
+  let lifetime: ReturnType<typeof setTimeout> | null = null
   // `cancel` và `abort` có thể cùng bắn ⇒ phải bảo đảm trả suất đúng 1 lần.
   let slotReleased = false
   const releaseSlot = (): void => {
@@ -91,6 +92,8 @@ export async function GET(
         closed = true
         if (heartbeat !== null) clearInterval(heartbeat)
         heartbeat = null
+        if (lifetime !== null) clearTimeout(lifetime)
+        lifetime = null
         unsubscribe?.()
         unsubscribe = null
         releaseSlot()
@@ -103,13 +106,36 @@ export async function GET(
 
       // SSE mở đầu: `retry` báo trình duyệt chờ 3s trước khi nối lại.
       send('retry: 3000\n\n')
+      // `event: ready` là SỰ KIỆN THẬT (dispatch tới JS), khác comment `: ...`.
+      // Client dùng nó để phân biệt "proxy đệm cả response" với "đang chạy":
+      // đo 2026-12-02 qua Quick Tunnel, header 200 về ngay nhưng KHÔNG có byte
+      // body nào trong 40s ⇒ cần một frame thật để chứng minh đường ống thông.
+      send('event: ready\ndata: {}\n\n')
       send(': connected\n\n')
 
       unsubscribe = roomEvents.subscribe(code, (change) => {
         send(`event: room_changed\ndata: ${JSON.stringify(change)}\n\n`)
       })
 
-      heartbeat = setInterval(() => send(': ping\n\n'), HEARTBEAT_MS)
+      /**
+       * Heartbeat PHẢI là named event, không được là comment.
+       *
+       * Comment (`: ping`) giữ được kết nối TCP nhưng **không dispatch** sự kiện
+       * nào tới JS — `EventSource` bỏ qua hoàn toàn. Bản đầu dùng comment nên
+       * client không bao giờ thấy tín hiệu sống, và sau 60s lại tự chuyển sang
+       * poll chậm dù stream vẫn tốt. Đây là lỗi im lặng: hạ tầng đúng vẫn bị
+       * trả giá bằng request thừa.
+       */
+      heartbeat = setInterval(() => {
+        send(`event: ping\ndata: ${JSON.stringify({ t: Date.now() })}\n\n`)
+      }, HEARTBEAT_MS)
+
+      // TTL — chốt chống rò rỉ khi proxy không lan truyền abort. Xem giải thích
+      // dài ở `STREAM_MAX_LIFETIME_MS`.
+      lifetime = setTimeout(() => {
+        send('event: recycle\ndata: {}\n\n')
+        cleanup()
+      }, STREAM_MAX_LIFETIME_MS)
 
       // Client đóng tab / chuyển trang ⇒ huỷ subscriber, trả suất.
       request.signal.addEventListener('abort', cleanup, { once: true })
@@ -119,6 +145,8 @@ export async function GET(
       unsubscribe = null
       if (heartbeat !== null) clearInterval(heartbeat)
       heartbeat = null
+      if (lifetime !== null) clearTimeout(lifetime)
+      lifetime = null
       releaseSlot()
     },
   })

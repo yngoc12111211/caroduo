@@ -15,9 +15,12 @@
 import { createHmac } from 'node:crypto'
 
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
-const SECRET = process.env.ADS_SSV_SECRET ?? ''
-const FORMAT = process.env.ADS_SSV_FORMAT === 'query' ? 'query' : 'caroduo'
-const ENCODING = process.env.ADS_SSV_ENCODING === 'hex' ? 'hex' : 'base64url'
+// Tên biến phải khớp SERVER (`AD_SSV_SECRET`, xem `src/server/ads/config.ts`).
+// Bản cũ đọc `ADS_SSV_SECRET` — lệch một chữ nên script không bao giờ chạy được
+// dù cấu hình đúng. Giữ tên cũ làm fallback để không phá lệnh đã ghi trong tài liệu.
+const SECRET = process.env.AD_SSV_SECRET ?? process.env.ADS_SSV_SECRET ?? ''
+const FORMAT = process.env.AD_SSV_FORMAT === 'query' ? 'query' : 'caroduo'
+const ENCODING = process.env.AD_SSV_ENCODING === 'hex' ? 'hex' : 'base64url'
 
 let pass = 0
 let fail = 0
@@ -87,11 +90,70 @@ function sign(url, secret, format = 'caroduo', encoding = 'base64url') {
 }
 
 async function main() {
-  if (SECRET.length < 32) throw new Error('Cần ADS_SSV_SECRET ≥ 32 bytes')
   console.log(`E2E GAM SSV trên ${BASE} (format=${FORMAT}, encoding=${ENCODING})\n`)
   const p = await session()
 
   const status = await call(p, 'GET', '/api/ads/status')
+
+  /**
+   * Hai chế độ, hai mục đích — đừng trộn:
+   *
+   * 1. Chưa cấu hình, server đang `none` (mặc định production, đúng AQ3):
+   *    thứ cần kiểm là SSV từ chối mọi callback — KHÔNG được ai tự ký được
+   *    reward. Đây là hành vi quan trọng phải có test.
+   *
+   * 2. Đã cấu hình `gam` + secret: kiểm toàn bộ giao thức (script đóng vai
+   *    Google ký callback). Cần `ADS_SSV_SECRET` ≥ 32 bytes truyền vào script.
+   */
+  const gamConfigured = status.json?.provider === 'gam' && status.json?.enabled === true
+
+  if (!gamConfigured) {
+    /**
+     * `demo` là chế độ E2E cố ý phát token KHÔNG qua SSV — nên không kiểm SSV
+     * ở đây được, và cũng KHÔNG được coi là lỗi. Chỉ `none` mới là trạng thái
+     * "phải từ chối tất cả".
+     */
+    if (status.json?.provider === 'demo') {
+      console.log('SKIP — server đang provider=demo (phát token không qua SSV).')
+      console.log('     Muốn kiểm giao thức SSV: ADS_PROVIDER=gam + AD_SSV_SECRET + AD_SSV_AD_UNIT.')
+      return
+    }
+
+    assert(
+      status.json?.provider === 'none',
+      `provider là none khi chưa cấu hình (được thấy: ${status.json?.provider})`,
+    )
+    // Gọi SSV bằng mọi cách: không có signature, signature rác, signature dài
+    // đủ nhưng sai. Cả ba đều phải bị từ chối — nếu một cái lọt là lỗ hổng
+    // (ai cũng tự phát được reward cho mình).
+    const probes = [
+      '/api/ads/ssv?caroduo_sid=fake&timestamp=1&reward=1',
+      '/api/ads/ssv?caroduo_sid=fake&timestamp=1&reward=1&signature=deadbeef',
+      `/api/ads/ssv?caroduo_sid=fake&timestamp=1&reward=1&signature=${encodeURIComponent('x'.repeat(43))}`,
+    ]
+    for (const url of probes) {
+      const res = await fetch(`${BASE}${url}`)
+      assert(res.status >= 400, `SSV từ chối callback chưa cấu hình (HTTP ${res.status})`, url.slice(0, 60))
+    }
+
+    // Reward endpoint phải tắt hẳn — không phát token nào.
+    const reward = await call(p, 'POST', '/api/ads/reward', {})
+    assert(reward.status >= 400, 'không phát token reward khi provider none', `HTTP ${reward.status}`)
+
+    console.log(`\nSKIP phần giao thức GAM — chưa cấu hình (ADS_PROVIDER=${status.json?.provider}).`)
+    console.log('     Để kiểm đầy đủ: ADS_PROVIDER=gam + AD_SSV_SECRET + AD_SSV_AD_UNIT,')
+    console.log("     rồi: $env:AD_SSV_SECRET='<secret ≥32 bytes>'; node scripts/e2e-ads-ssv.mjs <url>")
+    console.log(`\n${pass} pass / ${fail} fail`)
+    if (fail > 0) process.exit(1)
+    return
+  }
+
+  if (SECRET.length < 32) {
+    console.log(`SKIP — server đang provider=gam nhưng script thiếu ADS_SSV_SECRET ≥ 32 bytes.`)
+    console.log('     Truyền cùng secret với server rồi chạy lại.')
+    return
+  }
+
   assert(status.json?.provider === 'gam' && status.json?.enabled === true, 'provider gam bật', JSON.stringify(status.json))
 
   const opened = await call(p, 'POST', '/api/ads/session')

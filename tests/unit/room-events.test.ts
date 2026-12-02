@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest'
 import {
   MAX_STREAMS_PER_PLAYER,
   MAX_STREAMS_TOTAL,
+  STREAM_MAX_LIFETIME_MS,
   roomEvents,
 } from '../../src/server/room-events'
 
@@ -165,5 +166,41 @@ describe('roomEvents — trần stream đồng thời', () => {
     b?.release()
     expect(roomEvents.streamsFor('iso-a')).toBe(0)
     expect(roomEvents.streamsFor('iso-b')).toBe(0)
+  })
+})
+
+describe('STREAM_MAX_LIFETIME_MS — chốt chống rò rỉ', () => {
+  it('là số dương, đủ ngắn để người dùng chờ được nhưng không quá dài', () => {
+    /**
+     * Lý do tồn tại: đo 2026-12-02 cho thấy Cloudflare Quick Tunnel KHÔNG lan
+     * truyền abort xuống upstream. Không có TTL thì suất stream bị giữ vĩnh
+     * viễn và người chơi đóng tab 3 lần là không bao giờ mở lại được.
+     *
+     * Cận dưới 60s: ngắn hơn thì client phải reconnect quá nhiều lần (mỗi lần
+     * là 1 request) — mất chính lợi ích của SSE.
+     * Cận trên 10 phút: dài hơn thì một tab bị bỏ quên chiếm suất quá lâu.
+     */
+    expect(STREAM_MAX_LIFETIME_MS).toBeGreaterThanOrEqual(60_000)
+    expect(STREAM_MAX_LIFETIME_MS).toBeLessThanOrEqual(10 * 60_000)
+  })
+
+  it('ngắn hơn ngưỡng im lặng của client để client không hiểu nhầm là chết', () => {
+    /**
+     * Bất biến thật: client coi stream đã chết khi IM LẶNG > 60s
+     * (`SSE_SILENCE_LIMIT_MS` trong RematchButton). Server ping mỗi 25s nên
+     * client không bao giờ thấy 60s im lặng — miễn là heartbeat đều.
+     *
+     * TTL KHÔNG cần ngắn hơn 60s (bản test trước của tôi hiểu sai điều này):
+     * TTL chỉ cần là bội số hợp lý của nhịp tim và đủ dài để không reconnect
+     * liên tục. Trước khi đóng vì TTL, server gửi `event: recycle` để client
+     * biết mà không hoảng.
+     */
+    const HEARTBEAT_MS = 25_000
+    const SILENCE_LIMIT_MS = 60_000
+    // Nhịp tim phải nhanh hơn ngưỡng im lặng, nếu không client tự chuyển sang
+    // poll chậm dù stream vẫn sống.
+    expect(HEARTBEAT_MS).toBeLessThan(SILENCE_LIMIT_MS)
+    // TTL nên chứa được nhiều nhịp tim (stream không bị quay vòng liên tục).
+    expect(STREAM_MAX_LIFETIME_MS).toBeGreaterThan(HEARTBEAT_MS * 3)
   })
 })

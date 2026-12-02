@@ -32,12 +32,22 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { startSseWatchdog, type SseWatchdog } from './sse-watchdog'
+
 type Phase = 'idle' | 'busy' | 'done' | 'error'
 
 export interface RematchButtonProps {
   readonly code: string
 }
 
+/**
+ * Chưa có BYTE NÀO trong ngưỡng này ⇒ proxy đệm cả response, lùi sang poll.
+ *
+ * Đo 2026-12-02 bằng `curl -N` qua Cloudflare Quick Tunnel: header `200` về sau
+ * 475ms nhưng body rỗng suốt 40s (chỉ nhận được khi stream đóng ở TTL 180s).
+ * Người dùng đang nhìn màn hình kết quả nên không thể chờ 60s.
+ */
+const SSE_FIRST_BYTE_MS = 8_000
 /** Server ping mỗi 25s; im lặng quá ngưỡng này nghĩa là stream đã chết. */
 const SSE_SILENCE_LIMIT_MS = 60_000
 /** Poll chậm khi SSE không dùng được — 2 request/phút, không phải 30. */
@@ -62,13 +72,14 @@ export function RematchButton({ code }: RematchButtonProps) {
     }
 
     let source: EventSource | null = null
-    let silenceTimer: ReturnType<typeof setTimeout> | null = null
     let fallbackTimer: ReturnType<typeof setInterval> | null = null
+    let watchdog: SseWatchdog | null = null
     let disposed = false
 
     /** Poll chậm — chỉ dùng khi SSE không khả dụng. Không bật lại SSE. */
     const startFallback = (): void => {
       if (disposed || fallbackTimer !== null) return
+      watchdog?.stop()
       source?.close()
       source = null
       const poll = async (): Promise<void> => {
@@ -84,11 +95,6 @@ export function RematchButton({ code }: RematchButtonProps) {
       fallbackTimer = setInterval(() => void poll(), FALLBACK_POLL_MS)
     }
 
-    const armSilenceTimer = (): void => {
-      if (silenceTimer !== null) clearTimeout(silenceTimer)
-      silenceTimer = setTimeout(startFallback, SSE_SILENCE_LIMIT_MS)
-    }
-
     try {
       source = new EventSource(`/api/rooms/${code}/events`)
     } catch {
@@ -99,29 +105,66 @@ export function RematchButton({ code }: RematchButtonProps) {
       }
     }
 
+    /**
+     * Hai ngưỡng, không phải một (xem `sse-watchdog.ts`):
+     *  - chưa có byte nào trong 8s  ⇒ proxy đệm response, bỏ SSE ngay
+     *  - đã có frame rồi mà im 60s ⇒ stream chết giữa chừng
+     *
+     * Ngưỡng đầu ngắn vì người dùng đang nhìn màn hình kết quả; đo được qua
+     * Cloudflare Quick Tunnel là header về ngay nhưng body rỗng 40s.
+     */
+    watchdog = startSseWatchdog({
+      firstByteMs: SSE_FIRST_BYTE_MS,
+      silenceMs: SSE_SILENCE_LIMIT_MS,
+      onFallback: startFallback,
+    })
+
     const onRoomChanged = (): void => reloadOnce()
 
-    // Mọi frame (kể cả `: ping` heartbeat) chứng minh stream còn sống.
-    const onAnyMessage = (): void => armSilenceTimer()
+    /**
+     * Mọi frame THẬT chứng minh stream còn sống. Server phát `event: ping` mỗi
+     * 25s (không phải comment `: ping` — comment không dispatch tới JS, nên
+     * bản trước không bao giờ thấy nhịp tim và tự lùi về poll oan).
+     */
+    const onAnyFrame = (): void => watchdog?.onFrame()
 
+    /**
+     * Server tự đóng stream sau TTL (3 phút) để trả suất — cần thiết vì một số
+     * proxy không lan truyền abort. `EventSource` sẽ tự nối lại ngay, nên đây
+     * KHÔNG phải lỗi; chỉ cần không để bộ đếm im lặng bắn nhầm sang poll.
+     */
+    const onRecycle = (): void => watchdog?.onFrame()
+
+    source.addEventListener('ready', onAnyFrame)
+    source.addEventListener('ping', onAnyFrame)
     source.addEventListener('room_changed', onRoomChanged)
-    source.addEventListener('message', onAnyMessage)
-    source.addEventListener('open', () => armSilenceTimer())
+    source.addEventListener('message', onAnyFrame)
+    source.addEventListener('recycle', onRecycle)
+
+    /**
+     * KHÔNG đăng ký `open` cho watchdog.
+     *
+     * `open` bắn khi HEADER tới, không phải khi có byte body. Proxy đệm response
+     * vẫn trả header ngay (đo được: 475ms) rồi treo body 30s+. Nếu tính `open`
+     * là "có frame" thì watchdog chuyển ngay sang ngưỡng im lặng 60s và mất hẳn
+     * tác dụng của ngưỡng firstByte 8s — đúng lỗi mình vừa sửa.
+     */
 
     source.addEventListener('error', () => {
       // CLOSED = trình duyệt bỏ cuộc, không tự nối lại ⇒ sang poll chậm.
       if (source?.readyState === EventSource.CLOSED) startFallback()
     })
 
-    armSilenceTimer()
-
     return () => {
       disposed = true
       mounted.current = false
-      if (silenceTimer !== null) clearTimeout(silenceTimer)
+      watchdog?.stop()
       if (fallbackTimer !== null) clearInterval(fallbackTimer)
+      source?.removeEventListener('ready', onAnyFrame)
+      source?.removeEventListener('ping', onAnyFrame)
       source?.removeEventListener('room_changed', onRoomChanged)
-      source?.removeEventListener('message', onAnyMessage)
+      source?.removeEventListener('message', onAnyFrame)
+      source?.removeEventListener('recycle', onRecycle)
       source?.close()
     }
   }, [code])

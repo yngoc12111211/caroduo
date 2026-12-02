@@ -370,6 +370,53 @@ client tự phát hiện: im lặng > 60s (server ping mỗi 25s) hoặc `EventS
 ⇒ chuyển sang **poll chậm 30s** (2 request/phút). Hạ tầng tốt thì gần 0 request, hạ
 tầng xấu vẫn hoạt động.
 
+**Suất stream được trả bằng 3 lớp — đừng bỏ lớp nào:**
+
+| Lớp | Bắt được khi nào | Thời gian |
+|---|---|---|
+| `request.signal` abort | Proxy **có** lan truyền abort (Caddy, nginx thường) | ~ngay |
+| Heartbeat 25s ghi vào stream đã chết ⇒ `enqueue` throw | Proxy **không** lan truyền abort nhưng vẫn đóng kết nối | ~30s (đo 2026-12-02 qua Quick Tunnel: 32s) |
+| `STREAM_MAX_LIFETIME_MS` = 3 phút | Chốt cuối: write vẫn "thành công" vì dữ liệu nằm trong buffer của proxy | 180s |
+
+Đo 2026-12-02: **Cloudflare Quick Tunnel KHÔNG lan truyền abort** — client abort
+không tới được server nên suất bị giữ. Không có heartbeat/TTL thì người chơi đóng
+tab 3 lần là **vĩnh viễn** không mở lại được (hỏng im lặng, chỉ đúng người đó thấy).
+Vì vậy đừng bỏ heartbeat hay TTL khi "tối ưu".
+
+**Heartbeat phải là named event, không phải comment.** `: ping` chỉ giữ TCP sống
+nhưng **không dispatch** sự kiện nào tới JS — `EventSource` bỏ qua hoàn toàn. Bản
+đầu dùng comment nên client không bao giờ thấy nhịp tim và tự lùi về poll chậm dù
+hạ tầng tốt. Nay server phát `event: ping` và `event: ready`.
+
+**Cảnh báo về proxy đệm response.** Đo bằng `curl -N` qua Cloudflare Quick Tunnel:
+
+```
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+(rồi 0 byte body trong 30–40 giây, chỉ nhận khi stream đóng ở TTL)
+```
+
+Header về ngay nhưng body rỗng ⇒ `EventSource` coi là sống (`readyState=OPEN`,
+`onopen` đã bắn), nên không thể chỉ chờ sự kiện `error`. Client có **watchdog hai
+ngưỡng**:
+
+| Ngưỡng | Giá trị | Ý nghĩa |
+|---|---|---|
+| `firstByteMs` | 8s | Chưa có byte nào ⇒ proxy đệm, lùi sang poll ngay |
+| `silenceMs` | 60s | Đã có frame rồi mới im ⇒ stream chết giữa chừng |
+
+Đo lại sau khi sửa: **Caddy (localhost) stream byte đầu sau 90ms**; Quick Tunnel
+**0 byte trong 30s**. Nghĩa là Quick Tunnel **không dùng được để kiểm SSE** — chỉ
+`https://localhost` hoặc hạ tầng thật mới kiểm được. Trên tunnel, `e2e-rematch-sse`
+báo SKIP chứ không đỏ (app đúng, hạ tầng đệm).
+
+Trước khi gắn domain thật, chạy lệnh dưới để biết proxy của bạn thuộc nhóm nào:
+
+```bash
+node scripts/probe-abort-propagation.mjs https://caroduo.com
+node scripts/probe-sse-headers.mjs https://caroduo.com     # byte đầu tiên tới sau bao lâu
+```
+
 Nếu thấy log Caddy nhiều `GET /api/rooms/.../events` bị đóng sớm, kiểm tra proxy có
 buffer response không — cần `X-Accel-Buffering: no` (app đã set) và tắt buffer ở CDN.
 
@@ -378,7 +425,15 @@ buffer response không — cần `X-Accel-Buffering: no` (app đã set) và tắ
 ```bash
 node scripts/e2e-rematch-sse.mjs https://caroduo.com wss://caroduo.com/ws
 node scripts/e2e-sse-limit.mjs https://caroduo.com     # trần + trả suất
+node scripts/e2e-sse-ttl.mjs https://caroduo.com 240   # chờ TTL/heartbeat trả suất
 node scripts/probe-sse-limit.mjs https://caroduo.com 200
+```
+
+Toàn bộ bộ E2E chạy một lượt:
+
+```bash
+node scripts/e2e-all.mjs https://caroduo.com wss://caroduo.com/ws
+node scripts/e2e-all.mjs https://caroduo.com wss://caroduo.com/ws --full   # + load 200, capacity, RTT
 ```
 
 ---

@@ -52,6 +52,22 @@ export const MAX_STREAMS_PER_PLAYER = 3
  */
 export const MAX_STREAMS_TOTAL = 500
 
+/**
+ * Tuổi thọ tối đa của MỘT stream — chốt an toàn chống rò rỉ suất.
+ *
+ * ── Vì sao cần ────────────────────────────────────────────────────────────
+ * Suất được trả khi `request.signal` bắn (client đóng tab) hoặc `cancel` được
+ * gọi. Nhưng đo 2026-12-02: **không phải proxy nào cũng lan truyền abort**.
+ * Qua Caddy thì abort tới sau ~500ms; qua Cloudflare Quick Tunnel thì KHÔNG
+ * BAO GIỜ tới — suất bị giữ vĩnh viễn và người chơi đóng tab 3 lần là không
+ * bao giờ mở lại được (hỏng im lặng, chỉ đúng người đó thấy).
+ *
+ * TTL biến "vĩnh viễn" thành "tối đa 3 phút": hết hạn thì server tự đóng
+ * stream, trả suất. Client `EventSource` tự nối lại (1 request/3 phút) nên
+ * người dùng không thấy gì bất thường.
+ */
+export const STREAM_MAX_LIFETIME_MS = 3 * 60 * 1000
+
 class RoomEvents {
   // 0 = không giới hạn listener: mỗi tab đang chờ là 1 listener, phòng đông
   // có thể vượt mặc định 10 và in warning vô ích.
