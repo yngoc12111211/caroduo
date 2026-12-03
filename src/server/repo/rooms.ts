@@ -171,6 +171,21 @@ export async function abandonStaleGames(
  * partial index cần status `expired` để nhả mã lại (D7).
  *
  * Không expire phòng `playing` dù quá hạn: ván đang diễn ra không bị cắt.
+ *
+ * ── Ngoại lệ: ván CHƯA BAO GIỜ BẮT ĐẦU (2026-12-03) ───────────────────────
+ * `joinRoomSeat` đẩy phòng sang `playing` ngay khi CREATOR mở link một mình
+ * (`white_player = NULL`), nên phòng riêng vừa tạo không còn ở `waiting` nữa.
+ * Nhánh UPDATE bên dưới vì thế KHÔNG BAO GIỜ chạm tới nó, dù `expires_at` đã
+ * qua từ lâu — đo trên DB thật: **164 phòng realtime quá hạn 30 phút** vẫn giữ
+ * mã vĩnh viễn, cộng 12 phòng correspondence.
+ *
+ * Ván thiếu người chơi thì không ai có thể đi tiếp: nó "trống" đúng nghĩa như
+ * phòng `waiting`, nên áp cùng ngưỡng `expires_at` (30 phút). Ván đánh với AI
+ * bị LOẠI (`is_ai = false`) — người chơi có thể quay lại sau nhiều ngày; ván đó
+ * do `abandonStaleGames` xử lý theo ngưỡng 7 ngày.
+ *
+ * Đánh dấu `abandoned` trước (không ai thắng — không được cộng leaderboard),
+ * rồi đóng phòng để nhả mã.
  */
 export async function expireStaleRooms(db: Db, now: Date): Promise<ExpireResult> {
   const result = await db.query<{ id: string }>(
@@ -182,5 +197,39 @@ export async function expireStaleRooms(db: Db, now: Date): Promise<ExpireResult>
       RETURNING id`,
     [now],
   )
-  return { expired: result.rows.length }
+
+  // Ván đã tạo nhưng CHƯA từng có đủ 2 người ⇒ cùng ngưỡng 30 phút.
+  const stuck = await db.query<{ id: string }>(
+    `UPDATE games
+        SET status = 'abandoned', ended_at = now()
+      WHERE status = 'playing'
+        AND is_ai = false
+        AND (black_player IS NULL OR white_player IS NULL)
+        AND room_id IN (
+          SELECT id FROM rooms
+           WHERE status = 'playing' AND expires_at < $1
+        )
+      RETURNING id`,
+    [now],
+  )
+
+  let roomsClosed = 0
+  if (stuck.rows.length > 0) {
+    const closed = await db.query<{ id: string }>(
+      `UPDATE rooms
+          SET status = 'finished'
+        WHERE status = 'playing'
+          AND expires_at < $1
+          AND id IN (SELECT room_id FROM games WHERE id = ANY($2::uuid[]))
+          AND NOT EXISTS (
+                SELECT 1 FROM games g
+                 WHERE g.room_id = rooms.id AND g.status = 'playing'
+              )
+        RETURNING id`,
+      [now, stuck.rows.map((row) => row.id)],
+    )
+    roomsClosed = closed.rows.length
+  }
+
+  return { expired: result.rows.length + roomsClosed }
 }

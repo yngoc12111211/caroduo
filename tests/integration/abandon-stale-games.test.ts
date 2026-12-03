@@ -247,3 +247,75 @@ describe('abandonStaleGames + expireStaleRooms không giẫm nhau', () => {
     expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(1)
   })
 })
+
+describe('expireStaleRooms — ván tạo rồi bỏ đi (F-03 AC4)', () => {
+  it('phòng playing + ván THIẾU người chơi quá 30 phút ⇒ đóng + nhả mã', async () => {
+    // `joinRoomSeat` đẩy phòng sang 'playing' ngay khi creator mở link một mình,
+    // nên nhánh `WHERE status='waiting'` không bao giờ chạm tới nó. Đo trên DB
+    // thật: 164 phòng realtime như vậy quá hạn 30 phút mà vẫn giữ mã.
+    const { roomId, gameId } = await seed({ white: null, ageMs: 5 * 60_000 })
+    await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+      roomId, new Date(NOW.getTime() - 60_000).toISOString(),
+    ])
+
+    const result = await expireStaleRooms(ctx.db, NOW)
+    expect(result.expired).toBe(1)
+    expect(await gameStatus(gameId)).toBe('abandoned')
+    expect(await roomStatus(roomId)).toBe('finished')
+
+    // Mã phải dùng lại được — đây là mục đích thật của F-03 AC4.
+    const { rows } = await ctx.db.query<{ code: string }>(
+      'SELECT code FROM rooms WHERE id = $1', [roomId],
+    )
+    const again = await createRoom(ctx.db, {
+      mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
+      creatorId: A, codeGenerator: () => Number(rows[0]?.code),
+    })
+    expect(again.id).not.toBe(roomId)
+  })
+
+  it('ván AI quá 30 phút KHÔNG bị đụng (người chơi có thể quay lại)', async () => {
+    const { roomId, gameId } = await seed({ isAi: true, white: null, ageMs: 5 * 60_000 })
+    await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+      roomId, new Date(NOW.getTime() - 60_000).toISOString(),
+    ])
+    expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(0)
+    expect(await gameStatus(gameId)).toBe('playing')
+    expect(await roomStatus(roomId)).toBe('playing')
+  })
+
+  it('ván ĐỦ 2 người quá 30 phút KHÔNG bị đụng (đang chơi thật)', async () => {
+    const { roomId, gameId } = await seed({ ageMs: 5 * 60_000 })
+    await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+      roomId, new Date(NOW.getTime() - 60_000).toISOString(),
+    ])
+    expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(0)
+    expect(await gameStatus(gameId)).toBe('playing')
+  })
+
+  it('ván thiếu người nhưng CHƯA quá expires_at ⇒ giữ (đang chờ đối thủ)', async () => {
+    const { roomId, gameId } = await seed({ white: null, ageMs: 60_000 })
+    // `expires_at` mặc định của schema tính theo giờ THẬT, còn `NOW` của test
+    // là mốc cố định — phải đặt tường minh, nếu không phép so sánh vô nghĩa.
+    await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+      roomId, new Date(NOW.getTime() + 20 * 60_000).toISOString(),
+    ])
+    expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(0)
+    expect(await gameStatus(gameId)).toBe('playing')
+  })
+
+  it('phòng còn ván KHÁC đang chơi ⇒ không đóng phòng', async () => {
+    const { roomId } = await seed({ white: null, ageMs: 5 * 60_000 })
+    await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+      roomId, new Date(NOW.getTime() - 60_000).toISOString(),
+    ])
+    await ctx.db.query(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
+                          board_size, status, started_at, last_move_at)
+       VALUES ($1, $2, $3, 'vn', 'none', 15, 'playing', now(), now())`,
+      [roomId, A, B],
+    )
+    expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(0)
+    expect(await roomStatus(roomId)).toBe('playing')
+  })
+})
