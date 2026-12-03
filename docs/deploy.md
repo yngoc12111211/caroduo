@@ -350,6 +350,42 @@ rỗng trong lúc đang ghi. Integration test
 (`tests/integration/wcm-backfill.test.ts`) kiểm thật trên PGlite: idempotent,
 loại AI, sửa ván bị sót, không đụng ngày ngoài cửa sổ.
 
+### F-14 — tính lại bảng xếp hạng tuần
+
+`recordGameResult` chỉ **cộng dồn** (`wins = wins + 1`) và **không idempotent**:
+gọi hai lần cho cùng một ván là cộng đôi, và không có cách nào sửa số đã sai.
+Trước bản sửa bug #1 (2026-12-03), bốn đường kết thúc ván không gọi ghi sổ, nên
+số liệu thiếu vĩnh viễn — đo trên DB thật:
+
+| Tuần | Bảng ghi | Thực tế | Thiếu |
+|---|---|---|---|
+| 2026-11-30 | 2050 | 2432 | 382 |
+| 2026-11-23 | 24 | 89 | 65 |
+
+Job dưới đây tính lại từ bảng `games`: mỗi tuần trong cửa sổ được **xoá rồi ghi
+lại toàn bộ**, nên chạy 10 lần vẫn ra một kết quả và tự sửa cả trường hợp ghi dư.
+
+```bash
+# /etc/cron.d/caroduo-leaderboard — 5 phút sau job WCM mỗi giờ
+5 * * * * root cd /opt/caroduo && \
+  docker compose --profile tools run --rm jobs node scripts/leaderboard-job.mjs \
+    >>/var/log/caroduo/leaderboard-job.log 2>&1
+```
+
+```bash
+docker compose --profile tools run --rm jobs node scripts/leaderboard-job.mjs
+# {"event":"leaderboard.recomputed","weeks":2,"rows":4976,"from":"2026-10-12","to":"2026-11-30",…}
+```
+
+Mặc định nhìn lại 8 tuần (`--weeks 20` để sửa sâu hơn). Tuần ngoài cửa sổ không
+bị đụng. Integration test: `tests/integration/leaderboard-recompute.test.ts`
+(11 test: dựng lại số bị sót, idempotent, sửa số cộng dư, loại ván AI/abandoned/
+thiếu người, ranh giới tuần, thứ hạng sau recompute).
+
+**Thứ tự chạy sau deploy:** `migrate` → `wcm-job` → `leaderboard-job`. Nếu quên
+hai job cuối, `/metrics` và bảng xếp hạng vẫn hiện số cũ (thiếu) cho tới lần cron
+kế tiếp — dữ liệu trong `games` vẫn đúng, chỉ bảng tổng hợp là cũ.
+
 ### F-03 AC4 — dọn phòng trống hết hạn
 
 Gateway đã tự gọi `expireStaleRooms` **và** `abandonStaleGames` mỗi 10 phút

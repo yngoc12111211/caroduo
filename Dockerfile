@@ -132,6 +132,9 @@ COPY --from=builder /app/scripts/wcm-job.mjs ./scripts/wcm-job.mjs
 # `docker compose --profile tools run --rm jobs node scripts/rooms-job.mjs`
 # chết với MODULE_NOT_FOUND — im lặng, vì cron chỉ ghi log.
 COPY --from=builder /app/scripts/rooms-job.mjs ./scripts/rooms-job.mjs
+# Job tính lại bảng xếp hạng (2026-12-03). `recordGameResult` chỉ cộng dồn và
+# không idempotent, nên đây là đường DUY NHẤT sửa được số liệu đã thiếu/dư.
+COPY --from=builder /app/scripts/leaderboard-job.mjs ./scripts/leaderboard-job.mjs
 
 USER node
 

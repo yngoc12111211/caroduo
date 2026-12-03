@@ -62,6 +62,109 @@ export async function recordGameResult(
   resetLeaderboardCache()
 }
 
+export interface LeaderboardRecomputeResult {
+  /** Số tuần (thứ Hai) đã tính lại. */
+  readonly weeks: number
+  /** Tổng số dòng (player × tuần) đã ghi. */
+  readonly rows: number
+  /** Tuần cũ nhất trong cửa sổ (`YYYY-MM-DD`). */
+  readonly from: string
+  /** Tuần chứa `now` (`YYYY-MM-DD`). */
+  readonly to: string
+}
+
+/**
+ * Tính lại `leaderboard_weekly` từ bảng `games` — nguồn sự thật.
+ *
+ * ── Vì sao cần (phát hiện 2026-12-03) ──────────────────────────────────────
+ * `recordGameResult` chỉ CỘNG DỒN và không có đường sửa. Trước bản sửa bug #1,
+ * bốn đường kết thúc ván (claim_win, sweep, reconcile sau restart, REST /moves)
+ * không gọi ghi sổ ⇒ số liệu thiếu VĨNH VIỄN. Đo trên DB thật:
+ *
+ *   tuần 2026-11-30: bảng ghi 2032 ván / thực tế 2423  (thiếu 391)
+ *   tuần 2026-11-23: bảng ghi   24 ván / thực tế   90  (thiếu 66, tức 73%)
+ *
+ * WCM đã có `recomputeWcm` từ trước; leaderboard thì chưa — đúng loại bất đối
+ * xứng khiến WCM tự sửa được còn leaderboard thì không.
+ *
+ * ── Cách làm ─────────────────────────────────────────────────────────────
+ * Với mỗi tuần trong cửa sổ: xoá RỒI ghi lại toàn bộ từ `games`. Nhờ vậy
+ * idempotent tuyệt đối (chạy 10 lần vẫn ra một kết quả) và tự sửa cả trường
+ * hợp ghi dư (ván bị đổi status). Chỉ đụng tuần nằm trong cửa sổ.
+ *
+ * Cùng bộ lọc với `recordLeaderboardForGame`: `is_ai = false`, đủ 2 người,
+ * status kết thúc. `abandoned` KHÔNG tính (không ai thắng, không ai chơi xong).
+ */
+export async function recomputeLeaderboard(
+  db: Db,
+  now: Date = new Date(),
+  lookbackWeeks: number = 8,
+): Promise<LeaderboardRecomputeResult> {
+  if (!Number.isInteger(lookbackWeeks) || lookbackWeeks < 1) {
+    throw new RangeError('lookbackWeeks phải là số nguyên >= 1')
+  }
+
+  const to = weekStart(now)
+  const fromDate = new Date(`${to}T00:00:00.000Z`)
+  fromDate.setUTCDate(fromDate.getUTCDate() - (lookbackWeeks - 1) * 7)
+  const from = fromDate.toISOString().slice(0, 10)
+
+  // Một transaction: xoá + ghi lại. Job chết giữa chừng ⇒ rollback, lần sau
+  // vẫn tính lại đúng (không có cửa sổ bảng xếp hạng rỗng giữa hai request).
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query<{
+      week: string
+      player_id: string
+      wins: number
+      games: number
+    }>(
+      `SELECT to_char(date_trunc('week', g.ended_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS week,
+              p.player_id,
+              count(*) FILTER (
+                WHERE (g.status = 'black_win' AND g.black_player = p.player_id)
+                   OR (g.status = 'white_win' AND g.white_player = p.player_id)
+              )::int AS wins,
+              count(*)::int AS games
+         FROM games g
+         CROSS JOIN LATERAL (
+           VALUES (g.black_player), (g.white_player)
+         ) AS p(player_id)
+        WHERE ${AI_EXCLUDED}
+          AND g.status IN ('black_win', 'white_win', 'draw')
+          AND g.ended_at IS NOT NULL
+          AND g.black_player IS NOT NULL
+          AND g.white_player IS NOT NULL
+          AND g.ended_at >= ($1::date AT TIME ZONE 'UTC')
+          AND g.ended_at <  (($2::date + 7) AT TIME ZONE 'UTC')
+        GROUP BY 1, 2`,
+      [from, to],
+    )
+
+    await tx.query(
+      'DELETE FROM leaderboard_weekly WHERE week_start BETWEEN $1 AND $2',
+      [from, to],
+    )
+
+    for (const row of rows) {
+      await tx.query(
+        `INSERT INTO leaderboard_weekly (week_start, player_id, wins, games)
+         VALUES ($1, $2, $3, $4)`,
+        [row.week, row.player_id, row.wins, row.games],
+      )
+    }
+
+    // Cache đọc 5 phút — không xoá thì bảng xếp hạng vẫn hiện số cũ.
+    resetLeaderboardCache()
+
+    return {
+      weeks: new Set(rows.map((row) => row.week)).size,
+      rows: rows.length,
+      from,
+      to,
+    }
+  })
+}
+
 export interface LeaderboardEntry {
   readonly rank: number
   readonly playerId: string
