@@ -50,10 +50,32 @@ async function postRoomRematch(
     // Báo mọi tab đang chờ ở phòng này biết có ván mới ⇒ chúng tự tải lại.
     // Nhờ vậy client KHÔNG cần poll `GET .../rematch` mỗi 2s nữa (30
     // request/phút/tab — đo 2026-12-02, phá NFR-S3 khi đông người).
+    //
+    // Gửi `roomId` của ván MỚI qua SSE: mã phòng có thể bị phòng khác dùng lại,
+    // nên stream phải so với phòng nó đang xem trước khi cho client reload.
+    // `roomId` chỉ dùng NỘI BỘ — không nằm trong response HTTP (xem dưới).
     if (outcome.result.created) {
-      roomEvents.notify({ code, reason: 'rematch_created', atMs: Date.now() })
+      roomEvents.notify({
+        code,
+        roomId: outcome.result.roomId,
+        reason: 'rematch_created',
+        atMs: Date.now(),
+      })
     }
-    return NextResponse.json(outcome.result, { status: outcome.result.created ? 201 : 200 })
+    /**
+     * KHÔNG trả `roomId` cho client: đó là UUID nội bộ và bất biến của dự án là
+     * không đưa UUID ra ngoài (NFR-S2). Liệt kê tường minh từng trường thay vì
+     * spread `outcome.result` — thêm trường nội bộ vào repo sẽ không tự lọt ra.
+     */
+    return NextResponse.json(
+      {
+        gameId: outcome.result.gameId,
+        code: outcome.result.code,
+        mode: outcome.result.mode,
+        created: outcome.result.created,
+      },
+      { status: outcome.result.created ? 201 : 200 },
+    )
   } catch (err) {
     console.error('rematch failed:', err instanceof Error ? err.message : String(err))
     return NextResponse.json(
@@ -64,14 +86,16 @@ async function postRoomRematch(
 }
 
 async function getRoomRematch(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ code: string }> },
 ) {
   const { code } = await context.params
   if (!isValidCode(code)) {
     return NextResponse.json({ error: 'invalid_code' }, { status: 400 })
   }
-  const status = await rematchStatus(getDb(), code)
+  // Middleware đã verify cookie; thiếu header nghĩa là request không qua middleware.
+  const playerId = request.headers.get(PLAYER_HEADER) ?? undefined
+  const status = await rematchStatus(getDb(), code, playerId)
   if (status === null) {
     return NextResponse.json({ error: 'room_not_found' }, { status: 404 })
   }

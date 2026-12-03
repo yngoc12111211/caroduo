@@ -24,6 +24,8 @@
 import type { NextRequest } from 'next/server'
 
 import { roomEvents, STREAM_MAX_LIFETIME_MS } from '../../../../../server/room-events'
+import { getDb } from '../../../../../server/db/pool'
+import { currentRoomIdForCode } from '../../../../../server/repo/room-lookup'
 import { PLAYER_HEADER } from '../../../../../server/session'
 import { isValidCode } from '../../../../../shared/join-code'
 
@@ -61,6 +63,13 @@ export async function GET(
       },
     })
   }
+
+  /**
+   * Chốt phòng THẬT của stream tại thời điểm mở, để lọc sự kiện theo `roomId`.
+   * `null` (mã chưa từng tồn tại / chỉ có phòng đã xoá) ⇒ stream vẫn mở để
+   * client giữ nguyên cơ chế watchdog, nhưng không chuyển tiếp sự kiện nào.
+   */
+  const streamRoomId = await currentRoomIdForCode(getDb(), code)
 
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | null = null
@@ -114,7 +123,27 @@ export async function GET(
       send(': connected\n\n')
 
       unsubscribe = roomEvents.subscribe(code, (change) => {
-        send(`event: room_changed\ndata: ${JSON.stringify(change)}\n\n`)
+        /**
+         * Chỉ chuyển tiếp sự kiện của ĐÚNG phòng stream này đang phục vụ.
+         *
+         * Mã phòng được nhả khi phòng `finished`, nên một phòng KHÁC có thể nhận
+         * lại mã đó và phát `rematch_created` cho cùng `code`. Nếu không lọc,
+         * tab đang chờ của người chơi phòng CŨ sẽ tự tải lại rồi rơi vào ván
+         * của người lạ (cùng lỗi như `rematchStatus` trước bản sửa 2026-12-03).
+         */
+        if (change.roomId !== streamRoomId) return
+        /**
+         * KHÔNG gửi `roomId` ra ngoài — nó là UUID nội bộ, và bất biến của dự án
+         * là không render/không truyền UUID tới client (chỉ "Đen/Trắng", mã
+         * phòng, lý do). `roomId` chỉ dùng để LỌC ở server (dòng trên).
+         */
+        send(
+          `event: room_changed\ndata: ${JSON.stringify({
+            code: change.code,
+            reason: change.reason,
+            atMs: change.atMs,
+          })}\n\n`,
+        )
       })
 
       /**

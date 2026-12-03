@@ -13,10 +13,12 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { adsConfig } from '../../../../server/ads/config'
 import { AD_DAILY_CAP } from '../../../../shared/ads'
 import { getDb } from '../../../../server/db/pool'
+import { hintAvailability } from '../../../../server/repo/ad-hints'
 import { issueReward } from '../../../../server/repo/ad-rewards'
 import { tokenForSession } from '../../../../server/repo/ad-sessions'
 import { ensurePlayer } from '../../../../server/repo/players'
 import { cookieSecret, PLAYER_HEADER } from '../../../../server/session'
+import { isValidCode } from '../../../../shared/join-code'
 
 interface RewardBody {
   sessionId?: unknown
@@ -39,6 +41,24 @@ export async function POST(request: NextRequest) {
   }
   const db = getDb()
   await ensurePlayer(db, playerId)
+
+  /**
+   * Chặn TRƯỚC khi cấp token (sửa 2026-12-03): token chỉ đổi được thành gợi ý
+   * của một ván ĐÃ kết thúc. Nếu client xin token cho một ván chưa xong, token
+   * đó vô dụng — nhưng nó vẫn bị tính vào cap 3/ngày (`ad_rewards` INSERT) và
+   * người chơi mất một lượt. Stopping it here keeps the daily cap honest.
+   *
+   * `code` tuỳ chọn: thiếu thì giữ hành vi cũ (route hint vẫn kiểm lần cuối).
+   */
+  const code = request.nextUrl.searchParams.get('code')
+  if (code !== null && isValidCode(code)) {
+    const availability = await hintAvailability(db, code, playerId)
+    if (availability !== 'ok') {
+      const status =
+        availability === 'not_a_player' ? 403 : availability === 'not_found' ? 404 : 409
+      return NextResponse.json({ error: availability }, { status })
+    }
+  }
 
   if (config.provider === 'gam') {
     if (typeof body.sessionId !== 'string' || body.sessionId.length === 0 || body.sessionId.length > 256) {

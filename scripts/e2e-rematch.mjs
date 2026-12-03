@@ -113,12 +113,29 @@ async function main() {
   assert(!endA.includes(a.id) && !endA.includes(b.id), 'màn hình kết quả KHÔNG lộ UUID')
 
 
-  const statusBefore = await (await fetch(`${BASE}/api/rooms/${code}/rematch`)).json()
+  const statusBefore = await (await fetch(`${BASE}/api/rooms/${code}/rematch`, {
+    headers: { cookie: a.cookie },
+  })).json()
   assert(statusBefore.status === 'finished', 'GET rematch báo finished', JSON.stringify(statusBefore))
 
   const reA = await fetch(`${BASE}/api/rooms/${code}/rematch`, { method: 'POST', headers: { cookie: a.cookie } })
   const bodyA = await reA.json()
   assert(reA.status === 201 && bodyA.created === true, 'A bấm Đấu lại ⇒ 201 created', JSON.stringify(bodyA))
+  /**
+   * Response KHÔNG được chứa UUID NGƯỜI CHƠI và không được lộ `roomId` nội bộ.
+   * Repo cần `roomId` để báo SSE đúng phòng, nhưng route phải lọc bỏ trước khi
+   * trả — bất biến NFR-S2 là không đưa UUID người chơi ra ngoài. Bản sửa
+   * 2026-12-03 từng làm rò đúng chỗ này.
+   *
+   * `gameId` là UUID của VÁN, đã nằm trong hợp đồng từ trước (GET rematch cũng
+   * trả), client cần nó để biết ván mới ⇒ không tính là rò.
+   */
+  const uuidFields = ['roomId', 'blackPlayer', 'whitePlayer', 'playerId']
+    .filter((key) => Object.prototype.hasOwnProperty.call(bodyA, key))
+  const leaksPlayer = JSON.stringify(bodyA).includes(a.id) || JSON.stringify(bodyA).includes(b.id)
+  assert(!leaksPlayer && uuidFields.length === 0,
+    'response Đấu lại KHÔNG lộ UUID người chơi / roomId',
+    `${JSON.stringify(bodyA)} · field lạ: ${uuidFields.join(',')}`)
 
   const reB = await fetch(`${BASE}/api/rooms/${code}/rematch`, { method: 'POST', headers: { cookie: b.cookie } })
   const bodyB = await reB.json()
@@ -128,9 +145,25 @@ async function main() {
   const reS = await fetch(`${BASE}/api/rooms/${code}/rematch`, { method: 'POST', headers: { cookie: spectator.cookie } })
   assert(reS.status === 403, 'spectator POST ⇒ 403', `status=${reS.status}`)
 
-  const statusAfter = await (await fetch(`${BASE}/api/rooms/${code}/rematch`)).json()
+  const statusAfter = await (await fetch(`${BASE}/api/rooms/${code}/rematch`, {
+    headers: { cookie: a.cookie },
+  })).json()
   assert(statusAfter.status === 'playing' && statusAfter.gameId === bodyA.gameId,
-    'GET rematch báo ván mới', JSON.stringify(statusAfter))
+    'GET rematch báo ván mới (participant)', JSON.stringify(statusAfter))
+
+  /**
+   * Người LẠ không được báo `playing`.
+   *
+   * Mã phòng được nhả khi phòng `finished` (partial UNIQUE), nên một phòng KHÁC
+   * có thể nhận lại đúng mã này và đang chơi. Tab còn mở ở màn hình kết quả của
+   * phòng CŨ mà thấy `playing` sẽ `location.reload()` và rơi vào ván của người
+   * lạ. Vì vậy endpoint phải trả lời theo NGƯỜI HỎI, không theo mã phòng.
+   */
+  const statusStranger = await (await fetch(`${BASE}/api/rooms/${code}/rematch`, {
+    headers: { cookie: spectator.cookie },
+  })).json()
+  assert(statusStranger.status !== 'playing',
+    'GET rematch KHÔNG báo playing cho người lạ', JSON.stringify(statusStranger))
 
   // SSR ván mới: đổi bên — A đổi màu so với ván đầu.
   const fresh = await (await fetch(`${BASE}/r/${code}`, { headers: { cookie: a.cookie } })).text()

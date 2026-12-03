@@ -18,6 +18,7 @@
 import type { Db } from '../db/types'
 import { AI_EXCLUDED } from './stats'
 import { findActivePlayer } from './players'
+import { currentRoomIdForCode } from './room-lookup'
 
 export type RematchError =
   | 'room_not_found'
@@ -31,6 +32,12 @@ export interface RematchResult {
   readonly code: string
   readonly mode: 'realtime' | 'correspondence'
   readonly created: boolean
+  /**
+   * Row phòng THẬT của ván mới — dùng để thông báo SSE cho ĐÚNG phòng.
+   * Mã phòng có thể bị phòng khác dùng lại; chỉ báo theo `code` sẽ đánh thức
+   * cả tab đang chờ ở phòng không liên quan.
+   */
+  readonly roomId: string
 }
 
 export type RematchOutcome =
@@ -128,7 +135,13 @@ export async function createRematch(
     if (playing.rows[0] !== undefined) {
       return {
         ok: true,
-        result: { gameId: playing.rows[0].id, code: room.code, mode: room.mode, created: false },
+        result: {
+          gameId: playing.rows[0].id,
+          code: room.code,
+          mode: room.mode,
+          created: false,
+          roomId: room.id,
+        },
       }
     }
 
@@ -152,7 +165,7 @@ export async function createRematch(
 
     return {
       ok: true,
-      result: { gameId, code: room.code, mode: room.mode, created: true },
+      result: { gameId, code: room.code, mode: room.mode, created: true, roomId: room.id },
     }
   })
 }
@@ -160,32 +173,48 @@ export async function createRematch(
 /**
  * GET nhẹ cho client đang đứng ở màn hình kết quả: biết phòng đã có ván mới
  * chưa để tự tải lại. SELECT-only, KHÔNG lộ playerId/UUID người chơi.
+ *
+ * ── Không được kéo người chơi sang phòng của NGƯỜI KHÁC (sửa 2026-12-03) ────
+ * Mã phòng được NHẢ khi phòng cũ `finished` (partial unique index chỉ giữ một
+ * phòng active mỗi mã). Một người hoàn toàn khác có thể nhận lại mã đó, vào
+ * chơi, và phòng mới chuyển sang `playing`.
+ *
+ * Bản cũ lọc `status IN ('playing','finished') ORDER BY created_at DESC`, nên
+ * lúc đó nó chọn phòng MỚI, trả `status:'playing'`, và tab đang chờ của người
+ * chơi phòng CŨ gọi `location.reload()` — họ bị ném vào ván của người lạ.
+ *
+ * Vì vậy khi biết `playerId`, chỉ báo `'playing'` nếu người đó THỰC SỰ là
+ * participant của ván đang chơi (đúng trường hợp "đối thủ vừa bấm Đấu lại").
+ * Không phải participant ⇒ `'finished'`, tab không reload.
  */
 export async function rematchStatus(
   db: Db,
   code: string,
+  playerId?: string,
 ): Promise<{
   readonly gameId: string | null
   readonly status: 'playing' | 'finished' | 'unavailable'
 } | null> {
-  const { rows: rooms } = await db.query<{ id: string }>(
-    `SELECT id FROM rooms
-      WHERE code = $1 AND status IN ('playing', 'finished')
-      ORDER BY created_at DESC
+  const roomId = await currentRoomIdForCode(db, code)
+  if (roomId === null) return null
+  const { rows: games } = await db.query<{
+    id: string
+    status: string
+    black_player: string | null
+    white_player: string | null
+  }>(
+    `SELECT id, status, black_player, white_player FROM games WHERE room_id = $1
+      ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, started_at DESC, id DESC
       LIMIT 1`,
-    [code],
-  )
-  const room = rooms[0]
-  if (room === undefined) return null
-  const { rows: games } = await db.query<{ id: string; status: string }>(
-    `SELECT id, status FROM games WHERE room_id = $1
-      ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, started_at DESC LIMIT 1`,
-    [room.id],
+    [roomId],
   )
   const game = games[0]
   if (game === undefined) return { gameId: null, status: 'unavailable' }
-  return {
-    gameId: game.id,
-    status: game.status === 'playing' ? 'playing' : 'finished',
-  }
+  if (game.status !== 'playing') return { gameId: game.id, status: 'finished' }
+
+  const mine =
+    playerId === undefined ||
+    game.black_player === playerId ||
+    game.white_player === playerId
+  return { gameId: game.id, status: mine ? 'playing' : 'finished' }
 }

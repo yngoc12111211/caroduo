@@ -30,6 +30,12 @@ import { EventEmitter } from 'node:events'
 /** Payload gửi cho subscriber — đủ để client quyết định tải lại. */
 export interface RoomChange {
   readonly code: string
+  /**
+   * Row phòng phát sinh sự kiện. Mã phòng có thể bị phòng KHÁC dùng lại, nên
+   * subscriber PHẢI so `roomId` với phòng nó đang xem trước khi tải lại — nếu
+   * không, tab đang chờ ở phòng cũ sẽ reload và rơi vào ván của người lạ.
+   */
+  readonly roomId: string
   /** `rematch_created` = đã có ván mới trong phòng. */
   readonly reason: 'rematch_created'
   readonly atMs: number

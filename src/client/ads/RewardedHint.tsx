@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react'
 
 import { showRewardedAd, type GamSession } from './gam'
 
-interface AdsStatus {
+export interface AdsStatus {
   readonly enabled: boolean
   readonly provider: 'none' | 'demo' | 'gam'
   readonly remaining: number
@@ -38,6 +38,26 @@ interface Hint {
 }
 
 type Phase = 'idle' | 'loading' | 'waiting_ssv' | 'done' | 'error'
+
+/**
+ * Có được render nút "Xem quảng cáo" hay không — hàm THUẦN để test được.
+ *
+ * ── Vì sao phải lọc `minor` (sửa 2026-12-03) ───────────────────────────────
+ * `/api/ads/status` đã trả `minor`, nhưng bản cũ chỉ kiểm `enabled` +
+ * `remaining`. Người khai < 18 vẫn thấy nút và xem được quảng cáo; tới bước
+ * SSV thì `completeSsvSession` trả `reward_issued=false` ⇒ họ mất thời gian
+ * xem ad mà không nhận gì. Nghiêm trọng hơn: NFR-C2/AQ3 yêu cầu KHÔNG phục vụ
+ * quảng cáo cá nhân hoá cho người chưa đủ tuổi — nút này là cửa duy nhất.
+ */
+export function shouldShowRewardedHint(
+  roomCode: string | null,
+  status: AdsStatus | null,
+): boolean {
+  if (roomCode === null || status === null) return false
+  if (!status.enabled) return false
+  if (status.minor) return false
+  return status.remaining > 0
+}
 
 export function RewardedHint({ code }: { readonly code?: string }) {
   const [roomCode, setRoomCode] = useState<string | null>(code ?? null)
@@ -65,8 +85,16 @@ export function RewardedHint({ code }: { readonly code?: string }) {
     return () => controller.abort()
   }, [])
 
-  // Provider chưa cấu hình / hết lượt ⇒ KHÔNG render. Không có quảng cáo giả.
-  if (roomCode === null || status === null || !status.enabled || status.remaining <= 0) return null
+  // Provider chưa cấu hình / hết lượt / người chơi khai báo < 18 ⇒ KHÔNG render.
+  if (!shouldShowRewardedHint(roomCode, status)) return null
+
+  /**
+   * Gắn mã phòng vào URL để server CHẶN TRƯỚC khi mở phiên / cấp token
+   * (xem `/api/ads/session` và `/api/ads/reward`). Nhờ vậy người chơi không xem
+   * xong quảng cáo mới biết ván chưa kết thúc.
+   */
+  const withCode = (path: string): string =>
+    roomCode === null ? path : `${path}?code=${encodeURIComponent(roomCode)}`
 
   async function redeemWithHint(token: string, remaining?: number): Promise<boolean> {
     if (typeof remaining === 'number') {
@@ -85,14 +113,14 @@ export function RewardedHint({ code }: { readonly code?: string }) {
   }
 
   async function redeemDemo(): Promise<void> {
-    const rewarded = await fetch('/api/ads/reward', { method: 'POST' })
+    const rewarded = await fetch(withCode('/api/ads/reward'), { method: 'POST' })
     const json = (await rewarded.json()) as { token?: string; remaining?: number; error?: string }
     if (!rewarded.ok || typeof json.token !== 'string') throw new Error(String(json.error ?? 'reward_failed'))
     if (!(await redeemWithHint(json.token, json.remaining))) throw new Error('hint_failed')
   }
 
   async function redeemGam(): Promise<void> {
-    const opened = await fetch('/api/ads/session', { method: 'POST' })
+    const opened = await fetch(withCode('/api/ads/session'), { method: 'POST' })
     const json = (await opened.json()) as SessionResponse
     if (!opened.ok || typeof json.sessionId !== 'string') {
       throw new Error(String(json.error ?? 'session_failed'))

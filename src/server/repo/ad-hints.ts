@@ -30,11 +30,24 @@ interface FinishedGameRow {
   readonly white_player: string | null
 }
 
-export async function hintForFinishedGame(
-  db: Db,
-  code: string,
-  playerId?: string,
-): Promise<{ readonly gameId: string; readonly result: HintResult } | null> {
+/** Status của ván ĐÃ kết thúc THẬT (có kết quả để học lại). */
+const RESULT_STATUS_SQL = "('black_win', 'white_win', 'draw')"
+
+/**
+ * Ván mà gợi ý sẽ nói về — ưu tiên ván ĐÃ KẾT THÚC, không phải ván mới nhất.
+ *
+ * ── Vì sao không `ORDER BY started_at DESC` trần (sửa 2026-12-03) ───────────
+ * Phòng có thể chứa nhiều ván: "Đấu lại" (F-18 AC2) thêm ván MỚI cùng phòng.
+ * Nếu chọn ván mới nhất bất kể trạng thái thì, trong lúc tab kia vừa tạo ván
+ * mới (đang `playing`), người còn ở màn hình kết quả bấm "Xem gợi ý" sẽ nhận
+ * `not_finished` — dù ngay đó CÓ một ván đã xong để học lại. Tệ hơn ở chế độ
+ * GAM: họ đã xem xong quảng cáo (mất 1/3 lượt trong ngày) rồi mới bị từ chối.
+ *
+ * Xếp hạng 3 bậc: ván có kết quả (win/draw) > `abandoned` > `playing`.
+ * `abandoned` đứng trên `playing` để gợi ý vẫn trả `not_finished` (đúng: ván
+ * bỏ dở không có gì để học) thay vì im lặng chọn một ván đang chơi.
+ */
+async function loadHintGame(db: Db, code: string): Promise<FinishedGameRow | null> {
   // Chọn ĐÚNG phòng đang mang mã này (mã có thể đã bị phòng mới dùng lại) —
   // xem `currentRoomIdForCode`. Join thẳng `r.code = $1` sẽ lấy ván của phòng
   // CŨ và gợi ý nước đi trên bàn của người khác.
@@ -45,12 +58,52 @@ export async function hintForFinishedGame(
             g.black_player, g.white_player
        FROM games g
       WHERE g.room_id = $1
-      ORDER BY g.started_at DESC
+      ORDER BY CASE
+                 WHEN g.status IN ${RESULT_STATUS_SQL} THEN 0
+                 WHEN g.status = 'abandoned' THEN 1
+                 ELSE 2
+               END,
+               g.started_at DESC, g.id DESC
       LIMIT 1`,
     [roomId],
   )
-  const game = rows[0]
-  if (game === undefined) return null
+  return rows[0] ?? null
+}
+
+export type HintAvailability = 'ok' | 'not_found' | 'not_finished' | 'not_a_player'
+
+/**
+ * Có lấy được gợi ý hay không — RẺ, không chạy AI.
+ *
+ * Dùng để CHẶN TRƯỚC khi mở phiên quảng cáo: nếu ván chưa xong thì đừng để
+ * người chơi xem một quảng cáo rồi mới nhận 409 (họ mất một lượt reward trong
+ * ngày mà không có gì). Route `/api/ads/session` và `/api/ads/reward` gọi hàm này.
+ */
+export async function hintAvailability(
+  db: Db,
+  code: string,
+  playerId?: string,
+): Promise<HintAvailability> {
+  const game = await loadHintGame(db, code)
+  if (game === null) return 'not_found'
+  if (
+    playerId !== undefined &&
+    game.black_player !== playerId &&
+    game.white_player !== playerId
+  ) {
+    return 'not_a_player'
+  }
+  if (game.status === 'playing' || game.status === 'abandoned') return 'not_finished'
+  return 'ok'
+}
+
+export async function hintForFinishedGame(
+  db: Db,
+  code: string,
+  playerId?: string,
+): Promise<{ readonly gameId: string; readonly result: HintResult } | null> {
+  const game = await loadHintGame(db, code)
+  if (game === null) return null
   if (
     playerId !== undefined &&
     game.black_player !== playerId &&

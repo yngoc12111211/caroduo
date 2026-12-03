@@ -20,7 +20,7 @@ describe('roomEvents', () => {
     const seen: string[] = []
     const off = roomEvents.subscribe('ABC123', (change) => seen.push(change.reason))
 
-    roomEvents.notify({ code: 'ABC123', reason: 'rematch_created', atMs: 1 })
+    roomEvents.notify({ code: 'ABC123', roomId: 'room-ABC123', reason: 'rematch_created', atMs: 1 })
 
     expect(seen).toEqual(['rematch_created'])
     off()
@@ -32,7 +32,7 @@ describe('roomEvents', () => {
     const offA = roomEvents.subscribe('ROOM01', () => a.push('a'))
     const offB = roomEvents.subscribe('ROOM02', () => b.push('b'))
 
-    roomEvents.notify({ code: 'ROOM01', reason: 'rematch_created', atMs: 1 })
+    roomEvents.notify({ code: 'ROOM01', roomId: 'room-ROOM01', reason: 'rematch_created', atMs: 1 })
 
     expect(a).toEqual(['a'])
     expect(b).toEqual([])
@@ -42,7 +42,7 @@ describe('roomEvents', () => {
 
   it('notify khi không có subscriber không throw', () => {
     expect(() =>
-      roomEvents.notify({ code: 'NOBODY', reason: 'rematch_created', atMs: 1 }),
+      roomEvents.notify({ code: 'NOBODY', roomId: 'room-NOBODY', reason: 'rematch_created', atMs: 1 }),
     ).not.toThrow()
   })
 
@@ -59,7 +59,7 @@ describe('roomEvents', () => {
     const hits: number[] = []
     const offs = [0, 1, 2].map((i) => roomEvents.subscribe('MANY01', () => hits.push(i)))
 
-    roomEvents.notify({ code: 'MANY01', reason: 'rematch_created', atMs: 5 })
+    roomEvents.notify({ code: 'MANY01', roomId: 'room-MANY01', reason: 'rematch_created', atMs: 5 })
 
     expect(hits.sort()).toEqual([0, 1, 2])
     for (const off of offs) off()
@@ -74,7 +74,7 @@ describe('roomEvents', () => {
     off1()
     off1()
 
-    roomEvents.notify({ code: 'TWICE1', reason: 'rematch_created', atMs: 1 })
+    roomEvents.notify({ code: 'TWICE1', roomId: 'room-TWICE1', reason: 'rematch_created', atMs: 1 })
     expect(hits).toEqual(['two'])
     off2()
   })
