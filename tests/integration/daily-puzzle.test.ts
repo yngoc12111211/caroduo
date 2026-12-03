@@ -172,3 +172,49 @@ describe('P1 — solve + streak', () => {
     expect(JSON.stringify(view)).not.toContain(puzzle.moveLog)
   })
 })
+
+describe('2026-12-03 — streak đã đứt KHÔNG được hiện là còn', () => {
+  /**
+   * `current_streak` chỉ được ghi khi giải bài MỚI. Người bỏ vài ngày rồi quay
+   * lại vẫn thấy số cũ ⇒ UI nói "chuỗi 1 ngày" cho chuỗi đã đứt. Đo trên DB
+   * thật: 20 người chơi rơi vào trạng thái này (bỏ 4 ngày, cột vẫn = 1).
+   */
+  it('bỏ 3 ngày ⇒ currentStreak = 0 nhưng best/total giữ nguyên', async () => {
+    const d1 = '2026-12-01'
+    const d2 = '2026-12-02'
+    await solveForDay(ctx.db, P, puzzleForDay(d1).solution, d1)
+    await solveForDay(ctx.db, P, puzzleForDay(d2).solution, d2)
+
+    // Xem vào 2026-12-05: lần giải cuối là 12-02 ⇒ đã đứt 3 ngày.
+    const view = await puzzleProgress(ctx.db, P, '2026-12-05')
+    expect(view.currentStreak).toBe(0)
+    expect(view.bestStreak).toBe(2)
+    expect(view.totalSolves).toBe(2)
+    expect(view.lastSolvedDay).toBe(d2)
+  })
+
+  it('giải hôm qua, hôm nay chưa giải ⇒ chuỗi VẪN còn (ân hạn 1 ngày)', async () => {
+    const d1 = '2026-12-01'
+    const d2 = '2026-12-02'
+    await solveForDay(ctx.db, P, puzzleForDay(d1).solution, d1)
+    await solveForDay(ctx.db, P, puzzleForDay(d2).solution, d2)
+    const view = await puzzleProgress(ctx.db, P, '2026-12-03')
+    expect(view.currentStreak).toBe(2)
+  })
+
+  it('giải hôm nay ⇒ chuỗi còn đúng bằng số đã lưu', async () => {
+    const day = '2026-12-01'
+    await solveForDay(ctx.db, P, puzzleForDay(day).solution, day)
+    expect((await puzzleProgress(ctx.db, P, day)).currentStreak).toBe(1)
+  })
+
+  it('bỏ 3 ngày rồi giải lại ⇒ chuỗi về 1, KHÔNG cộng dồn thành 3', async () => {
+    const d1 = '2026-12-01'
+    await solveForDay(ctx.db, P, puzzleForDay(d1).solution, d1)
+    // Nhảy tới 12-05 (bỏ 12-02, 12-03, 12-04).
+    const later = await solveForDay(ctx.db, P, puzzleForDay('2026-12-05').solution, '2026-12-05')
+    expect(later.ok).toBe(true)
+    expect(later.view.currentStreak).toBe(1)
+    expect(later.view.bestStreak).toBe(1)
+  })
+})

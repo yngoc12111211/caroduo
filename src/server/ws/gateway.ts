@@ -566,11 +566,18 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
                   }
                   broadcast(registry.get(code) ?? { players: new Map() }, aiPayload)
                   if (simulated.outcome !== 'continue') {
+                    const aiWinner = simulated.outcome === 'draw' ? 'draw' : fresh.state.turn
                     broadcast(registry.get(code) ?? { players: new Map() }, {
                       type: 'game_over', code,
-                      winner: simulated.outcome === 'draw' ? 'draw' : fresh.state.turn,
+                      winner: aiWinner,
                       reason: simulated.outcome === 'draw' ? 'draw' : 'five',
                     })
+                    // 2026-12-03: nhánh này trước đây chỉ broadcast rồi thôi ⇒
+                    // phòng ván AI KHÔNG BAO GIỜ được đóng, giữ mã vĩnh viễn
+                    // (`idx_rooms_code_active`). Ván AI không tính leaderboard/
+                    // WCM nhưng `applyGameFinished` tự lọc bằng `AI_EXCLUDED`;
+                    // phần đóng phòng thì vẫn phải chạy.
+                    recordFinishedGame(gameId, aiWinner, null)
                   }
                 } catch (err) {
                   logError('AI reply failed:', err instanceof Error ? err.message : String(err))

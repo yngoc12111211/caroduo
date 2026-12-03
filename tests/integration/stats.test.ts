@@ -11,6 +11,7 @@ import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
 import { createRoom } from '../../src/server/repo/rooms'
 import { createAiGame } from '../../src/server/repo/ai-games'
+import { replayDataForCode } from '../../src/server/repo/replay'
 import {
   AI_EXCLUDED,
   finishedGames,
@@ -137,5 +138,87 @@ describe('AC2 — finishedGames trả cả ván người + AI, gắn isAi đúng
   it('limit được tôn trọng', async () => {
     for (let i = 0; i < 5; i += 1) await createHumanGame('draw')
     expect(await finishedGames(ctx.db, ME, 2)).toHaveLength(2)
+  })
+})
+
+describe('2026-12-03 — ván bỏ dở và nhiều ván trong cùng phòng', () => {
+  /**
+   * Bối cảnh: "Đấu lại" (F-18 AC2) tạo ván MỚI **trong cùng phòng, cùng mã**.
+   * Lịch sử trước đây chỉ link `/replay/<code>`, mà route đó chọn ván MỚI NHẤT
+   * ⇒ mọi dòng lịch sử của các ván trước đều mở ván cuối. Kèm theo: ván
+   * `abandoned` rơi vào nhánh `return 'draw'` và hiện "Hòa".
+   */
+  it('ván abandoned ⇒ result "abandoned", KHÔNG phải "draw"', async () => {
+    await createHumanGame('abandoned')
+    const [row] = await finishedGames(ctx.db, ME)
+    expect(row?.result).toBe('abandoned')
+  })
+
+  it('3 ván trong 1 phòng ⇒ replayHref phân biệt từng ván', async () => {
+    const room = await createRoom(ctx.db, {
+      mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
+      creatorId: ME, codeGenerator: () => 654_321,
+    })
+    // 3 ván kết thúc lần lượt trong CÙNG phòng (mô phỏng 2 lần "Đấu lại").
+    for (const [i, status] of (['black_win', 'white_win', 'draw'] as const).entries()) {
+      await ctx.db.query(
+        `INSERT INTO games (room_id, black_player, white_player, rule_set, board_size,
+                            status, started_at, ended_at, is_ai)
+         VALUES ($1, $2, $3, 'vn', 15, $4,
+                 now() - interval '${3 - i} hours',
+                 now() - interval '${3 - i} hours' + interval '5 minutes', false)`,
+        [room.id, ME, OTHER, status],
+      )
+    }
+
+    const rows = await finishedGames(ctx.db, ME)
+    expect(rows).toHaveLength(3)
+    // Mới nhất trước.
+    expect(rows.map((r) => r.result)).toEqual(['draw', 'loss', 'win'])
+    // MỌI dòng phải chỉ định `?g=`: route mặc định mở ván mới nhất, nên link
+    // trần ở ván 1 sẽ mở nhầm ván 3.
+    const hrefs = rows.map((r) => r.replayHref)
+    expect(hrefs).toEqual([
+      '/replay/654321?g=3',
+      '/replay/654321?g=2',
+      '/replay/654321?g=1',
+    ])
+  })
+
+  it('đánh số ván tính CẢ ván của người khác trong phòng', async () => {
+    // Phòng có 2 ván: ván 1 giữa OTHER+C, ván 2 giữa ME+OTHER. Nếu đánh số chỉ
+    // trên tập ván của ME thì `?g=1` sẽ trỏ ván 2 — sai ván.
+    const room = await createRoom(ctx.db, {
+      mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
+      creatorId: OTHER, codeGenerator: () => 777_777,
+    })
+    const C = 'cccccccc-dddd-4eee-8fff-111111111111'
+    await ensurePlayer(ctx.db, C)
+    await ctx.db.query(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, board_size,
+                          status, started_at, ended_at, is_ai)
+       VALUES ($1, $2, $3, 'vn', 15, 'black_win',
+               now() - interval '2 hours', now() - interval '110 minutes', false)`,
+      [room.id, OTHER, C],
+    )
+    await ctx.db.query(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, board_size,
+                          status, started_at, ended_at, is_ai)
+       VALUES ($1, $2, $3, 'vn', 15, 'white_win',
+               now() - interval '1 hour', now() - interval '50 minutes', false)`,
+      [room.id, ME, OTHER],
+    )
+
+    const [mine] = await finishedGames(ctx.db, ME)
+    expect(mine?.replayHref).toBe('/replay/777777?g=2')
+    // `?g=2` phải mở đúng ván của ME, không phải ván của người khác.
+    const replay = await replayDataForCode(ctx.db, room.code, 2)
+    expect(replay?.status).toBe('white_win')
+  })
+
+  it('cùng một mã nhưng ván không tồn tại ⇒ ?g= quá lớn trả null', async () => {
+    const { code } = await createHumanGame('black_win')
+    expect(await replayDataForCode(ctx.db, code, 2)).toBeNull()
+    expect(await replayDataForCode(ctx.db, code, 1)).not.toBeNull()
   })
 })

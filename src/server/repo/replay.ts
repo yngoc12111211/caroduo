@@ -35,7 +35,6 @@ interface ReplayRow {
   move_log: string
   status: string
 }
-
 /**
  * Ô thắng của ván đã kết thúc. `[]` khi hòa/bỏ cuộc — UI không highlight gì.
  *
@@ -55,25 +54,42 @@ export function winningCellsFor(state: GameState, ruleset: RulesetId): WinningCe
 }
 
 /**
- * Trả dữ liệu replay của ván gần nhất đã kết thúc theo mã phòng, hoặc `null`.
+ * Trả dữ liệu replay của ván đã kết thúc theo mã phòng, hoặc `null`.
  * Không kiểm cookie/playerId: replay là nội dung công khai của một ván đã xong,
  * nhưng KHÔNG chứa UUID (chỉ 'black'/'white').
+ *
+ * ── `gameNo` — chọn ván nào trong phòng (sửa 2026-12-03) ───────────────────
+ * "Đấu lại" tạo ván mới TRONG CÙNG phòng (cùng mã). Nếu chỉ tra theo mã thì mọi
+ * link replay của phòng đều mở ván MỚI NHẤT: người chơi bấm "xem lại" trận đầu
+ * sau khi đấu lại 2 lần sẽ thấy trận thứ ba. `gameNo` (1-based, theo `started_at`)
+ * chỉ đúng ván người chơi đã chọn trong lịch sử.
+ *
+ * Bỏ trống ⇒ ván mới nhất (giữ hành vi cũ cho link `/replay/<code>` trần).
  */
-export async function replayDataForCode(db: Db, code: string): Promise<ReplayData | null> {
+export async function replayDataForCode(
+  db: Db,
+  code: string,
+  gameNo?: number,
+): Promise<ReplayData | null> {
   // Chọn ĐÚNG phòng đang mang mã này (mã có thể đã bị phòng mới dùng lại).
   // Join thẳng `r.code = $1` sẽ trả ván của phòng CŨ ⇒ `/replay/[code]` hiện
   // ván của người khác dưới link của mình.
   const roomId = await currentRoomIdForCode(db, code)
   if (roomId === null) return null
   const { rows } = await db.query<ReplayRow>(
-    `SELECT r.code, g.rule_set, g.opening_rule, g.board_size, g.move_log, g.status
-       FROM games g
-       JOIN rooms r ON r.id = g.room_id
-      WHERE g.room_id = $1
-        AND g.status IN ('black_win', 'white_win', 'draw', 'abandoned')
-      ORDER BY g.ended_at DESC NULLS LAST, g.started_at DESC
+    `SELECT * FROM (
+       SELECT r.code, g.rule_set, g.opening_rule, g.board_size, g.move_log, g.status,
+              g.ended_at, g.started_at,
+              row_number() OVER (ORDER BY g.started_at, g.id)::int AS game_no
+         FROM games g
+         JOIN rooms r ON r.id = g.room_id
+        WHERE g.room_id = $1
+          AND g.status IN ('black_win', 'white_win', 'draw', 'abandoned')
+     ) t
+      WHERE $2::int IS NULL OR t.game_no = $2::int
+      ORDER BY t.ended_at DESC NULLS LAST, t.started_at DESC
       LIMIT 1`,
-    [roomId],
+    [roomId, gameNo ?? null],
   )
   const row = rows[0]
   if (row === undefined) return null

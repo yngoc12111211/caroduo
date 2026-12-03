@@ -14,7 +14,7 @@
  * Không render UUID hay trạng thái nội bộ.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 const buttonStyle: React.CSSProperties = {
@@ -46,7 +46,7 @@ export function RoomSeat({
   const triedRef = useRef(false)
   const mountedRef = useRef(false)
 
-  async function takeSeat(): Promise<boolean> {
+  const takeSeat = useCallback(async (): Promise<boolean> => {
     if (busy) return false
     setBusy(true)
     setError('')
@@ -65,7 +65,7 @@ export function RoomSeat({
     } finally {
       setBusy(false)
     }
-  }
+  }, [busy, code, router])
 
   useEffect(() => {
     if (!active || mountedRef.current) return
@@ -73,7 +73,7 @@ export function RoomSeat({
     if (triedRef.current) return
     triedRef.current = true
     void takeSeat()
-  }, [active])
+  }, [active, takeSeat])
 
   if (!active && error === '') return null
 

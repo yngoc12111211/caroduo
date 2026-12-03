@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 interface PageProps {
   params: Promise<{ code: string }>
-  searchParams: Promise<{ move?: string | string[] }>
+  searchParams: Promise<{ move?: string | string[]; g?: string | string[] }>
 }
 
 const mainStyle: React.CSSProperties = {
@@ -66,11 +66,19 @@ export default async function ReplayPage({ params, searchParams }: PageProps) {
   const { code } = await params
   if (!isValidCode(code)) notFound()
 
-  const data = await replayDataForCode(getDb(), code)
-  if (data === null) notFound()
-
   const query = await searchParams
   const rawMove = Array.isArray(query.move) ? query.move[0] : query.move
+  // `?g=N` — ván thứ N trong phòng (phòng có thể có nhiều ván do "Đấu lại").
+  // Thiếu/sai ⇒ ván mới nhất, giữ link `/replay/<code>` trần còn hoạt động.
+  const rawGameNo = Array.isArray(query.g) ? query.g[0] : query.g
+  const parsedGameNo = rawGameNo !== undefined && /^\d+$/.test(rawGameNo.trim())
+    ? Number.parseInt(rawGameNo.trim(), 10)
+    : undefined
+  const gameNo = parsedGameNo !== undefined && parsedGameNo >= 1 ? parsedGameNo : undefined
+
+  const data = await replayDataForCode(getDb(), code, gameNo)
+  if (data === null) notFound()
+
   // Không có `?move=` ⇒ mở ở nước cuối (xem kết quả trước, tua lui sau).
   const parsed = parseMoveParam(rawMove)
   const startMove = clampMove(data, parsed ?? data.moves.length)

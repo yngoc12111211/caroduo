@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Một dòng lịch sử ván — story 6-4 + link xem lại của 7-4.
  *
  * ── Vì sao tách khỏi `page.tsx` ───────────────────────────────────────────
@@ -33,6 +33,7 @@ const RESULT_LABEL: Record<GameResult, string> = {
   win: 'Thắng',
   loss: 'Thua',
   draw: 'Hòa',
+  abandoned: 'Bỏ dở',
 }
 
 const COLOR_LABEL = { black: 'Đen', white: 'Trắng' } as const
@@ -42,6 +43,7 @@ const RESULT_STYLE: Record<GameResult, { background: string; color: string }> = 
   win: { background: '#e3f5e8', color: '#12602e' },
   loss: { background: '#fce8e6', color: '#8a2b22' },
   draw: { background: '#f0f0ee', color: '#5c6b61' },
+  abandoned: { background: '#f0f0ee', color: '#5c6b61' },
 }
 
 export function historyCard(game: FinishedGameView): React.ReactNode {
@@ -78,7 +80,7 @@ export function historyCard(game: FinishedGameView): React.ReactNode {
         </p>
       </Link>
       <Link
-        href={`/replay/${game.code}`}
+        href={game.replayHref}
         style={{ color: '#1f7a3d', font: '600 13px/1.4 system-ui, sans-serif' }}
       >
         Xem lại từng nước →

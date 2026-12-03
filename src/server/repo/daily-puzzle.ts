@@ -85,7 +85,19 @@ export function isWinningSolution(puzzle: DailyPuzzle, notation: string): boolea
   }
 }
 
-/** Đọc tiến độ hôm nay + streak. Không ghi DB. */
+/**
+ * Đọc tiến độ hôm nay + streak. Không ghi DB.
+ *
+ * ── Streak PHẢI được tính theo `day`, không đọc thẳng cột (sửa 2026-12-03) ──
+ * `daily_streaks.current_streak` chỉ được ghi lại khi người chơi giải bài MỚI.
+ * Người bỏ 3 ngày rồi quay lại vẫn thấy `current_streak = 1` từ lần giải trước —
+ * UI hiện "chuỗi 1 ngày" cho một chuỗi đã đứt. Đo trên DB thật: 20 người chơi
+ * rơi vào trạng thái này (bỏ 4 ngày, cột vẫn > 0).
+ *
+ * Streak hiệu lực: giữ nguyên khi `last_solved_day` là hôm nay hoặc hôm qua;
+ * ngoài ra đã đứt ⇒ 0. `best_streak` và `total_solves` KHÔNG bị ảnh hưởng —
+ * chúng là thành tích tích luỹ, không phải trạng thái hiện tại.
+ */
 export async function puzzleProgress(
   db: Db,
   playerId: string,
@@ -107,7 +119,7 @@ export async function puzzleProgress(
   const streak: DailyStreakView = row === undefined
     ? EMPTY_STREAK
     : {
-        currentStreak: row.current_streak,
+        currentStreak: effectiveStreak(row.current_streak, dayString(row.last_solved_day), day),
         bestStreak: row.best_streak,
         totalSolves: row.total_solves,
         lastSolvedDay: dayString(row.last_solved_day),
@@ -118,6 +130,23 @@ export async function puzzleProgress(
     puzzle: viewOf(puzzle),
     solved: progress.rows.length > 0,
   }
+}
+
+/**
+ * Chuỗi còn hiệu lực ở ngày `day`. `lastSolved` là ngày giải gần nhất.
+ *
+ * Chỉ 2 trường hợp còn sống: giải hôm nay, hoặc giải hôm qua (hôm nay chưa giải
+ * nhưng chuỗi vẫn nối được). Còn lại đã đứt ⇒ 0.
+ */
+export function effectiveStreak(
+  stored: number,
+  lastSolved: string | null,
+  day: string,
+): number {
+  if (stored <= 0 || lastSolved === null) return 0
+  if (lastSolved === day) return stored
+  if (lastSolved === previousDay(day)) return stored
+  return 0
 }
 
 /**
@@ -168,6 +197,8 @@ export async function solveForDay(
       )
       const previous = current.rows[0]
       const last = previous === undefined ? null : dayString(previous.last_solved_day)
+      // Chỉ nối tiếp khi hôm qua CÓ giải. Dùng `previousDay(day)` chứ không so
+      // `last !== day` — người bỏ 4 ngày mà cộng dồn sẽ thành chuỗi 2 (sai).
       const nextStreak = previous !== undefined && last === previousDay(day)
         ? previous.current_streak + 1
         : 1

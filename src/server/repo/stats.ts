@@ -47,12 +47,14 @@ export async function playerRecord(db: Db, playerId: string): Promise<PlayerReco
   return { wins: row?.wins ?? 0, losses: row?.losses ?? 0, draws: row?.draws ?? 0 }
 }
 
-export type GameResult = 'win' | 'loss' | 'draw'
+export type GameResult = 'win' | 'loss' | 'draw' | 'abandoned'
 
 export interface FinishedGameView {
   readonly id: string
   readonly code: string
   readonly href: string
+  /** Link xem lại CHÍNH ván này (khác `href` khi phòng có nhiều ván). */
+  readonly replayHref: string
   readonly isAi: boolean
   readonly yourColor: Player
   readonly result: GameResult
@@ -71,13 +73,29 @@ interface FinishedRow {
   rule_set: string
   board_size: number
   ended_at: Date | string | null
+  /** Thứ tự ván trong phòng: 1, 2, 3… theo `started_at`. */
+  game_no: number
 }
 
+/**
+ * Kết quả ván từ góc nhìn người xem.
+ *
+ * ── 'abandoned' KHÔNG phải 'draw' (sửa 2026-12-03) ─────────────────────────
+ * Trước đây mọi status lạ rơi vào nhánh `return 'draw'`, nên ván bỏ dở hiện
+ * **"Hòa"** trong lịch sử. Đo trên DB thật: 64 ván `abandoned` — người chơi mở
+ * lịch sử thấy mình "hòa" một ván mà thực tế đối thủ rớt mạng hoặc phòng bị
+ * dọn. Sai sự thật theo đúng nghĩa F-11 AC3.
+ *
+ * 'abandoned' cũng KHÔNG được tính là thắng/thua ở bất cứ đâu: `playerRecord`
+ * chỉ đếm `black_win`/`white_win`/`draw`, leaderboard/WCM cũng loại nó.
+ */
 function resultFor(status: string, yourColor: Player): GameResult {
   if (status === 'draw') return 'draw'
+  if (status === 'abandoned') return 'abandoned'
   if (status === 'black_win') return yourColor === 'black' ? 'win' : 'loss'
   if (status === 'white_win') return yourColor === 'white' ? 'win' : 'loss'
-  return 'draw'
+  // Status lạ: coi như bỏ dở — an toàn hơn là bịa ra "hòa".
+  return 'abandoned'
 }
 
 /**
@@ -85,6 +103,17 @@ function resultFor(status: string, yourColor: Player): GameResult {
  * KHÁC `playerRecord`: ở đây BAO GỒM ván AI (người chơi cần thấy lịch sử đầy
  * đủ), nhưng mỗi dòng có `isAi` để UI gắn nhãn và người đọc biết ván nào
  * không tính xếp hạng.
+ *
+ * ── Vì sao phải đánh số ván trong phòng (sửa 2026-12-03) ───────────────────
+ * "Đấu lại" (F-18 AC2) tạo ván MỚI **trong cùng phòng, cùng mã** — xem
+ * `createRematch`. Nên một mã phòng có thể ứng với nhiều ván. Lịch sử trước đây
+ * chỉ link `/r/<code>` và `/replay/<code>`, cả hai đều resolve theo mã ⇒ chọn
+ * ván MỚI NHẤT của phòng. Người chơi bấm "xem lại" ván thứ nhất sau khi đấu lại
+ * sẽ thấy ván thứ ba — bàn khác, kết quả khác, đúng chỗ dễ gây hiểu sai nhất
+ * (họ đang muốn xem lại chính trận vừa thắng).
+ *
+ * `game_no` là số thứ tự ván trong phòng theo `started_at`; route replay nhận
+ * `?g=<game_no>` để mở đúng ván. Không lộ UUID: số thứ tự chỉ trong phòng.
  */
 export async function finishedGames(
   db: Db,
@@ -92,13 +121,22 @@ export async function finishedGames(
   limit = 30,
 ): Promise<FinishedGameView[]> {
   const { rows } = await db.query<FinishedRow>(
-    `SELECT g.id, r.code, g.black_player, g.white_player, g.is_ai, g.status,
-            g.rule_set, g.board_size, g.ended_at
-       FROM games g
-       JOIN rooms r ON r.id = g.room_id
-      WHERE g.status IN ('black_win', 'white_win', 'draw', 'abandoned')
-        AND (g.black_player = $1 OR g.white_player = $1)
-      ORDER BY g.ended_at DESC NULLS LAST, g.started_at DESC
+    `WITH numbered AS (
+       -- Đánh số TRÊN TOÀN BỘ ván đã xong của phòng (không chỉ ván của người
+       -- xem): nếu đánh số theo tập đã lọc thì hai người chơi cùng phòng có thể
+       -- ra số khác nhau, và tham số g=N sẽ trỏ nhầm ván.
+       SELECT g.id, r.code, g.black_player, g.white_player, g.is_ai, g.status,
+              g.rule_set, g.board_size, g.ended_at, g.room_id, g.started_at,
+              row_number() OVER (PARTITION BY g.room_id ORDER BY g.started_at, g.id)::int AS game_no
+         FROM games g
+         JOIN rooms r ON r.id = g.room_id
+        WHERE g.status IN ('black_win', 'white_win', 'draw', 'abandoned')
+     )
+     SELECT n.id, n.code, n.black_player, n.white_player, n.is_ai, n.status,
+            n.rule_set, n.board_size, n.ended_at, n.game_no
+       FROM numbered n
+      WHERE n.black_player = $1 OR n.white_player = $1
+      ORDER BY n.ended_at DESC NULLS LAST, n.started_at DESC
       LIMIT $2`,
     [playerId, limit],
   )
@@ -112,6 +150,9 @@ export async function finishedGames(
       id: row.id,
       code: row.code,
       href: `/r/${row.code}`,
+      // Luôn kèm `?g=N`: route mặc định (thiếu `?g=`) mở ván MỚI NHẤT của
+      // phòng, nên bỏ tham số ở ván 1 sẽ khiến nó mở nhầm ván 3 khi đã đấu lại.
+      replayHref: `/replay/${row.code}?g=${row.game_no}`,
       isAi: row.is_ai === true,
       yourColor,
       result: resultFor(row.status, yourColor),
