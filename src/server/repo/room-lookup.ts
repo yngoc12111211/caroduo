@@ -145,6 +145,39 @@ export async function findLastMoveAtMs(db: Db, roomId: string): Promise<number |
   return raw === null || raw === undefined ? null : Number(raw)
 }
 
+/**
+ * Row phòng "hiện tại" của một mã — THỨ TỰ CHỌN LÀ HỢP ĐỒNG, không phải chi tiết.
+ *
+ * ── Vì sao phải có hàm này (sửa 2026-12-03) ────────────────────────────────
+ * Một mã phòng có thể ứng với NHIỀU row `rooms` theo thời gian: phòng cũ
+ * `finished`/`expired` (mã đã nhả) + phòng mới `waiting` dùng lại mã đó. Mọi
+ * query "tra theo mã" phải chọn CÙNG một row, nếu không các màn hình sẽ nói
+ * những chuyện khác nhau về cùng một link:
+ *
+ *   - `buildRoomView` (SSR `/r/[code]`) ← nguồn sự thật người chơi nhìn thấy
+ *   - `ad-hints` (`/api/rooms/[code]/hint`) ← trước đây join thẳng `r.code=$1`
+ *   - `replay` (`/replay/[code]`) ← trước đây join thẳng `r.code=$1`
+ *
+ * Hai chỗ sau dùng `JOIN rooms r ON r.id = g.room_id WHERE r.code = $1`, tức là
+ * quét MỌI phòng từng mang mã đó. Khi mã bị dùng lại, người chơi đang xem phòng
+ * MỚI có thể nhận gợi ý / replay của ván trong phòng CŨ — bàn khác, người khác.
+ *
+ * Thứ tự: `playing` > `waiting` > còn lại, rồi `created_at DESC` (mới nhất).
+ * Khớp đúng `findRoomForCode`, để mọi màn hình cùng chỉ vào một row.
+ */
+export async function currentRoomIdForCode(db: Db, code: string): Promise<string | null> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT id
+       FROM rooms
+      WHERE code = $1 AND status IN ('waiting', 'playing', 'finished', 'expired')
+      ORDER BY CASE status WHEN 'playing' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
+               created_at DESC
+      LIMIT 1`,
+    [code],
+  )
+  return rows[0]?.id ?? null
+}
+
 /** Resolves view đầy đủ cho route SSR. Không ghi DB. */
 export async function buildRoomView(db: Db, code: string): Promise<RoomView> {
   const room = await findRoomForCode(db, code)

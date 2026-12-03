@@ -31,7 +31,7 @@ import type { GameState, Position } from '../../shared/types'
 import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
 import { applyGameFinished } from '../repo/game-finish'
-import { expireStaleRooms } from '../repo/rooms'
+import { expireStaleRooms, abandonStaleGames } from '../repo/rooms'
 import { recordRequest } from '../repo/metrics'
 import { LogEvent, logJson, maskIp } from '../log'
 import { installServerErrorTracking } from '../error-report'
@@ -314,6 +314,12 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   // Chạy in-process (không phụ thuộc cron ngoài) với chu kỳ 10 phút — phòng chỉ
   // hết hạn sau 30 phút nên quét dày hơn không cần thiết. Có `scripts/rooms-job.mjs`
   // cho ai muốn chạy bằng cron và cho trường hợp gateway không chạy.
+  //
+  // 2026-12-03: cùng nhịp này gọi thêm `abandonStaleGames`. Đo trên DB thật có
+  // 108 ván `playing` kẹt vĩnh viễn — 51 realtime thiếu người chơi, 45 ván AI,
+  // 12 correspondence thiếu người. `expireStaleRooms` chỉ đụng phòng `waiting`
+  // KHÔNG có ván, nên nhóm này không có đường nào được dọn. Hệ quả kép: giữ mã
+  // phòng vĩnh viễn + dashboard hiện "đang chơi" mãi.
   const expireTimer = setInterval(() => {
     void expireStaleRooms(deps.db, new Date())
       .then((result) => {
@@ -321,6 +327,16 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       })
       .catch((err: unknown) => {
         logError('expireStaleRooms failed:', err instanceof Error ? err.message : String(err))
+      })
+
+    void abandonStaleGames(deps.db, new Date())
+      .then((result) => {
+        if (result.abandoned > 0) {
+          log('abandoned stuck games:', result.abandoned, 'rooms closed:', result.roomsClosed)
+        }
+      })
+      .catch((err: unknown) => {
+        logError('abandonStaleGames failed:', err instanceof Error ? err.message : String(err))
       })
   }, 10 * 60_000)
   expireTimer.unref()

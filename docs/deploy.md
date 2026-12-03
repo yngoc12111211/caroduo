@@ -352,11 +352,11 @@ loại AI, sửa ván bị sót, không đụng ngày ngoài cửa sổ.
 
 ### F-03 AC4 — dọn phòng trống hết hạn
 
-Gateway đã tự gọi `expireStaleRooms` mỗi 10 phút trong process. Cron dưới đây là
-lưới thứ hai (gateway có thể đang restart, hoặc ai đó chạy app không kèm gateway)
-— và quan trọng hơn: nếu không có nó, phòng `waiting` bị bỏ hoang sẽ giữ mã
-phòng **vĩnh viễn** vì `idx_rooms_code_active` là partial index trên
-`status IN ('waiting','playing')`.
+Gateway đã tự gọi `expireStaleRooms` **và** `abandonStaleGames` mỗi 10 phút
+trong process. Cron dưới đây là lưới thứ hai (gateway có thể đang restart, hoặc
+ai đó chạy app không kèm gateway) — và quan trọng hơn: nếu không có nó, phòng
+`waiting` bị bỏ hoang sẽ giữ mã phòng **vĩnh viễn** vì `idx_rooms_code_active`
+là partial index trên `status IN ('waiting','playing')`.
 
 ```bash
 # /etc/cron.d/caroduo-rooms — mỗi 10 phút
@@ -365,16 +365,26 @@ phòng **vĩnh viễn** vì `idx_rooms_code_active` là partial index trên
     >>/var/log/caroduo/rooms-job.log 2>&1
 ```
 
-Chạy tay để kiểm chứng (phải in `{"event":"rooms.expired","expired":N,…}` + exit 0):
+Chạy tay để kiểm chứng (phải in `{"event":"rooms.expired",…}` + exit 0):
 
 ```bash
 docker compose --profile tools run --rm jobs node scripts/rooms-job.mjs
-# {"event":"rooms.expired","expired":3,"ts":"2026-12-03T..."}
+# {"event":"rooms.expired","expired":3,"abandoned":0,"roomsClosed":0,"ts":"2026-12-03T..."}
 ```
 
-Idempotent: chỉ đụng phòng `waiting` quá `expires_at` và **không có ván nào**.
-Phòng `playing` không bao giờ bị cắt giữa ván. Chạy lại lần hai trả `expired: 0`.
-Integration test: `tests/integration/game-finish.test.ts` (nhóm `expireStaleRooms`).
+Hai việc trong cùng job:
+
+| Việc | Đụng gì | Vì sao |
+|---|---|---|
+| `expireStaleRooms` | phòng `waiting` quá `expires_at` và **không có ván nào** | phòng mở ra rồi bỏ đi |
+| `abandonStaleGames` | ván `playing` quá 7 ngày không hoạt động **mà không có đường kết thúc** (thiếu người chơi, hoặc ván AI) | 108 ván kẹt đo được trên DB thật 2026-12-03 |
+
+Idempotent: chạy lại lần hai trả `expired: 0` / `abandoned: 0`. Phòng `playing`
+có đủ 2 người chơi thì **không bao giờ** bị cắt giữa ván, kể cả correspondence
+30 ngày — mốc xét là `last_move_at` (vừa đi nước là còn sống).
+Integration test: `tests/integration/game-finish.test.ts` (nhóm `expireStaleRooms`)
+và `tests/integration/abandon-stale-games.test.ts` (14 test, gồm nhánh chống
+đóng nhầm ván sống).
 
 **Kiểm chứng alerts:** chạy tay `node scripts/check-alerts.mjs https://caroduo.com`
 phải in `✓ Không có alert` + exit 0. Để thử đường dẫn alert, tạm đổi

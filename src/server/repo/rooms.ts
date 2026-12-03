@@ -14,6 +14,7 @@
 
 import type { Db } from '../db/types'
 import type { RoomSettings } from '../../shared/room-options'
+import { STALE_AFTER_DAYS } from '../../shared/game-list'
 
 export const MAX_CODE_ATTEMPTS = 5
 
@@ -90,6 +91,79 @@ export async function createRoom(db: Db, input: CreateRoomInput): Promise<RoomRo
 
 export interface ExpireResult {
   readonly expired: number
+}
+
+/**
+ * Ván KẸT vĩnh viễn — không có bất kỳ đường nào làm nó kết thúc.
+ *
+ * ── Ba nhóm đo được trên DB thật (2026-12-03) ─────────────────────────────
+ *   51 ván realtime PvP thiếu `white_player` (0–1 nước): người tạo phòng mở
+ *      link một mình rồi đóng tab. Không có đối thủ ⇒ `markDisconnected` không
+ *      bao giờ chạy (nó cần `$2 = black_player OR $2 = white_player`), sweep
+ *      10 phút cũng cần `disconnected_at IS NOT NULL`. Kẹt MÃI.
+ *   45 ván AI: `is_ai = true` bị `sweepAbandonedGames` loại thẳng, và ván AI
+ *      không có socket để rớt. Người chơi đóng tab giữa ván ⇒ kẹt MÃI.
+ *   12 ván correspondence thiếu người: không có khái niệm "rớt mạng" ở chế độ
+ *      này (đóng tab là bình thường), nên cũng không có gì kết thúc nó.
+ *
+ * Hệ quả kép: phòng kẹt ở `status='playing'` ⇒ `idx_rooms_code_active` giữ mã
+ * phòng VĨNH VIỄN; và người chơi thấy ván "đang chơi" trong dashboard mãi mãi.
+ *
+ * ── Ngưỡng ────────────────────────────────────────────────────────────────
+ * 7 ngày, khớp `STALE_AFTER_DAYS` mà dashboard đã dùng để gắn badge "sắp hết
+ * hạn". Dưới ngưỡng đó, một ván correspondence 6 ngày chưa đi vẫn là ván sống.
+ *
+ * ── Vì sao `abandoned` ────────────────────────────────────────────────────
+ * `abandoned` = "ván bỏ dở", đúng nghĩa nhất trong 5 trạng thái. KHÔNG dùng
+ * `draw`/`black_win`: không ai thắng, và ghi thắng cho một bên sẽ làm sai
+ * leaderboard (ván AI còn bị loại khỏi leaderboard bằng `AI_EXCLUDED`).
+ *
+ * Hàm này KHÔNG gọi `applyGameFinished`: ván `abandoned` không được tính
+ * leaderboard/WCM (`AI_EXCLUDED` + danh sách status), nên chỉ cần đóng phòng.
+ */
+export async function abandonStaleGames(
+  db: Db,
+  now: Date = new Date(),
+  staleAfterMs: number = STALE_AFTER_DAYS * 24 * 60 * 60 * 1000,
+): Promise<{ readonly abandoned: number; readonly roomsClosed: number }> {
+  const cutoff = new Date(now.getTime() - staleAfterMs)
+
+  // "Hoạt động cuối": có nước đi thì `last_move_at`, chưa đi nước nào thì
+  // `started_at`. Dùng mốc này chứ không phải `started_at` để ván correspondence
+  // đang chơi thật (đi chậm nhưng vẫn đi) không bị coi là bỏ hoang.
+  const { rows } = await db.query<{ id: string }>(
+    `UPDATE games
+        SET status = 'abandoned',
+            ended_at = now()
+      WHERE status = 'playing'
+        AND COALESCE(last_move_at, started_at) < $1
+        AND (
+          -- Không đủ 2 người chơi PvP ⇒ không ai có thể đi tiếp.
+          (is_ai = false AND (black_player IS NULL OR white_player IS NULL))
+          -- Ván AI không có đối thủ thật ⇒ không có sự kiện nào kết thúc nó.
+          OR is_ai = true
+        )
+      RETURNING id`,
+    [cutoff],
+  )
+
+  if (rows.length === 0) return { abandoned: 0, roomsClosed: 0 }
+
+  const gameIds = rows.map((row) => row.id)
+  const closed = await db.query<{ id: string }>(
+    `UPDATE rooms
+        SET status = 'finished'
+      WHERE status = 'playing'
+        AND id IN (SELECT room_id FROM games WHERE id = ANY($1::uuid[]))
+        AND NOT EXISTS (
+              SELECT 1 FROM games g
+               WHERE g.room_id = rooms.id AND g.status = 'playing'
+            )
+      RETURNING id`,
+    [gameIds],
+  )
+
+  return { abandoned: gameIds.length, roomsClosed: closed.rows.length }
 }
 
 /**

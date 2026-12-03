@@ -29,7 +29,7 @@
 
 import pg from 'pg'
 import { createPgDb } from '../dist/server/db/pg-adapter.js'
-import { expireStaleRooms } from '../dist/server/repo/rooms.js'
+import { expireStaleRooms, abandonStaleGames } from '../dist/server/repo/rooms.js'
 
 const url = process.env.DATABASE_URL
 if (url === undefined || url.length === 0) {
@@ -41,11 +41,17 @@ const pool = new pg.Pool({ connectionString: url })
 const db = createPgDb(pool)
 
 try {
-  const result = await expireStaleRooms(db, new Date())
+  const now = new Date()
+  const expired = await expireStaleRooms(db, now)
+  // Ván kẹt không có đường kết thúc (thiếu người chơi / ván AI bỏ dở) — xem
+  // `abandonStaleGames`. Cùng cửa job để cron chỉ cần một dòng.
+  const abandoned = await abandonStaleGames(db, now)
   // Log JSON một dòng — NFR-O1: cron ghi vào log chung, không in bảng.
   console.log(JSON.stringify({
     event: 'rooms.expired',
-    expired: result.expired,
+    expired: expired.expired,
+    abandoned: abandoned.abandoned,
+    roomsClosed: abandoned.roomsClosed,
     ts: new Date().toISOString(),
   }))
 } catch (err) {

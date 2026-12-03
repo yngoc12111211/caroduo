@@ -25,6 +25,7 @@ import { MoveLogCorruptError } from '../../core/rules/notation'
 import type { ReplayData, WinningCell } from '../../shared/replay'
 import type { BoardSize, GameState, GameStatus, Player } from '../../shared/types'
 import type { Db } from '../db/types'
+import { currentRoomIdForCode } from './room-lookup'
 
 interface ReplayRow {
   code: string
@@ -59,15 +60,20 @@ export function winningCellsFor(state: GameState, ruleset: RulesetId): WinningCe
  * nhưng KHÔNG chứa UUID (chỉ 'black'/'white').
  */
 export async function replayDataForCode(db: Db, code: string): Promise<ReplayData | null> {
+  // Chọn ĐÚNG phòng đang mang mã này (mã có thể đã bị phòng mới dùng lại).
+  // Join thẳng `r.code = $1` sẽ trả ván của phòng CŨ ⇒ `/replay/[code]` hiện
+  // ván của người khác dưới link của mình.
+  const roomId = await currentRoomIdForCode(db, code)
+  if (roomId === null) return null
   const { rows } = await db.query<ReplayRow>(
     `SELECT r.code, g.rule_set, g.opening_rule, g.board_size, g.move_log, g.status
        FROM games g
        JOIN rooms r ON r.id = g.room_id
-      WHERE r.code = $1
+      WHERE g.room_id = $1
         AND g.status IN ('black_win', 'white_win', 'draw', 'abandoned')
       ORDER BY g.ended_at DESC NULLS LAST, g.started_at DESC
       LIMIT 1`,
-    [code],
+    [roomId],
   )
   const row = rows[0]
   if (row === undefined) return null

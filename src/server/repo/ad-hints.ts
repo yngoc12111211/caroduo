@@ -10,6 +10,7 @@ import { chooseMoveForLog } from '../../core/ai/choose-move'
 import type { ImplementedRulesetId } from '../../core/rules/rulesets'
 import type { BoardSize, Position } from '../../shared/types'
 import type { Db } from '../db/types'
+import { currentRoomIdForCode } from './room-lookup'
 
 export type HintErrorCode = 'not_found' | 'not_finished' | 'not_a_player' | 'no_move' | 'corrupt_log'
 
@@ -34,14 +35,19 @@ export async function hintForFinishedGame(
   code: string,
   playerId?: string,
 ): Promise<{ readonly gameId: string; readonly result: HintResult } | null> {
+  // Chọn ĐÚNG phòng đang mang mã này (mã có thể đã bị phòng mới dùng lại) —
+  // xem `currentRoomIdForCode`. Join thẳng `r.code = $1` sẽ lấy ván của phòng
+  // CŨ và gợi ý nước đi trên bàn của người khác.
+  const roomId = await currentRoomIdForCode(db, code)
+  if (roomId === null) return null
   const { rows } = await db.query<FinishedGameRow>(
     `SELECT g.id, g.rule_set, g.board_size, g.move_log, g.status,
             g.black_player, g.white_player
-       FROM games g JOIN rooms r ON r.id = g.room_id
-      WHERE r.code = $1
+       FROM games g
+      WHERE g.room_id = $1
       ORDER BY g.started_at DESC
       LIMIT 1`,
-    [code],
+    [roomId],
   )
   const game = rows[0]
   if (game === undefined) return null
