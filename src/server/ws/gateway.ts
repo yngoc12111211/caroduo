@@ -46,6 +46,7 @@ import {
   sweepAbandonedGames,
 } from '../repo/disconnects'
 import { createMatchRoom, playerStats } from '../repo/matches'
+import { roomRateStatus } from '../repo/room-rate-limit'
 import { createSessionConfig, type SessionConfig } from '../session'
 import { authenticateUpgrade, rejectUpgrade } from './auth'
 import {
@@ -677,6 +678,30 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
       if (message.type === 'play_ai') {
         try {
+          /**
+           * F-20 AC2 — quota 20 phòng/giờ/ID phải áp cho CẢ đường WS.
+           *
+           * `POST /api/rooms` đã kiểm bằng `roomRateStatus`, nhưng `play_ai`
+           * tạo thẳng `rooms` + `games` qua `createAiGame` nên trước bản sửa
+           * này (2026-12-04) một ID bắn `play_ai` liên tiếp là tạo phòng KHÔNG
+           * GIỚI HẠN — mỗi lần một mã phòng bị giữ tới khi ván kết thúc. PRD
+           * F-20 AC2 không phân biệt REST hay WS.
+           *
+           * Kiểm TRƯỚC `createAiGame` (và sau `ensurePlayer` bên trong repo) để
+           * request bị chặn không tạo row nào.
+           */
+          const quota = await roomRateStatus(deps.db, playerId)
+          if (quota.limited) {
+            logEvent('room.rate_limited', {
+              level: 'warn', playerId, extra: { via: 'play_ai', count: quota.count },
+            })
+            sendJson(socket, {
+              type: 'error',
+              code: 'ROOM_RATE_LIMITED',
+              message: 'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+            })
+            return
+          }
           const game = await createAiGame(deps.db, {
             humanId: playerId,
             ruleSet: message.ruleSet,
@@ -742,6 +767,26 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
          */
         let opponent: QueueEntry | null = null
         try {
+          /**
+           * F-20 AC2 — cùng quota tạo phòng với `POST /api/rooms` và `play_ai`.
+           *
+           * `match` tạo `rooms` + `games` qua `createMatchRoom`, nên một ID đã
+           * cạn 20 phòng/giờ vẫn ghép được vô hạn nếu không kiểm ở đây. Đặt
+           * TRƯỚC `takePair` là có chủ đích: người đang chờ trong queue KHÔNG
+           * bị gỡ ra, họ vẫn có cơ hội ghép với người khác còn quota.
+           */
+          const quota = await roomRateStatus(deps.db, playerId)
+          if (quota.limited) {
+            logEvent('room.rate_limited', {
+              level: 'warn', playerId, extra: { via: 'match', count: quota.count },
+            })
+            sendJson(socket, {
+              type: 'error',
+              code: 'ROOM_RATE_LIMITED',
+              message: 'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+            })
+            return
+          }
           const stats = await playerStats(deps.db, playerId)
           const entry: QueueEntry = {
             playerId,
@@ -753,9 +798,44 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             boardSize: message.boardSize,
           }
 
-          // `now` để mặc định (Date.now()) — truyền `entry.enqueuedAt` làm
-          // `selfWaitingMs` luôn bằng 0, che mất logic nới ngưỡng.
+          /**
+           * `now` để mặc định (Date.now()) — truyền `entry.enqueuedAt` làm
+           * `selfWaitingMs` luôn bằng 0, che mất logic nới ngưỡng.
+           */
           opponent = matchQueue.takePair(entry)
+
+          /**
+           * F-20 AC2 — đối thủ trong queue cũng phải còn quota.
+           *
+           * `createMatchRoom` ghi `created_by` = người vào queue TRƯỚC (đối
+           * thủ), nên nếu họ đã cạn 20 phòng/giờ mà vẫn nằm trong queue thì
+           * mỗi lần người khác bấm "Chơi ngay" lại tạo thêm một phòng dưới tên
+           * họ — quota bị lách qua đường ghép trận, đúng lỗ đã sửa cho
+           * `play_ai`/`match` phía trên nhưng ở phía ĐỐI THỦ.
+           *
+           * Người hết quota bị gỡ khỏi queue (họ không tạo được phòng nào
+           * nữa) và nhận báo lỗi; ta thử người kế tiếp. Vòng lặp dừng khi
+           * queue hết hoặc tìm được người còn quota.
+           */
+          while (opponent !== null) {
+            const peerQuota = await roomRateStatus(deps.db, opponent.playerId)
+            if (!peerQuota.limited) break
+            logEvent('room.rate_limited', {
+              level: 'warn',
+              playerId: opponent.playerId,
+              extra: { via: 'match_queued_peer', count: peerQuota.count },
+            })
+            const peerTimer = timeouts.get(opponent.playerId)
+            if (peerTimer !== undefined) clearTimeout(peerTimer)
+            timeouts.delete(opponent.playerId)
+            sendJson(opponent.socket, {
+              type: 'error',
+              code: 'ROOM_RATE_LIMITED',
+              message: 'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+            })
+            opponent = matchQueue.takePair(entry)
+          }
+
           if (opponent === null) {
             matchQueue.add(entry)
             sendJson(socket, { type: 'match_queued', position: matchQueue.size })

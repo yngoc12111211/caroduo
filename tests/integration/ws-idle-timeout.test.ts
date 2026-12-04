@@ -53,8 +53,8 @@ beforeEach(async () => {
     config: CONFIG,
     port: 0,
     host: '127.0.0.1',
-    idleTimeoutMs: 80,
-    sweepIntervalMs: 20,
+    idleTimeoutMs: 1200,
+    sweepIntervalMs: 100,
   })
   const address = gateway.httpServer.address()
   if (address === null || typeof address === 'string') throw new Error('no address')
@@ -69,7 +69,7 @@ afterEach(async () => {
 describe('T3 — WS idle timeout 5 phút', () => {
   it('socket im lặng quá idleTimeoutMs bị server đóng với code 4008', async () => {
     const ws = await connect(signPlayerId(CONFIG, P1))
-    const closed = await waitClose(ws, 2000)
+    const closed = await waitClose(ws, 5000)
     expect(closed.code).toBe(4008)
     expect(closed.reason).toContain('Idle')
   })
@@ -79,9 +79,11 @@ describe('T3 — WS idle timeout 5 phút', () => {
     let closed = false
     ws.once('close', () => { closed = true })
 
-    // Gửi ping mỗi 20ms trong 300ms; idleTimeoutMs=80ms nên phải ping đủ dày.
+    // Ping mỗi 100ms trong 1.5s; idleTimeoutMs=1200ms nên phải ping đủ dày.
+    // Ngưỡng rộng có chủ đích: full suite chạy song song làm `setTimeout`
+    // trượt, ngưỡng 80ms/20ms cũ đỏ ngẫu nhiên dù sản phẩm không lỗi.
     for (let i = 0; i < 15; i += 1) {
-      await new Promise((r) => setTimeout(r, 20))
+      await new Promise((r) => setTimeout(r, 100))
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }))
     }
     expect(closed).toBe(false)

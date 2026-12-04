@@ -114,6 +114,11 @@ describe('noticeFor — D5', () => {
     ['GAME_NOT_STARTED', undefined, 'Ván này chưa bắt đầu.'],
     ['GAME_OVER', undefined, 'Ván đã kết thúc.'],
     ['CORRUPT_LOG', undefined, 'Dữ liệu ván bị lỗi, tạm thời không ghi được nước.'],
+    [
+      'ROOM_RATE_LIMITED',
+      undefined,
+      'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+    ],
     ['WHATEVER', undefined, 'Không ghi được nước. Thử lại.'],
   ])('%s / %s ⇒ %s', (code, reason, expected) => {
     expect(noticeFor(code, reason)).toBe(expected)
