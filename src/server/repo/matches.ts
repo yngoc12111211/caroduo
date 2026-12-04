@@ -11,6 +11,7 @@ import type { Db } from '../db/types'
 import type { BoardSize } from '../../shared/types'
 import { ensurePlayer } from './players'
 import { createRoom, type RoomRow } from './rooms'
+import { AI_EXCLUDED } from './stats'
 
 export interface PlayedStats {
   readonly wins: number
@@ -35,7 +36,8 @@ export async function playerStats(db: Db, playerId: string): Promise<PlayedStats
        )::int AS losses,
        count(*) FILTER (WHERE status = 'draw')::int AS draws
      FROM games
-     WHERE is_ai = false`,
+     WHERE ${AI_EXCLUDED}
+       AND (black_player = $1 OR white_player = $1)`,
     [playerId],
   )
   const row = rows[0]

@@ -78,13 +78,25 @@ describe('AC1 — mã + link < 1s, URL từ origin', () => {
     const body = (await response.json()) as {
       code: string
       url: string
-      roomId: string
       label: string
     }
     expect(body.code).toMatch(/^[0-9]{6}$/)
     expect(body.url).toBe(`${ORIGIN}/r/${body.code}`)
-    expect(body.roomId).toBe(ROOM_ID)
     expect(body.label).toBe('Caro Việt Nam · Bình thường')
+  })
+
+  /**
+   * NFR-S1 — response công khai không được chứa UUID nội bộ.
+   * Trước đây route trả `roomId: room.id` dù client không dùng ở đâu.
+   */
+  it('KHÔNG lộ roomId (UUID phòng) trong response', async () => {
+    const response = await post({}, ID)
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body).not.toHaveProperty('roomId')
+    const raw = JSON.stringify(body)
+    expect(raw).not.toContain(ROOM_ID)
+    // Bất biến chung: không chuỗi nào khớp hình dạng UUID.
+    expect(raw).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
   })
 
   it('KHÔNG tin origin từ body', async () => {

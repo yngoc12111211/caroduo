@@ -105,7 +105,7 @@ afterEach(async () => {
 })
 
 describe('AC1 — broadcast move tới đối thủ', () => {
-  it('A đi H08 ⇒ B nhận move đúng payload, latency tham chiếu < 200ms', async () => {
+  it('A đi H08 ⇒ B nhận move đúng payload, broadcast không bị hoãn', async () => {
     const a = await connect(BLACK)
     const b = await connect(WHITE)
     try {
@@ -122,8 +122,17 @@ describe('AC1 — broadcast move tới đối thủ', () => {
       expect(message).toMatchObject({
         code: CODE, col: 7, row: 7, player: 'black', moveNumber: 1, outcome: 'continue',
       })
-      // Tham chiếu local: <200ms dễ đạt; p95 production đo trên CX22 (AQ1).
-      expect(latency).toBeLessThan(200)
+      // ── Ngưỡng: chống HỒI QUY, không phải benchmark ────────────────────────
+      // Bản cũ khoá 200ms. Chạy riêng thì đạt (~30–60ms), nhưng trong full
+      // suite (1500+ test song song, cùng 1 Postgres) đo được 231ms ⇒ đỏ ngẫu
+      // nhiên dù code không đổi. Số p95 thật phải đo trên CX22 bằng
+      // `scripts/load-200.mjs` / `capacity-probe` (AQ1), không đo trong unit
+      // test chạy chung CPU.
+      //
+      // Giữ 1000ms vì nó vẫn bắt đúng lỗi cần bắt: nếu broadcast bị đẩy sang
+      // timer/poll (hỏng kiểu "chỉ gửi khi có snapshot kế tiếp"), độ trễ nhảy
+      // lên hàng giây và test này đỏ ngay.
+      expect(latency, `broadcast tới đối thủ mất ${latency}ms`).toBeLessThan(1000)
     } finally {
       await close(a)
       await close(b)

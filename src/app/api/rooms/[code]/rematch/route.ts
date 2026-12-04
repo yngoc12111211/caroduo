@@ -12,6 +12,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../../server/db/pool'
+import { logJson } from '../../../../../server/log'
 import { withMetrics } from '../../../../../server/repo/metrics-wrap'
 import { createRematch, rematchStatus } from '../../../../../server/repo/rematch'
 import { roomEvents } from '../../../../../server/room-events'
@@ -77,7 +78,11 @@ async function postRoomRematch(
       { status: outcome.result.created ? 201 : 200 },
     )
   } catch (err) {
-    console.error('rematch failed:', err instanceof Error ? err.message : String(err))
+    logJson('error', 'error.rematch', {
+      playerId,
+      code,
+      message: err instanceof Error ? err.message : String(err),
+    })
     return NextResponse.json(
       { error: 'rematch_failed', message: 'Không tạo được ván mới. Thử lại.' },
       { status: 500 },

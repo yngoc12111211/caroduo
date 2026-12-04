@@ -78,6 +78,8 @@ async function main() {
   const bodyA = await seatA.json()
   assert(seatA.status === 200 && bodyA.mode === 'realtime', 'creator nhận ghế realtime', JSON.stringify(bodyA))
   assert(bodyA.created === true, 'creator tạo ván (1 slot)')
+  // Bất biến: `roomId` (UUID phòng) không được ra client; `gameId` thì được.
+  assert(!Object.prototype.hasOwnProperty.call(bodyA, 'roomId'), 'POST /seat KHÔNG trả roomId', Object.keys(bodyA).join(','))
 
   const pageA = await (await fetch(`${BASE}/r/${code}`, { headers: { cookie: a.cookie } })).text()
   assert(/Bạn là (Đen|Trắng)/.test(pageA), 'creator thấy mình trong ván', pageA.match(/Bạn là (Đen|Trắng)/)?.[0])
@@ -110,6 +112,20 @@ async function main() {
   const viewB = sb.messages.filter((m) => m.type === 'snapshot').at(-1)?.view
   assert(viewA?.kind === 'playing', 'A snapshot playing', `kind=${viewA?.kind}`)
   assert(viewB?.kind === 'playing', 'B snapshot playing', `kind=${viewB?.kind}`)
+
+  /**
+   * Hồi quy 2026-12-04: payload `snapshot` từng gửi NGUYÊN `RoomView` nội bộ,
+   * kèm `view.room.id` = UUID phòng. Đo bằng `probe-snapshot-uuid.mjs`: mọi
+   * khung snapshot đều chứa `"room":{"id":"b79ec750-…"}`. Bất biến dự án là
+   * `roomId` KHÔNG BAO GIỜ ra client; `gameId` thì được phép.
+   *
+   * Test này đọc BYTE THẬT của khung WS để chắc lớp lọc nằm trên đường gửi đi.
+   */
+  const uuidRe = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+  const rawSnap = JSON.stringify(sa.messages.filter((m) => m.type === 'snapshot').at(-1) ?? {})
+  assert(viewA?.room?.id === undefined, 'snapshot KHÔNG có view.room.id', Object.keys(viewA?.room ?? {}).join(','))
+  assert(!uuidRe.test(rawSnap), 'snapshot không chứa chuỗi UUID nào', rawSnap.slice(0, 160))
+  assert(viewA?.state?.boardSize === 15, 'snapshot vẫn đủ state để vẽ bàn', `boardSize=${viewA?.state?.boardSize}`)
 
   // 5. Chơi 9 nước, Đen thắng
   const blackCells = [[3, 7], [4, 7], [5, 7], [6, 7], [7, 7]]

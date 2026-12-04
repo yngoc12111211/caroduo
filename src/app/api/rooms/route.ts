@@ -146,10 +146,12 @@ async function createRoomHandler(request: NextRequest) {
       requestOrigin: request.nextUrl.origin,
     })
     const url = `${origin}/r/${room.code}`
+    // KHÔNG trả `roomId`: đó là UUID nội bộ của phòng và bất biến của dự án là
+    // không rò UUID ra client. Client chỉ cần mã phòng + link mời. (Đợt 4 —
+    // trước đây trường này lọt ra response dù không nơi nào dùng.)
     return NextResponse.json({
       code: room.code,
       url,
-      roomId: room.id,
       settings,
       label: roomLabel(settings),
       attemptsMax: MAX_CODE_ATTEMPTS,

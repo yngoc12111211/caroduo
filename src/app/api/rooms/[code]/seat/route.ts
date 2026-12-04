@@ -16,6 +16,7 @@ import { randomInt } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../../server/db/pool'
+import { logJson } from '../../../../../server/log'
 import { findRoomMode } from '../../../../../server/repo/correspondence'
 import { joinRoomSeat } from '../../../../../server/repo/room-seat'
 import { PLAYER_HEADER } from '../../../../../server/session'
@@ -64,8 +65,13 @@ export async function POST(
       mode,
     })
   } catch (err) {
-    // Lỗi DB/transaction không lộ chi tiết ra client — log ở phía server.
-    console.error('seat failed:', err instanceof Error ? err.message : String(err))
+    // Lỗi DB/transaction không lộ chi tiết ra client — log JSON ở phía server
+    // (NFR-O1: mọi log phải là một dòng JSON có `event`, không lẫn text thô).
+    logJson('error', 'error.seat', {
+      playerId,
+      code,
+      message: err instanceof Error ? err.message : String(err),
+    })
     return NextResponse.json({ error: 'seat_failed', message: 'Không vào được phòng. Thử lại.' }, { status: 500 })
   }
 }

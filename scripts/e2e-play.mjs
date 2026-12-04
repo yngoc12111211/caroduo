@@ -107,6 +107,23 @@ async function main() {
   assert(created.status === 200 && typeof code === 'string', 'tạo phòng correspondence', `code=${code}`)
   if (!code) throw new Error('không có mã phòng')
 
+  /**
+   * Hồi quy 2026-12-04: response `POST /api/rooms` từng trả `roomId` — UUID nội
+   * bộ của phòng. Không client nào dùng, nhưng nó đi thẳng ra JSON công khai,
+   * vi phạm bất biến "không rò UUID" và cho phép đối chiếu phòng giữa các lần
+   * tạo (theo dõi người chơi). `gameId` được phép; `roomId` thì KHÔNG.
+   */
+  assert(
+    !Object.prototype.hasOwnProperty.call(created.json ?? {}, 'roomId'),
+    'POST /api/rooms KHÔNG trả roomId',
+    Object.keys(created.json ?? {}).join(','),
+  )
+  assert(
+    !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(JSON.stringify(created.json)),
+    'POST /api/rooms không chứa chuỗi dạng UUID',
+    JSON.stringify(created.json),
+  )
+
   // ---------- 2. Vào ghế (idempotent) ----------
   const seat = await b.call('POST', `/api/rooms/${code}/seat`)
   assert(seat.status === 200, 'người B nhận ghế', `HTTP ${seat.status}`)

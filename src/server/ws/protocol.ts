@@ -6,8 +6,8 @@
  * Client gửi `move {col,row,expectedMoveCount}` TỌA ĐỘ 0-based (4-2 D2).
  */
 
-import type { RoomView } from '../repo/room-view'
 import type { MoveErrorCode } from '../repo/moves'
+import type { WireRoomView } from './wire-view'
 
 export type ClientMessage =
   | { readonly type: 'ping' }
@@ -34,7 +34,7 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { readonly type: 'pong'; readonly ts: number }
-  | { readonly type: 'snapshot'; readonly code: string; readonly view: RoomView }
+  | { readonly type: 'snapshot'; readonly code: string; readonly view: WireRoomView }
   | { readonly type: 'peer_joined'; readonly count: number }
   | { readonly type: 'peer_left'; readonly count: number }
   | {

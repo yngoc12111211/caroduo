@@ -60,6 +60,7 @@ import {
   type ServerMessage,
 } from './protocol'
 import { RoomRegistry } from './registry'
+import { toWireView } from './wire-view'
 
 const DEFAULT_PORT = 3001
 const DEFAULT_HOST = '0.0.0.0'
@@ -691,7 +692,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             extra: { isAi: true },
           })
           sendJson(socket, { type: 'matched', code: game.code, color: game.color })
-          sendJson(socket, { type: 'snapshot', code: game.code, view })
+          sendJson(socket, { type: 'snapshot', code: game.code, view: toWireView(view) })
         } catch (err) {
           logError('play_ai failed:', err instanceof Error ? err.message : String(err))
           sendJson(socket, {
@@ -812,7 +813,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             registry.attach(match.room.code, who, ws, view)
             sendJson(ws, { type: 'matched', code: match.room.code, color })
             sendJson(ws, { type: 'peer_joined', count: registry.count(match.room.code) })
-            sendJson(ws, { type: 'snapshot', code: match.room.code, view })
+            sendJson(ws, { type: 'snapshot', code: match.room.code, view: toWireView(view) })
           }
         } catch (err) {
           /**
@@ -923,7 +924,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             : { gameId: gameIds.get(message.code) ?? null }),
           extra: { kind: view.kind, replaced: replaced !== undefined },
         })
-        sendJson(socket, { type: 'snapshot', code: message.code, view })
+        sendJson(socket, { type: 'snapshot', code: message.code, view: toWireView(view) })
         broadcast(registry.get(message.code) ?? { players: new Map() }, {
           type: 'peer_joined',
           count: registry.count(message.code),

@@ -53,6 +53,34 @@ describe('playerStats — AC5', () => {
     expect(await playerStats(ctx.db, A)).toEqual({ wins: 3, losses: 1, draws: 1 })
     expect(await playerStats(ctx.db, B)).toEqual({ wins: 1, losses: 3, draws: 1 })
   })
+
+  /**
+   * Bug đợt 4: `draws` trước đây dùng `count(*) FILTER (WHERE status = 'draw')`
+   * mà WHERE ngoài chỉ có `is_ai = false` ⇒ MỌI ván hòa của TOÀN HỆ THỐNG được
+   * cộng vào `draws` của từng người. Hai người chơi chưa từng hòa ván nào vẫn
+   * thấy `draws` tăng mỗi khi người lạ hòa nhau.
+   */
+  it('ván hòa của NGƯỜI KHÁC không cộng vào draws của mình', async () => {
+    const C = 'cccccccc-1111-4222-8333-444444444444'
+    const D = 'dddddddd-1111-4222-8333-444444444444'
+    await ensurePlayer(ctx.db, C)
+    await ensurePlayer(ctx.db, D)
+
+    await seedGame('draw', C, D)
+    await seedGame('draw', C, D)
+    await seedGame('draw', A, B)
+
+    // A chỉ có 1 ván hòa (của chính A) — 2 ván hòa của C/D không được tính.
+    expect(await playerStats(ctx.db, A)).toEqual({ wins: 0, losses: 0, draws: 1 })
+    expect(await playerStats(ctx.db, B)).toEqual({ wins: 0, losses: 0, draws: 1 })
+    // C không có ván hòa nào với A/B.
+    expect(await playerStats(ctx.db, C)).toEqual({ wins: 0, losses: 0, draws: 2 })
+  })
+
+  it('ván hòa có A là người chơi được đếm dù A ở bên nào', async () => {
+    await seedGame('draw', B, A)
+    expect(await playerStats(ctx.db, A)).toEqual({ wins: 0, losses: 0, draws: 1 })
+  })
 })
 
 describe('createMatchRoom — AC4/D3', () => {

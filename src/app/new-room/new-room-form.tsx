@@ -26,7 +26,6 @@ import { BOARD_SIZES, type BoardSize } from '../../shared/types'
 interface CreatedRoom {
   code: string
   url: string
-  roomId: string
   settings: RoomSettings
   label: string
 }

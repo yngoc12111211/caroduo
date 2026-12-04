@@ -11,8 +11,6 @@
 
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { randomBytes } from 'node:crypto'
-
 import { adsConfig } from '../../../../server/ads/config'
 import { verifySsv } from '../../../../server/ads/ssv'
 import { getDb } from '../../../../server/db/pool'
