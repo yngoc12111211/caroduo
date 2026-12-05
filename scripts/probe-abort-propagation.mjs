@@ -51,13 +51,20 @@ async function main() {
   await blocked.res.body?.cancel().catch(() => {})
 
   console.log('\nAbort cả 3…')
+  const abortedAt = Date.now()
   for (const f of first) f.ctrl.abort()
 
-  for (const waitMs of [500, 1500, 3000, 6000]) {
-    await sleep(waitMs === 500 ? 500 : 1000)
+  // Nhãn thời gian phải là thời gian THẬT đã trôi, không phải giá trị mơ ước.
+  // Bản trước sleep cố định 500/1000/1000/1000 rồi in "sau ~3000ms" và
+  // "sau ~6000ms" ⇒ đo thật chỉ tới 3.5s. Hệ quả: proxy trả suất ở giây thứ 4–5
+  // bị kết luận nhầm "KHÔNG propagate abort", dẫn tới quyết định thêm TTL.
+  for (const targetMs of [500, 1500, 3000, 6000]) {
+    const remaining = targetMs - (Date.now() - abortedAt)
+    if (remaining > 0) await sleep(remaining)
+    const elapsed = Date.now() - abortedAt
     const probe = await open()
     const reopened = probe.status === 200
-    console.log(`  sau ~${waitMs}ms: mở lại ${reopened ? 'ĐƯỢC' : `KHÔNG (HTTP ${probe.status})`}`)
+    console.log(`  sau ~${elapsed}ms: mở lại ${reopened ? 'ĐƯỢC' : `KHÔNG (HTTP ${probe.status})`}`)
     if (reopened) {
       probe.ctrl.abort()
       console.log('\n⇒ Proxy CÓ propagate abort — suất được trả đúng.')

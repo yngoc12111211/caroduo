@@ -47,3 +47,16 @@ export declare function shouldSendAlert(
 ): boolean
 export declare function fetchMetrics(baseUrl: string, options?: FetchOptions): Promise<FetchResult>
 export declare function runAlertCheck(baseUrl: string, options?: FetchOptions): Promise<AlertCheckResult>
+
+/** Tách tham số CLI: cờ `--state` không được ăn mất URL. */
+export declare function parseArgs(args: string[]): {
+  baseUrl: string | undefined
+  stateFile: string | undefined
+  error: string | null
+}
+
+/** Đọc state đã lưu. File không có/hỏng ⇒ null. */
+export declare function readState(file: string): AlertState | null
+
+/** Ghi state nguyên tử, tự tạo thư mục cha. `false` khi không ghi được. */
+export declare function writeState(file: string, codes: string[], nowMs: number): boolean

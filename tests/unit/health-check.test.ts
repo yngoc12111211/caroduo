@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   checkEndpoint,
+  checkMetrics,
   parseErrorsTotal,
   runHealthCheck,
 } from '../../scripts/health-check.mjs'
@@ -44,7 +45,10 @@ function fakeFetch(routes: Record<string, FetchResponse>) {
 const HEALTHY = {
   '/health': { status: 200, body: '{"status":"ok","db":"ok"}' },
   '/rules': { status: 200, body: '<h1>Luật caro Việt Nam</h1>' },
-  '/metrics': { status: 200, body: 'caroduo_wcm_week 12\ncaroduo_request_errors_total 0\n' },
+  '/metrics': {
+    status: 200,
+    body: 'caroduo_wcm_week 12\ncaroduo_request_errors_total 0\ncaroduo_requests_total 900\n',
+  },
   '/robots.txt': { status: 200, body: 'Sitemap: https://caroduo.com/sitemap.xml\n' },
 }
 
@@ -103,6 +107,47 @@ describe('parseErrorsTotal', () => {
   })
 })
 
+describe('checkMetrics — /metrics phải nói được app có đang hỏng nghiệp vụ không', () => {
+  it('/metrics đủ counter ⇒ ok', async () => {
+    const result = await checkMetrics('https://x/metrics', { fetchImpl: fakeFetch(HEALTHY) })
+    expect(result.ok).toBe(true)
+    expect(result.errorsTotal).toBe(0)
+  })
+
+  /**
+   * Header của script nói rõ: đọc `caroduo_request_errors_total` mới biết app có
+   * đang hỏng nghiệp vụ không, "`/health` trả 200 kể cả khi request đang bị lỗi
+   * hàng loạt". Nếu body /metrics KHÔNG có counter đó thì script không thể biết
+   * — phải là HỎNG, không được báo "4/4 tầng ok".
+   */
+  it('/metrics thiếu caroduo_request_errors_total ⇒ fail', async () => {
+    const result = await checkMetrics('https://x/metrics', {
+      fetchImpl: fakeFetch({
+        '/metrics': { status: 200, body: 'caroduo_wcm_week 12\ncaroduo_requests_total 900\n' },
+      }),
+    })
+    expect(result.ok).toBe(false)
+    expect(result.detail).toContain('caroduo_request_errors_total')
+  })
+
+  it('/metrics 200 nhưng không có caroduo_wcm_week ⇒ fail', async () => {
+    const result = await checkMetrics('https://x/metrics', {
+      fetchImpl: fakeFetch({
+        '/metrics': { status: 200, body: 'caroduo_request_errors_total 0\n' },
+      }),
+    })
+    expect(result.ok).toBe(false)
+  })
+
+  it('/metrics 500 ⇒ fail kèm HTTP status', async () => {
+    const result = await checkMetrics('https://x/metrics', {
+      fetchImpl: fakeFetch({ '/metrics': { status: 500, body: 'boom' } }),
+    })
+    expect(result.ok).toBe(false)
+    expect(result.detail).toBe('HTTP 500')
+  })
+})
+
 describe('runHealthCheck', () => {
   it('kiểm đủ 4 tầng: health / rules / metrics / robots', async () => {
     const results = await runHealthCheck('https://x/', { fetchImpl: fakeFetch(HEALTHY) })
@@ -118,6 +163,17 @@ describe('runHealthCheck', () => {
       fetchImpl: fakeFetch({ ...HEALTHY, '/metrics': { status: 200, body: 'empty' } }),
     })
     expect(results).toHaveLength(4)
+    expect(results[2]?.ok).toBe(false)
+  })
+
+  /** Ca xấu nhất: app sống, /health 200, nhưng /metrics mất counter lỗi. */
+  it('/metrics mất counter lỗi ⇒ tầng metrics hỏng', async () => {
+    const results = await runHealthCheck('https://x', {
+      fetchImpl: fakeFetch({
+        ...HEALTHY,
+        '/metrics': { status: 200, body: 'caroduo_wcm_week 12\n' },
+      }),
+    })
     expect(results[2]?.ok).toBe(false)
   })
 })
@@ -154,6 +210,21 @@ describe('CLI exit code (dùng cho cron / UptimeRobot)', () => {
     const { code, stderr } = await runCli([base])
     expect(code).toBe(1)
     expect(stderr).toContain('tầng HỎNG')
+  })
+
+  /**
+   * App vẫn 200 mọi route nhưng /metrics mất counter lỗi ⇒ cron phải kêu.
+   * Trước bản sửa, `caroduo_wcm_week` có mặt là đủ nên ca này lọt lưới.
+   */
+  it('/metrics 200 nhưng thiếu counter lỗi ⇒ exit 1', async () => {
+    await listen({
+      ...HEALTHY,
+      '/metrics': { status: 200, body: 'caroduo_wcm_week 12\n' },
+    })
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+    const { code, stdout } = await runCli([base])
+    expect(code).toBe(1)
+    expect(stdout).toContain('✗')
   })
 
   it('không truyền URL ⇒ exit 2 + hướng dẫn', async () => {

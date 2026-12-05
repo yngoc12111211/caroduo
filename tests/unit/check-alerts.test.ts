@@ -6,6 +6,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { execFile } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,9 +15,12 @@ import {
   WCM_DROP_THRESHOLD,
   evaluateAlerts,
   fetchMetrics,
+  parseArgs,
   parseMetrics,
+  readState,
   runAlertCheck,
   shouldSendAlert,
+  writeState,
 } from '../../scripts/check-alerts.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -123,6 +127,72 @@ describe('shouldSendAlert — chống spam webhook', () => {
   })
 })
 
+describe('parseArgs — cờ không được ăn mất URL', () => {  it('URL trước, --state sau', () => {
+    expect(parseArgs(['https://x', '--state', './s.json'])).toEqual({
+      baseUrl: 'https://x', stateFile: './s.json', error: null,
+    })
+  })
+
+  it('--state TRƯỚC URL vẫn ra đúng baseUrl', () => {
+    expect(parseArgs(['--state', './s.json', 'https://x'])).toEqual({
+      baseUrl: 'https://x', stateFile: './s.json', error: null,
+    })
+  })
+
+  it('chỉ URL', () => {
+    expect(parseArgs(['https://x'])).toEqual({
+      baseUrl: 'https://x', stateFile: undefined, error: null,
+    })
+  })
+
+  it('--state thiếu giá trị ⇒ error', () => {
+    expect(parseArgs(['https://x', '--state']).error).toContain('--state')
+  })
+
+  it('--state theo sau bởi cờ khác ⇒ error (không nuốt cờ)', () => {
+    expect(parseArgs(['--state', '--verbose', 'https://x']).error).toContain('--state')
+  })
+
+  it('cờ lạ không làm hỏng URL', () => {
+    expect(parseArgs(['--verbose', 'https://x']).baseUrl).toBe('https://x')
+  })
+})
+
+describe('writeState — state phải ghi được vào thư mục chưa tồn tại', () => {
+  /**
+   * Runbook đặt `--state /var/lib/caroduo/alert-state.json` nhưng chỉ dạy
+   * `mkdir -p /opt/caroduo/backups`. Không có thư mục ⇒ `writeFileSync` ném
+   * ENOENT ⇒ cooldown không bao giờ hoạt động ⇒ webhook spam mỗi 5 phút.
+   */
+  it('thư mục cha chưa có ⇒ tự tạo và ghi thành công', async () => {
+    const nested = path.join(root, '.tmp-alert-dir', 'deep', 'alert-state.json')
+    const ok = await writeState(nested, ['error_rate_high'], Date.now())
+    expect(ok).toBe(true)
+    const parsed = JSON.parse(fs.readFileSync(nested, 'utf8'))
+    expect(parsed.codes).toBe('error_rate_high')
+    fs.rmSync(path.join(root, '.tmp-alert-dir'), { recursive: true, force: true })
+  })
+
+  it('ghi được thì lần sau đọc ra và cooldown có tác dụng', async () => {
+    const file = path.join(root, '.tmp-alert-state2.json')
+    const now = 1_000_000_000
+    expect(await writeState(file, ['wcm_drop'], now)).toBe(true)
+    const state = readState(file)
+    expect(state).toEqual({ codes: 'wcm_drop', at: now })
+    expect(shouldSendAlert(['wcm_drop'], state, now + 1000)).toBe(false)
+    fs.rmSync(file, { force: true })
+  })
+
+  it('không ghi được ⇒ trả false thay vì ném (CLI vẫn phải thoát êm)', async () => {
+    // Đường dẫn trỏ vào một FILE đã tồn tại ⇒ không thể là thư mục.
+    const file = path.join(root, '.tmp-alert-blocker')
+    fs.writeFileSync(file, 'x')
+    const ok = await writeState(path.join(file, 'sub', 'state.json'), ['x'], Date.now())
+    expect(ok).toBe(false)
+    fs.rmSync(file, { force: true })
+  })
+})
+
 describe('fetchMetrics / runAlertCheck', () => {
   it('đọc /metrics thành công, không alert', async () => {
     const result = await runAlertCheck('https://x/', {
@@ -194,5 +264,32 @@ describe('CLI exit code (dùng cho cron)', () => {
     const { code, stderr } = await runCli([])
     expect(code).toBe(2)
     expect(stderr).toContain('Dùng:')
+  })
+
+  /**
+   * Docblock của script ghi rõ cách dùng:
+   *   `ALERT_WEBHOOK_URL=... node scripts/check-alerts.mjs https://caroduo.com --state ./alerts-state.json`
+   * nhưng cron thật trong `docs/deploy.md` lại đặt `--state` sau URL... và
+   * người dùng tự nhiên cũng có thể đặt cờ trước URL. Bản cũ lấy
+   * `args.find(a => !a.startsWith('--'))` ⇒ với `--state ./f.json <url>` nó
+   * lấy `./f.json` làm baseUrl rồi báo "metrics_unreachable" (exit 1) — cron
+   * sẽ báo động giả mỗi 5 phút, vĩnh viễn.
+   */
+  it('--state đứng TRƯỚC URL vẫn dùng đúng URL', async () => {
+    await listen(HEALTHY)
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+    const stateFile = path.join(root, '.tmp-alert-state.json')
+    const { code, stdout } = await runCli(['--state', stateFile, base])
+    expect(stdout).not.toContain('metrics_unreachable')
+    expect(code).toBe(0)
+    expect(stdout).toContain('Không có alert')
+  })
+
+  it('cờ --state thiếu giá trị ⇒ exit 2', async () => {
+    await listen(HEALTHY)
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+    const { code, stderr } = await runCli([base, '--state'])
+    expect(code).toBe(2)
+    expect(stderr).toContain('--state')
   })
 })

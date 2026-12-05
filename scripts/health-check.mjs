@@ -31,7 +31,7 @@ export async function checkEndpoint(url, { fetchImpl = fetch, timeoutMs = DEFAUL
     if (expect !== undefined && !body.includes(expect)) {
       return { name: url, ok: false, detail: `thiếu "${expect}"` }
     }
-    return { name: url, ok: true, detail: `HTTP ${response.status}` }
+    return { name: url, ok: true, detail: `HTTP ${response.status}`, body }
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err)
     return { name: url, ok: false, detail }
@@ -49,13 +49,46 @@ export function parseErrorsTotal(body) {
   return match === null ? null : Number(match[1])
 }
 
+/**
+ * Kiểm `/metrics` — tầng DUY NHẤT cho biết app có đang hỏng nghiệp vụ không.
+ *
+ * ── Vì sao không dùng `checkEndpoint` với 1 keyword ────────────────────────
+ * Đây là lỗi đã có trong bản trước: script chỉ grep `caroduo_wcm_week`, nên
+ * một app ĐÃ MẤT counter lỗi (hỏng đúng phần monitoring cần nhất) vẫn báo
+ * `4/4 tầng ok`. Chính header của file này giải thích rằng `/health` trả 200
+ * kể cả khi request đang lỗi hàng loạt — vậy mà không đọc counter lỗi.
+ *
+ * Nay bắt buộc CẢ HAI: `caroduo_wcm_week` (route còn phục vụ) VÀ
+ * `caroduo_request_errors_total` (còn đo được lỗi). Thiếu counter lỗi ⇒ hỏng,
+ * vì "không đo được" khác "đo ra 0".
+ */
+export async function checkMetrics(url, options = {}) {
+  const result = await checkEndpoint(url, options)
+  if (!result.ok) return { ...result, errorsTotal: null }
+
+  const body = result.body ?? ''
+  if (!body.includes('caroduo_wcm_week')) {
+    return { name: url, ok: false, detail: 'thiếu "caroduo_wcm_week"', errorsTotal: null }
+  }
+  const errorsTotal = parseErrorsTotal(body)
+  if (errorsTotal === null) {
+    return {
+      name: url,
+      ok: false,
+      detail: 'thiếu "caroduo_request_errors_total" — không đo được lỗi nghiệp vụ',
+      errorsTotal: null,
+    }
+  }
+  return { ...result, errorsTotal }
+}
+
 export async function runHealthCheck(baseUrl, options = {}) {
   const base = baseUrl.replace(/\/$/, '')
   const results = []
 
   results.push(await checkEndpoint(`${base}/health`, options))
   results.push(await checkEndpoint(`${base}/rules`, { ...options, expect: 'Luật caro' }))
-  results.push(await checkEndpoint(`${base}/metrics`, { ...options, expect: 'caroduo_wcm_week' }))
+  results.push(await checkMetrics(`${base}/metrics`, options))
   results.push(await checkEndpoint(`${base}/robots.txt`, { ...options, expect: 'Sitemap:' }))
 
   return results

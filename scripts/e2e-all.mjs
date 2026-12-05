@@ -21,6 +21,8 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { SUITE as SUITE_ENTRIES, EXTRA as EXTRA_ENTRIES, resolveArgs } from './e2e-suite.mjs'
+
 const BASE = (process.argv[2] ?? 'https://localhost').replace(/\/$/, '')
 const WS = process.argv[3] ?? `${BASE.replace(/^http/, 'ws')}/ws`
 const FULL = process.argv.includes('--full')
@@ -60,45 +62,18 @@ const ENV_ORIGIN = readEnvOrigin()
 
 /**
  * Mỗi mục: script + có cần WS không.
- * `needWs: false` vì các script đó chỉ dùng HTTP (không có tham số thứ 3).
+ * Danh mục nằm ở `scripts/e2e-suite.mjs` để test so được với thư mục thật —
+ * xem `tests/unit/e2e-runner-coverage.test.ts`. Trước đây danh mục nằm inline
+ * ở đây và `e2e-room-lifecycle.mjs` bị bỏ sót khỏi mọi lần chạy.
  */
-const SUITE = [
-  { name: 'pages', script: 'e2e-pages.mjs', needWs: false, what: 'trang public render' },
-  { name: 'session', script: 'e2e-session.mjs', needWs: false, what: 'cookie ẩn danh + HMAC' },
-  { name: 'play', script: 'e2e-play.mjs', needWs: false, what: 'ván correspondence' },
-  { name: 'rule-vn', script: 'e2e-rule-vn.mjs', needWs: false, what: 'luật VN' },
-  { name: 'daily', script: 'e2e-daily.mjs', needWs: false, what: 'thử thách ngày' },
-  { name: 'share-link', script: 'e2e-share-link.mjs', needWs: false, what: 'link mời đúng host' },
-  // Canh hai lỗi SEO chỉ lộ trên domain thật: og:url luôn là "/", và origin bị
-  // nướng lúc build (sitemap ghi caroduo.com dù chạy domain khác).
-  { name: 'seo-origin', script: 'e2e-seo-origin.mjs', needWs: false, what: 'canonical/og:url/sitemap cùng origin' },
-  { name: 'ads', script: 'e2e-ads.mjs', needWs: false, what: 'rewarded ads (provider none)' },
-  { name: 'ads-ssv', script: 'e2e-ads-ssv.mjs', needWs: false, what: 'SSV từ chối khi chưa cấu hình' },
-  { name: 'realtime', script: 'e2e-realtime.mjs', needWs: true, what: 'ván realtime qua WS' },
-  { name: 'ai-match', script: 'e2e-ai-match.mjs', needWs: true, what: 'đánh với AI' },
-  { name: 'matchmaking', script: 'e2e-matchmaking.mjs', needWs: true, what: 'ghép trận ngẫu nhiên (F-10)' },
-  { name: 'disconnect', script: 'e2e-disconnect.mjs', needWs: true, what: 'đối thủ rớt mạng' },
-  { name: 'rematch', script: 'e2e-rematch.mjs', needWs: true, what: 'đấu lại (HTTP)' },
-  { name: 'rematch-sse', script: 'e2e-rematch-sse.mjs', needWs: true, what: 'đấu lại qua SSE' },
-  { name: 'sse-limit', script: 'e2e-sse-limit.mjs', needWs: false, what: 'trần stream + trả suất' },
-  // Cuối: cố tình bắn hết quota một người chơi.
-  { name: 'rate-limit', script: 'e2e-rate-limit.mjs', needWs: false, what: '2 lớp rate limit' },
-]
+const SUITE = SUITE_ENTRIES
 
 /** Chạy thêm khi có `--full` — tốn thời gian nên không mặc định. */
-const EXTRA = [
-  { name: 'load-200', script: 'load-200.mjs', args: [BASE, WS, '200'], what: '200 người chơi thật' },
-  { name: 'capacity', script: 'capacity-probe.mjs', args: [WS, '200', '20', BASE], what: '200 socket idle' },
-  // `rtt-probe` là DỤNG CỤ ĐO, không phải test: nó in số rồi thôi, không có
-  // PASS/FAIL. Đánh dấu để runner không coi "không có verdict" là hỏng, nhưng
-  // vẫn in số ra để người đọc tự đối chiếu với ngưỡng trong README.
-  { name: 'rtt', script: 'rtt-probe.mjs', args: [BASE, WS, '10'], what: 'RTT thật (đo, không chấm)', measureOnly: true },
-]
+const EXTRA = EXTRA_ENTRIES
 
 function run(entry) {
   return new Promise((resolve) => {
-    const argv = entry.args ?? [entry.script === 'e2e-play.mjs' ? BASE : BASE]
-    if (entry.args === undefined && entry.needWs) argv.push(WS)
+    const argv = resolveArgs(entry, BASE, WS)
 
     const started = Date.now()
     const child = spawn(process.execPath, [path.join(ROOT, 'scripts', entry.script), ...argv], {

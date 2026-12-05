@@ -5,6 +5,8 @@
  *   node scripts/check-alerts.mjs https://caroduo.com
  *   ALERT_WEBHOOK_URL=https://... node scripts/check-alerts.mjs https://caroduo.com --state ./alerts-state.json
  *
+ * Cờ `--state` đứng trước hay sau URL đều được — xem `parseArgs`.
+ *
  * Ngưỡng (PRD 9.5 NFR-O5):
  *   - tỉ lệ lỗi > 5% trong cửa sổ 5 phút (caroduo_error_rate_5m)
  *   - WCM 7 ngày giảm > 30% so với 7 ngày trước (caroduo_wcm_last7 / prev7)
@@ -23,7 +25,8 @@
  * (mặc định 1 giờ) sẽ không gửi lại webhook. Exit code vẫn phản ánh sự cố.
  */
 
-import { readFileSync, writeFileSync, renameSync } from 'node:fs'
+import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const ERROR_RATE_THRESHOLD = 0.05
@@ -128,7 +131,8 @@ export async function runAlertCheck(baseUrl, options = {}) {
   }
 }
 
-function readState(file) {
+/** Đọc state. File hỏng/không có ⇒ null (coi như chưa từng báo). */
+export function readState(file) {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
     return parsed && typeof parsed === 'object' ? parsed : null
@@ -137,11 +141,30 @@ function readState(file) {
   }
 }
 
-function writeState(file, codes, nowMs) {
+/**
+ * Ghi state nguyên tử. Tạo thư mục cha nếu chưa có.
+ *
+ * ── Vì sao phải `mkdirSync(dirname, recursive)` ────────────────────────────
+ * Runbook đặt `--state /var/lib/caroduo/alert-state.json` nhưng chỉ hướng dẫn
+ * `mkdir -p /opt/caroduo/backups` — không ai tạo `/var/lib/caroduo`. Lần alert
+ * ĐẦU TIÊN sẽ ném ENOENT bên trong `writeState`, và vì lỗi này nằm sau
+ * `sendWebhook` nên webhook vẫn gửi được, chỉ state là không lưu ⇒ lần cron sau
+ * lại tưởng "chưa từng gửi" ⇒ spam mỗi 5 phút, vĩnh viễn.
+ *
+ * Không để lỗi ghi state làm chết CLI (đã gửi được webhook rồi): nuốt lỗi sau
+ * khi cố tạo thư mục, vì exit code vẫn phải phản ánh tình trạng sự cố.
+ */
+export function writeState(file, codes, nowMs) {
   const key = [...codes].sort().join(',')
   const tmp = `${file}.tmp`
-  writeFileSync(tmp, `${JSON.stringify({ codes: key, at: nowMs })}\n`, 'utf8')
-  renameSync(tmp, file)
+  try {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(tmp, `${JSON.stringify({ codes: key, at: nowMs })}\n`, 'utf8')
+    renameSync(tmp, file)
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function sendWebhook(url, alerts, { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
@@ -165,20 +188,52 @@ async function sendWebhook(url, alerts, { fetchImpl = fetch, timeoutMs = DEFAULT
   }
 }
 
+/**
+ * Tách tham số dòng lệnh. Trả `{ baseUrl, stateFile, error }`.
+ *
+ * ── Vì sao không dùng `args.find(a => !a.startsWith('--'))` ────────────────
+ * Đó là bản cũ, và nó coi GIÁ TRỊ của `--state` là URL:
+ *
+ *     node scripts/check-alerts.mjs --state ./alerts-state.json https://caroduo.com
+ *     ⇒ baseUrl = "./alerts-state.json"  ⇒ "metrics_unreachable" ⇒ exit 1
+ *
+ * Cron chạy mỗi 5 phút, nên một lần đặt cờ sai thứ tự là báo động giả vĩnh
+ * viễn — loại nhiễu khiến người ta tắt cảnh báo, tức là mất luôn NFR-O5.
+ * Hàm thuần để test được không cần spawn.
+ */
+export function parseArgs(args) {
+  let baseUrl
+  let stateFile
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
+    if (arg === '--state') {
+      const value = args[i + 1]
+      if (value === undefined || value.startsWith('--')) {
+        return { baseUrl, stateFile, error: '--state cần đường dẫn file' }
+      }
+      stateFile = value
+      i += 1 // bỏ qua giá trị, KHÔNG được coi là URL
+      continue
+    }
+    if (arg.startsWith('--')) continue // cờ lạ: bỏ qua, không làm hỏng URL
+    if (baseUrl === undefined) baseUrl = arg
+  }
+  return { baseUrl, stateFile, error: null }
+}
+
 async function main() {
-  const args = process.argv.slice(2)
-  const baseUrl = args.find((a) => !a.startsWith('--'))
+  const parsed = parseArgs(process.argv.slice(2))
+  if (parsed.error !== null) {
+    console.error(parsed.error)
+    process.exit(2)
+  }
+  const baseUrl = parsed.baseUrl
   if (baseUrl === undefined) {
     console.error('Dùng: node scripts/check-alerts.mjs https://caroduo.com [--state ./alerts-state.json]')
     process.exit(2)
   }
 
-  const stateIndex = args.indexOf('--state')
-  const stateFile = stateIndex >= 0 ? args[stateIndex + 1] : undefined
-  if (stateIndex >= 0 && (stateFile === undefined || stateFile.startsWith('--'))) {
-    console.error('--state cần đường dẫn file')
-    process.exit(2)
-  }
+  const stateFile = parsed.stateFile
 
   const result = await runAlertCheck(baseUrl)
   const problems = result.ok ? result.alerts : [{
@@ -201,7 +256,12 @@ async function main() {
     if (shouldSendAlert(codes, state, now, Number.isFinite(cooldown) ? cooldown : DEFAULT_COOLDOWN_MS)) {
       const sent = await sendWebhook(webhookUrl, problems)
       console.log(`${sent.ok ? '✓' : '✗'} Webhook ${sent.ok ? 'đã gửi' : `LỖI (${sent.detail})`}`)
-      if (stateFile !== undefined && sent.ok) writeState(stateFile, codes, now)
+      if (stateFile !== undefined && sent.ok) {
+        // Không lưu được state ⇒ cooldown mất tác dụng. Nói ra, đừng im lặng:
+        // im lặng ở đây nghĩa là webhook spam mỗi 5 phút mà không ai biết vì sao.
+        const saved = writeState(stateFile, codes, now)
+        if (!saved) console.log(`✗ Không ghi được state (${stateFile}) — cooldown sẽ không có tác dụng`)
+      }
     } else {
       console.log('· Webhook bỏ qua (cùng alert trong cooldown)')
     }

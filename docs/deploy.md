@@ -308,6 +308,12 @@ UptimeRobot chỉ bắt được app chết; nó không đọc được **tỉ l
 **WCM giảm 30%**. Chạy thêm:
 
 ```bash
+# Tạo sẵn 2 thư mục mà cron ghi vào. Thiếu chúng thì cron HỎNG ÂM THẦM:
+# shell không mở được /var/log/caroduo/alerts.log ⇒ không chạy gì cả; còn nếu
+# chỉ thiếu /var/lib/caroduo thì webhook vẫn gửi nhưng state không lưu ⇒
+# cooldown mất tác dụng ⇒ spam mỗi 5 phút.
+mkdir -p /var/log/caroduo /var/lib/caroduo
+
 # /etc/cron.d/caroduo-alerts — thay URL + webhook (Telegram/Slack) thật
 */5 * * * * root cd /opt/caroduo && \
   ALERT_WEBHOOK_URL=https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<ID> \
