@@ -49,9 +49,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # `PUBLIC_ORIGIN=<tunnel>` nhưng `/sitemap.xml` vẫn ghi `caroduo.com`.
 #
 # `ARG` + `ENV` chỉ ở builder (KHÔNG sang runner) nên không rò gì vào production
-# image. Giá trị này chỉ là đáp án mặc định; route sitemap/robots đã
-# `force-dynamic` để đọc env runtime, nên đổi domain chỉ cần restart.
-# Compose truyền qua `build.args` để `docker compose build` lấy từ `.env`.
+# image. Compose truyền qua `build.args` để `docker compose build` lấy từ `.env`.
+#
+# ⚠️ ĐỔI DOMAIN = PHẢI BUILD LẠI. Sitemap/robots CỐ Ý không `force-dynamic`
+# (xem `src/app/sitemap.ts`): canonical/og:url của trang tĩnh vốn là giá trị lúc
+# build, cho sitemap đọc env runtime sẽ khiến sitemap nói domain mới còn trang
+# khai canonical domain cũ ⇒ Google coi domain cũ là bản chính. Comment cũ ở đây
+# ghi "đã force-dynamic nên chỉ cần restart" — SAI, và đúng kiểu sai khiến người
+# vận hành đổi domain rồi restart, sitemap giữ domain cũ vĩnh viễn.
 ARG NEXT_PUBLIC_SITE_URL=https://caroduo.com
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 # `PUBLIC_ORIGIN` thắng `NEXT_PUBLIC_SITE_URL` trong `og-meta.ts`. Phải khai ARG
@@ -135,6 +140,13 @@ COPY --from=builder /app/scripts/rooms-job.mjs ./scripts/rooms-job.mjs
 # Job tính lại bảng xếp hạng (2026-12-03). `recordGameResult` chỉ cộng dồn và
 # không idempotent, nên đây là đường DUY NHẤT sửa được số liệu đã thiếu/dư.
 COPY --from=builder /app/scripts/leaderboard-job.mjs ./scripts/leaderboard-job.mjs
+# Dọn `ad_reward_sessions` hết hạn (2026-12-05). Runbook cũ gọi script này
+# trong container `app`, nhưng image runner KHÔNG chứa `scripts/` (chỉ có
+# `server.js` + `.next` + `dist`) và cũng không có `pnpm` (corepack chỉ cài ở
+# stage deps/builder) ⇒ cron chạy `>/dev/null 2>&1` thất bại IM LẶNG mỗi giờ,
+# bảng session phình vô hạn. Script cần `pg` + `dist/` nên chỗ đúng là stage
+# migrator (dùng chung image với các job khác).
+COPY --from=builder /app/scripts/purge-ad-sessions.mjs ./scripts/purge-ad-sessions.mjs
 
 USER node
 

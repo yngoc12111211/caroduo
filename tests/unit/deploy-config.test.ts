@@ -122,15 +122,29 @@ describe('AC1 — env production example', () => {
       'DATABASE_URL=',
       'COOKIE_HMAC_SECRET=',
       'NEXT_PUBLIC_SITE_URL=',
-      'NEXT_PUBLIC_WS_URL=',
     ]) {
       expect(env).toContain(key)
     }
   })
 
-  it('URL ws/sitemap dùng https:// và wss://', () => {
+  it('URL site dùng https://', () => {
     expect(env).toContain('NEXT_PUBLIC_SITE_URL=https://')
-    expect(env).toContain('NEXT_PUBLIC_WS_URL=wss://')
+  })
+
+  /**
+   * KHÔNG khai `NEXT_PUBLIC_WS_URL`.
+   *
+   * Bản cũ khoá sự tồn tại của biến này — tức test KHOÁ MỘT BIẾN CHẾT. Client
+   * luôn tự suy `wss://<window.location.host>/ws` (`LiveRoom.tsx` → `wsUrl()`,
+   * `quick-play.ts` → `wsUrl()`), Caddy route `/ws*` cùng domain, và KHÔNG file
+   * TS/MJS nào đọc biến này (kiểm bằng grep toàn repo 2026-12-05).
+   *
+   * Biến chết trong file mẫu không vô hại: runbook bảo người deploy điền nó, nên
+   * khi WS có sự cố họ đi sửa biến đó thay vì nhìn đúng chỗ. Test này chặn nó
+   * quay lại cho tới khi CÓ code thật đọc nó.
+   */
+  it('không khai biến WS URL chết (code tự suy từ window.location)', () => {
+    expect(env).not.toContain('NEXT_PUBLIC_WS_URL')
   })
 
   it('KHÔNG chứa secret thật (chỉ placeholder)', () => {

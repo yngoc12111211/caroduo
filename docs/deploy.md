@@ -96,7 +96,13 @@ nano .env
 ```
 
 Điền: `DOMAIN`, `POSTGRES_PASSWORD` (mạnh, 32+ ký tự), `COOKIE_HMAC_SECRET`,
-`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_WS_URL`.
+`NEXT_PUBLIC_SITE_URL`.
+
+⚠️ **Không có biến WS URL.** Client tự suy `wss://<host-hiện-tại>/ws` từ
+`window.location` (`src/client/room/LiveRoom.tsx` → `wsUrl()`) và Caddy route
+`/ws*` trên cùng domain, nên đổi domain KHÔNG cần sửa gì thêm cho WS. Runbook cũ
+bảo điền `NEXT_PUBLIC_WS_URL` — biến đó không tồn tại trong code, điền vào chỉ
+tạo cảm giác an toàn giả.
 
 Sinh secret:
 
@@ -200,29 +206,89 @@ xác nhận callback. Xem thêm artifact `full-completion-2026-11-29.md`.
 ```bash
 crontab -e
 # thêm dòng:
-17 * * * * cd /opt/caroduo && docker compose exec -T app node dist/../../scripts/purge-ad-sessions.mjs >/dev/null 2>&1
+17 * * * * cd /opt/caroduo && docker compose --profile tools run --rm jobs node scripts/purge-ad-sessions.mjs >/dev/null 2>&1
 ```
 
-Hoặc chạy tay: `docker compose exec -T app node -e "..."` — đơn giản nhất là
-`docker compose run --rm app pnpm ads:purge`.
+⚠️ **Không chạy script này trong container `app`.** Ba lý do đo được 2026-12-05:
+
+- Image `runner` **không chứa** `scripts/` (chỉ `server.js`, `.next/`, `dist/`,
+  `public/`) ⇒ trỏ tới `scripts/purge-ad-sessions.mjs` trong đó trả
+  `MODULE_NOT_FOUND`.
+- Image `runner` **không có `pnpm`** (corepack chỉ cài ở stage deps/builder) ⇒
+  biến thể `run --rm app pnpm ...` trả `Cannot find module '/app/pnpm'`.
+- Cron có `>/dev/null 2>&1` nên cả hai lỗi trên **im lặng hoàn toàn**: bảng
+  `ad_reward_sessions` phình vô hạn và không có triệu chứng nào trên màn hình.
+
+Script cần `pg` + `dist/` ⇒ chỗ đúng là image `jobs` (stage `migrator`).
+
+Kiểm chứng (phải in `Đã xoá N reward session hết hạn.`, exit 0):
+
+```bash
+docker compose --profile tools run --rm jobs node scripts/purge-ad-sessions.mjs
+```
 
 ---
 
 ## 3. Build + migrate
 
 ```bash
-docker compose build
-docker compose run --rm migrate
+docker compose --profile tools build
+docker compose --profile tools run --rm migrate
 ```
 
-**Kiểm chứng:**
+⚠️ **`docker compose build` trơn KHÔNG build `migrate`/`jobs`.** Hai service đó
+nằm trong profile `tools`, mà compose chỉ build/khởi động service thuộc profile
+đang bật. Đo 2026-12-05 trên compose v5.7.1: `docker compose --dry-run build`
+liệt kê đúng `app` + `ws`, còn `--profile tools --dry-run build` mới có thêm
+`migrate` + `jobs`.
+
+Hệ quả khi quên (đã xảy ra thật): image `caroduo-migrate:local` build ngày
+2026-12-03 **không chứa `015_room_created_via.sql`** trong khi DB đã apply 015.
+Ứng dụng vẫn chạy, `run --rm migrate` vẫn in "Database đã up-to-date" — vì nó
+đọc thư mục `db/migrations` **bên trong image cũ**. Migration mới không bao giờ
+được apply, và cron `wcm-job`/`leaderboard-job`/`rooms-job` chạy code cũ mãi mãi.
+Đây là kiểu hỏng tệ nhất: báo thành công, không có lỗi nào để grep.
+
+Kiểm chứng image chứa ĐÚNG số migration của repo:
+
+```bash
+docker run --rm --entrypoint sh caroduo-jobs:local -c 'ls /app/db/migrations | wc -l'
+ls db/migrations | wc -l        # phải bằng nhau
+```
+
+**Kiểm chứng schema đã apply:**
 
 ```bash
 docker compose exec -T db psql -U caroduo -d caroduo -c '\dt'
 ```
 
-Phải thấy `players`, `rooms`, `games`, `move_log`, `leaderboard_weekly`,
-`wcm_daily`, `consents`, `schema_migrations`.
+Phải thấy **11 bảng nghiệp vụ** + `schema_migrations` (đúng danh sách dưới),
+và **KHÔNG** thấy `move_log`:
+
+```
+ad_reward_sessions  ad_rewards  consents  daily_puzzle_progress  daily_streaks
+games  leaderboard_weekly  players  rooms  schema_migrations  suspicious_activity  wcm_daily
+```
+
+⚠️ `move_log` là **CỘT** của `games` (chuỗi nước đi, append-only — xem migration
+`003_append_only.sql`), KHÔNG phải bảng. Runbook cũ liệt nó vào `\dt` nên người
+vận hành làm đúng vẫn thấy "thiếu" và tưởng migration hỏng. Kiểm bằng cột:
+
+```bash
+docker compose exec -T db psql -U caroduo -d caroduo -c \
+  "SELECT table_name FROM information_schema.columns
+    WHERE table_schema='public' AND column_name='move_log'"
+# phải ra đúng 1 dòng: games
+```
+
+Kiểm luôn trigger append-only I6 đã được tạo (nếu thiếu, DB không còn cưỡng chế
+bất biến "chỉ append" mà không có triệu chứng nào trên app):
+
+```bash
+docker compose exec -T db psql -U caroduo -d caroduo -c \
+  "SELECT tgname FROM pg_trigger WHERE tgname = 'games_move_log_append_only_trg'"
+# phải ra đúng 1 dòng
+```
 
 ---
 
@@ -622,7 +688,7 @@ node scripts/e2e-all.mjs https://caroduo.com wss://caroduo.com/ws --full   # + l
 cd /opt/caroduo
 git log --oneline -5          # tìm commit tốt trước đó
 git checkout <commit-tốt>
-docker compose build && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+docker compose --profile tools build && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 **Dữ liệu hỏng (migration sai):**

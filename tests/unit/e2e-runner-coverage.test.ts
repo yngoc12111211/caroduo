@@ -21,6 +21,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { SUITE, EXTRA, EXCLUDED, resolveArgs } from '../../scripts/e2e-suite.mjs'
+import type { SuiteEntry } from '../../scripts/e2e-suite.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const scriptsDir = path.join(root, 'scripts')
@@ -97,6 +98,28 @@ describe('resolveArgs — tham số phải khớp ĐÚNG thứ tự từng scrip
   const BASE = 'https://ex'
   const WS = 'wss://ex/ws'
 
+  /**
+   * Lấy mục EXTRA theo tên script, NÉM nếu không thấy.
+   *
+   * Bản cũ viết `(EXTRA as Array<{script:string}>).find(...)` rồi truyền thẳng
+   * `entry` (có thể `undefined`) vào `resolveArgs`. Hai hệ quả, cả hai đều xấu:
+   *
+   *  1. Typecheck ĐỎ (`noUncheckedIndexedAccess` ⇒ `| undefined` không gán được
+   *     cho `Pick<SuiteEntry, 'args' | 'needWs'>`) — đo 2026-12-05: 4 lỗi
+   *     TS2345 tại đúng 4 chỗ dưới đây.
+   *  2. Ép kiểu về `{ script: string }` làm TypeScript QUÊN mất `args`, nên
+   *     không còn gì bảo đảm mục đó thật sự có mẫu tham số. Test vẫn xanh khi
+   *     ai đó xoá `args` khỏi một mục EXTRA, vì `resolveArgs` rơi vào nhánh
+   *     mặc định và trả `[base]` — trùng hợp đúng bằng kỳ vọng ở vài ca.
+   */
+  function extraEntry(script: string): SuiteEntry {
+    const entry = (EXTRA as SuiteEntry[]).find((e) => e.script === script)
+    if (entry === undefined) {
+      throw new Error(`scripts/e2e-suite.mjs: EXTRA không có mục "${script}"`)
+    }
+    return entry
+  }
+
   it('script HTTP thuần nhận đúng 1 tham số', () => {
     expect(resolveArgs({ needWs: false }, BASE, WS)).toEqual([BASE])
   })
@@ -105,23 +128,25 @@ describe('resolveArgs — tham số phải khớp ĐÚNG thứ tự từng scrip
     expect(resolveArgs({ needWs: true }, BASE, WS)).toEqual([BASE, WS])
   })
 
+  it('mỗi mục EXTRA đều khai báo args (nếu không, thứ tự tham số do ngẫu nhiên quyết định)', () => {
+    for (const entry of EXTRA as SuiteEntry[]) {
+      expect(entry.args, `${entry.script} thiếu "args"`).toBeDefined()
+    }
+  })
+
   it('load-200 nhận [base, ws, "200"] — KHÔNG phải [ws, ...]', () => {
-    const entry = (EXTRA as Array<{ script: string }>).find((e) => e.script === 'load-200.mjs')
-    expect(resolveArgs(entry, BASE, WS)).toEqual([BASE, WS, '200'])
+    expect(resolveArgs(extraEntry('load-200.mjs'), BASE, WS)).toEqual([BASE, WS, '200'])
   })
 
   it('capacity-probe nhận [ws, "200", "20", base] — WS đứng ĐẦU', () => {
-    const entry = (EXTRA as Array<{ script: string }>).find((e) => e.script === 'capacity-probe.mjs')
-    expect(resolveArgs(entry, BASE, WS)).toEqual([WS, '200', '20', BASE])
+    expect(resolveArgs(extraEntry('capacity-probe.mjs'), BASE, WS)).toEqual([WS, '200', '20', BASE])
   })
 
   it('rtt-probe nhận [base, ws, "10"]', () => {
-    const entry = (EXTRA as Array<{ script: string }>).find((e) => e.script === 'rtt-probe.mjs')
-    expect(resolveArgs(entry, BASE, WS)).toEqual([BASE, WS, '10'])
+    expect(resolveArgs(extraEntry('rtt-probe.mjs'), BASE, WS)).toEqual([BASE, WS, '10'])
   })
 
   it('e2e-sse-ttl nhận [base, "240"]', () => {
-    const entry = (EXTRA as Array<{ script: string }>).find((e) => e.script === 'e2e-sse-ttl.mjs')
-    expect(resolveArgs(entry, BASE, WS)).toEqual([BASE, '240'])
+    expect(resolveArgs(extraEntry('e2e-sse-ttl.mjs'), BASE, WS)).toEqual([BASE, '240'])
   })
 })
