@@ -6,14 +6,23 @@ import {
   retryAfterSeconds,
   ROOM_RATE_LIMIT,
   ROOM_RATE_WINDOW_MS,
+  SYSTEM_ROOM_RATE_LIMIT,
+  SYSTEM_ROOM_SOURCES,
 } from '../../src/shared/rate-limit'
 
 const NOW = new Date('2026-11-28T12:00:00Z')
 
 describe('hằng số — F-20 AC2', () => {
-  it('20 phòng / 1 giờ', () => {
+  it('20 phòng mời bạn / 1 giờ', () => {
     expect(ROOM_RATE_LIMIT).toBe(20)
     expect(ROOM_RATE_WINDOW_MS).toBe(3_600_000)
+  })
+
+  it('ngưỡng nhóm hệ thống rộng hơn hẳn người chơi thật chạm tới', () => {
+    // Người thật: ván nhanh nhất ~2 phút ⇒ dưới 60 phòng/giờ cho cả ai+match.
+    expect(SYSTEM_ROOM_RATE_LIMIT).toBeGreaterThan(ROOM_RATE_LIMIT)
+    expect(SYSTEM_ROOM_RATE_LIMIT).toBeGreaterThanOrEqual(60)
+    expect(SYSTEM_ROOM_SOURCES).toEqual(['ai', 'match'])
   })
 })
 

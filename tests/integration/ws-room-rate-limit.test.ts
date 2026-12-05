@@ -1,21 +1,32 @@
 /**
  * F-20 AC2 — quota tạo phòng phải áp cho MỌI đường tạo phòng.
  *
- * ── Lỗ thật (2026-12-04) ────────────────────────────────────────────────────
- * `POST /api/rooms` đếm quota bằng `roomRateStatus` (20 phòng/giờ/ID). Nhưng từ
- * story 4-4/4-5, phòng VÀ ván còn được tạo qua WebSocket:
+ * ── Lỗ thật (2026-12-04, đợt 5) ─────────────────────────────────────────────
+ * `POST /api/rooms` đếm quota bằng `roomRateStatus`. Nhưng từ story 4-4/4-5,
+ * phòng VÀ ván còn được tạo qua WebSocket:
  *
- *   - `play_ai`  ⇒ `createAiGame`  ⇒ INSERT rooms + games
+ *   - `play_ai`  ⇒ `createAiGame`   ⇒ INSERT rooms + games
  *   - `match`    ⇒ `createMatchRoom` ⇒ INSERT rooms + games
  *
  * Hai đường này KHÔNG đi qua `roomRateStatus`. Một client chỉ cần bắn
  * `{"type":"play_ai"}` liên tiếp là tạo được phòng KHÔNG GIỚI HẠN: mỗi lần một
- * row `rooms` + một row `games`, và mã phòng bị giữ tới khi ván kết thúc. PRD
- * F-20 AC2 không phân biệt REST hay WS — "một ID tạo > 20 phòng trong 1 giờ thì
- * rate limit". Đây đúng loại lỗi "đường ghi thứ hai không đi qua cửa kiểm soát
- * đã có", đã lặp lại vài lần trong dự án.
+ * row `rooms` + một row `games`, và mã phòng bị giữ tới khi ván kết thúc. Đây
+ * đúng loại lỗi "đường ghi thứ hai không đi qua cửa kiểm soát đã có".
  *
- * Test khoá: sau 20 phòng, phòng thứ 21 bị từ chối và KHÔNG có row mới.
+ * ── Ngưỡng tách theo nguồn (sửa tiếp 2026-12-04) ────────────────────────────
+ * Bản sửa đầu áp CÙNG ngưỡng 20 cho cả ba đường. Đo trên DB thật: không ID nào
+ * vượt 2 phòng/giờ, nhưng người luyện AI rất dễ vượt 20 ván/giờ, và bấm "Chơi
+ * ngay" 25 lần/giờ (mỗi ván 2–3 phút) là bình thường. Nay:
+ *
+ *   invite (POST /api/rooms)   → 20/giờ   ← vector "cạn 900.000 mã phòng"
+ *   ai + match (hệ thống tạo)  → 120/giờ, CHUNG một bộ đếm
+ *
+ * `ai` và `match` phải chung bộ đếm: nếu mỗi nguồn đếm riêng thì trần thật gấp
+ * đôi ngưỡng khai báo.
+ *
+ * Các test dưới đây seed thẳng `rooms` cho tới ngưỡng (thay vì đốt 120 ván AI
+ * qua WS) để vừa nhanh vừa khoá đúng hành vi: "khi đã cạn quota thì đường này
+ * bị chặn và KHÔNG có row mới".
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -28,8 +39,8 @@ import { ensurePlayer } from '../../src/server/repo/players'
 import { createGateway, type GatewayHandle } from '../../src/server/ws/gateway'
 import { COOKIE_NAME, createSessionConfig, signPlayerId } from '../../src/server/session'
 import type { ServerMessage } from '../../src/server/ws/protocol'
-import { createRoom } from '../../src/server/repo/rooms'
-import { ROOM_RATE_LIMIT } from '../../src/shared/rate-limit'
+import { roomRateStatus } from '../../src/server/repo/room-rate-limit'
+import { ROOM_RATE_LIMIT, SYSTEM_ROOM_RATE_LIMIT } from '../../src/shared/rate-limit'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -121,6 +132,30 @@ async function roomCount(creator: string): Promise<number> {
   return rows[0]?.n ?? 0
 }
 
+/**
+ * Đẩy một người chơi tới ĐÚNG ngưỡng nhóm "hệ thống tạo hộ" bằng SQL.
+ *
+ * Chia đều giữa `ai` và `match` để khoá luôn điều quan trọng nhất: hai nguồn
+ * dùng CHUNG bộ đếm. Nếu ai đó đổi sang mỗi nguồn một bộ đếm, hàm này sẽ không
+ * đạt ngưỡng và test sẽ đỏ ngay.
+ */
+async function exhaustSystemQuota(playerId: string): Promise<void> {
+  const half = Math.floor(SYSTEM_ROOM_RATE_LIMIT / 2)
+  for (const [via, count, base] of [
+    ['ai', half, 100_000],
+    ['match', SYSTEM_ROOM_RATE_LIMIT - half, 200_000],
+  ] as const) {
+    await ctx.db.query(
+      `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, created_by, created_via)
+       SELECT lpad(($3 + i)::text, 6, '0'), 'realtime', 'vn', 'none', 15, $1, $2
+         FROM generate_series(1, $4) AS i`,
+      [playerId, via, base + ++seq * 1_000, count],
+    )
+  }
+  const status = await roomRateStatus(ctx.db, playerId, 'match')
+  if (!status.limited) throw new Error('exhaustSystemQuota: chưa đạt ngưỡng')
+}
+
 async function playAi(ws: WebSocket): Promise<void> {
   const matched = waitFor(ws, 'matched')
   send(ws, { type: 'play_ai', ruleSet: 'vn', boardSize: 15 })
@@ -150,41 +185,90 @@ afterEach(async () => {
 })
 
 describe('F-20 AC2 — quota áp cho phòng tạo qua WS', () => {
-  it(`play_ai ${ROOM_RATE_LIMIT} lần ⇒ phòng thứ ${ROOM_RATE_LIMIT + 1} bị từ chối`, async () => {
+  it('ván AI tạo qua WS được ĐẾM vào nhóm hệ thống (không đốt quota invite)', async () => {
     const ws = await connect(A)
     try {
-      for (let i = 0; i < ROOM_RATE_LIMIT; i += 1) await playAi(ws)
-      expect(await roomCount(A)).toBe(ROOM_RATE_LIMIT)
+      for (let i = 0; i < 3; i += 1) await playAi(ws)
 
-      // Phòng thứ 21 (index 20) phải bị chặn.
+      // Đếm đúng 3 phòng, và chúng thuộc nhóm `ai` chứ không phải `invite`.
+      expect(await roomCount(A)).toBe(3)
+      expect((await roomRateStatus(ctx.db, A, 'ai')).count).toBe(3)
+      expect((await roomRateStatus(ctx.db, A, 'invite')).count).toBe(0)
+      // Ngưỡng 20 của phòng mời bạn KHÔNG bị đụng tới.
+      expect((await roomRateStatus(ctx.db, A, 'invite')).limit).toBe(ROOM_RATE_LIMIT)
+      const tagged = await ctx.db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM rooms WHERE created_by = $1 AND created_via = 'ai'`,
+        [A],
+      )
+      expect(tagged.rows[0]?.n).toBe(3)
+    } finally {
+      await close(ws)
+    }
+  })
+
+  it('phòng GHÉP TRẬN ghi `created_via=match`, không rơi vào quota 20 của invite', async () => {
+    const a = await connect(A)
+    const b = await connect(B)
+    try {
+      const matchedA = waitFor(a, 'matched')
+      const queuedA = waitFor(a, 'match_queued')
+      send(a, { type: 'match', ruleSet: 'vn', boardSize: 15 })
+      await Promise.race([queuedA, matchedA])
+
+      const matchedB = waitFor(b, 'matched')
+      send(b, { type: 'match', ruleSet: 'vn', boardSize: 15 })
+      await matchedB
+      await matchedA
+
+      const via = await ctx.db.query<{ created_via: string }>(
+        `SELECT created_via FROM rooms WHERE created_by = $1 AND created_via = 'match'`,
+        [A],
+      )
+      expect(via.rows).toHaveLength(1)
+      // Không đụng quota phòng mời bạn của cả hai người.
+      expect((await roomRateStatus(ctx.db, A, 'invite')).count).toBe(0)
+      expect((await roomRateStatus(ctx.db, B, 'invite')).count).toBe(0)
+    } finally {
+      await close(a)
+      await close(b)
+    }
+  })
+
+  it(`play_ai khi đã cạn ${SYSTEM_ROOM_RATE_LIMIT} phòng/giờ ⇒ bị từ chối, KHÔNG tạo row`, async () => {
+    await exhaustSystemQuota(A)
+    const before = await roomCount(A)
+    const gamesBefore = await ctx.db.query<{ n: number }>(
+      'SELECT count(*)::int AS n FROM games WHERE black_player = $1',
+      [A],
+    )
+
+    const ws = await connect(A)
+    try {
       const blocked = waitFor(ws, 'error')
       send(ws, { type: 'play_ai', ruleSet: 'vn', boardSize: 15 })
       const err = await blocked
       if (err.type !== 'error') throw new Error('expected error')
       expect(err.code).toBe('ROOM_RATE_LIMITED')
 
-      // …và KHÔNG được tạo thêm row nào.
-      expect(await roomCount(A)).toBe(ROOM_RATE_LIMIT)
-      const games = await ctx.db.query<{ n: number }>(
+      expect(await roomCount(A)).toBe(before)
+      const gamesAfter = await ctx.db.query<{ n: number }>(
         'SELECT count(*)::int AS n FROM games WHERE black_player = $1',
         [A],
       )
-      expect(games.rows[0]?.n).toBe(ROOM_RATE_LIMIT)
+      expect(gamesAfter.rows[0]?.n).toBe(gamesBefore.rows[0]?.n)
     } finally {
       await close(ws)
     }
   })
 
   it('ID khác không bị quota của người kia ảnh hưởng', async () => {
-    const a = await connect(A)
+    await exhaustSystemQuota(A)
     const b = await connect(B)
     try {
-      for (let i = 0; i < ROOM_RATE_LIMIT; i += 1) await playAi(a)
-      // A đã cạn quota, B vẫn chơi AI bình thường.
       await playAi(b)
       expect(await roomCount(B)).toBe(1)
+      expect((await roomRateStatus(ctx.db, B, 'ai')).limited).toBe(false)
     } finally {
-      await close(a)
       await close(b)
     }
   })
@@ -198,13 +282,9 @@ describe('F-20 AC2 — quota áp cho phòng tạo qua WS', () => {
       send(b, { type: 'match', ruleSet: 'vn', boardSize: 15 })
       await queuedB
 
-      /**
-       * B tiêu hết quota bằng ván AI trong lúc vẫn nằm trong queue. Từ đây
-       * `createMatchRoom` (ghi `created_by` = người vào queue trước = B) không
-       * được phép tạo thêm phòng nào dưới tên B nữa.
-       */
-      for (let i = 0; i < ROOM_RATE_LIMIT; i += 1) await playAi(b)
-      expect(await roomCount(B)).toBe(ROOM_RATE_LIMIT)
+      // B cạn quota trong lúc vẫn nằm trong queue.
+      await exhaustSystemQuota(B)
+      const before = await roomCount(B)
 
       const errorB = waitFor(b, 'error')
       const forA = nextOf(a, ['matched', 'match_queued'], 1500)
@@ -219,7 +299,7 @@ describe('F-20 AC2 — quota áp cho phòng tạo qua WS', () => {
       expect(aMsg?.type).toBe('match_queued')
 
       // Không có phòng/ván PvP nào được tạo.
-      expect(await roomCount(B)).toBe(ROOM_RATE_LIMIT)
+      expect(await roomCount(B)).toBe(before)
       const pvp = await ctx.db.query<{ n: number }>(
         'SELECT count(*)::int AS n FROM games WHERE is_ai = false',
       )
@@ -231,12 +311,11 @@ describe('F-20 AC2 — quota áp cho phòng tạo qua WS', () => {
   })
 
   it('match khi đã cạn quota ⇒ báo lỗi, đối thủ KHÔNG bị ghép và vẫn chờ', async () => {
+    await exhaustSystemQuota(B)
+    const before = await roomCount(B)
+
     const b = await connect(B)
     try {
-      // B tự tiêu hết quota bằng ván AI trước.
-      for (let i = 0; i < ROOM_RATE_LIMIT; i += 1) await playAi(b)
-      expect(await roomCount(B)).toBe(ROOM_RATE_LIMIT)
-
       const a = await connect(A)
       try {
         const queuedA = waitFor(a, 'match_queued')
@@ -252,8 +331,7 @@ describe('F-20 AC2 — quota áp cho phòng tạo qua WS', () => {
         expect(rb?.type).toBe('error')
         if (rb?.type === 'error') expect(rb.code).toBe('ROOM_RATE_LIMITED')
         expect(ra).toBeNull()
-        // Không có phòng/ván mới nào được tạo.
-        expect(await roomCount(B)).toBe(ROOM_RATE_LIMIT)
+        expect(await roomCount(B)).toBe(before)
         const games = await ctx.db.query<{ n: number }>(
           'SELECT count(*)::int AS n FROM games WHERE is_ai = false',
         )

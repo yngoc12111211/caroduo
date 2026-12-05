@@ -60,7 +60,7 @@ export function noticeFor(code: string, reason?: string): string {
   if (code === 'CORRUPT_LOG') return 'Dữ liệu ván bị lỗi, tạm thời không ghi được nước.'
   if (code === 'MOVE_RATE_LIMITED') return 'Gửi quá nhiều nước đi. Vui lòng chờ vài giây.'
   if (code === 'ROOM_RATE_LIMITED') {
-    return 'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.'
+    return 'Bạn đã chơi quá nhiều ván trong 1 giờ. Thử lại sau ít phút.'
   }
   if (code === 'OFFLINE') return 'Mất kết nối. Đang kết nối lại…'
   if (code === 'CLAIM_TOO_EARLY') return 'Chưa đủ 60 giây kể từ khi đối thủ mất kết nối.'

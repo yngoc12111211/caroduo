@@ -679,18 +679,14 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       if (message.type === 'play_ai') {
         try {
           /**
-           * F-20 AC2 — quota 20 phòng/giờ/ID phải áp cho CẢ đường WS.
+           * F-20 AC2 — chặn bot tạo phòng qua WS.
            *
-           * `POST /api/rooms` đã kiểm bằng `roomRateStatus`, nhưng `play_ai`
-           * tạo thẳng `rooms` + `games` qua `createAiGame` nên trước bản sửa
-           * này (2026-12-04) một ID bắn `play_ai` liên tiếp là tạo phòng KHÔNG
-           * GIỚI HẠN — mỗi lần một mã phòng bị giữ tới khi ván kết thúc. PRD
-           * F-20 AC2 không phân biệt REST hay WS.
-           *
-           * Kiểm TRƯỚC `createAiGame` (và sau `ensurePlayer` bên trong repo) để
-           * request bị chặn không tạo row nào.
+           * Dùng nhóm ngưỡng "hệ thống tạo hộ" (`SYSTEM_ROOM_RATE_LIMIT`, 120),
+           * KHÔNG dùng ngưỡng 20 phòng mời bạn: người luyện AI 30 phút rất dễ
+           * vượt 20 ván, và mỗi ván AI là một phòng mới. Chặn ở 20 sẽ biến tính
+           * năng luyện tập thành lỗi.
            */
-          const quota = await roomRateStatus(deps.db, playerId)
+          const quota = await roomRateStatus(deps.db, playerId, 'ai')
           if (quota.limited) {
             logEvent('room.rate_limited', {
               level: 'warn', playerId, extra: { via: 'play_ai', count: quota.count },
@@ -698,7 +694,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             sendJson(socket, {
               type: 'error',
               code: 'ROOM_RATE_LIMITED',
-              message: 'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+              message: 'Bạn đã chơi quá nhiều ván trong 1 giờ. Thử lại sau ít phút.',
             })
             return
           }
@@ -768,14 +764,14 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
         let opponent: QueueEntry | null = null
         try {
           /**
-           * F-20 AC2 — cùng quota tạo phòng với `POST /api/rooms` và `play_ai`.
+           * F-20 AC2 — chặn bot ghép trận, CHUNG bộ đếm với `play_ai`.
            *
-           * `match` tạo `rooms` + `games` qua `createMatchRoom`, nên một ID đã
-           * cạn 20 phòng/giờ vẫn ghép được vô hạn nếu không kiểm ở đây. Đặt
-           * TRƯỚC `takePair` là có chủ đích: người đang chờ trong queue KHÔNG
-           * bị gỡ ra, họ vẫn có cơ hội ghép với người khác còn quota.
+           * Bấm "Chơi ngay" 25 lần/giờ là bình thường (mỗi ván 2–3 phút), nên
+           * áp ngưỡng 20 phòng mời bạn ở đây sẽ chặn đúng người dùng thật ngay
+           * tại F-10 — tính năng chính của sản phẩm. `ai` và `match` đếm chung
+           * để trần thật đúng bằng `SYSTEM_ROOM_RATE_LIMIT`, không gấp đôi.
            */
-          const quota = await roomRateStatus(deps.db, playerId)
+          const quota = await roomRateStatus(deps.db, playerId, 'match')
           if (quota.limited) {
             logEvent('room.rate_limited', {
               level: 'warn', playerId, extra: { via: 'match', count: quota.count },
@@ -783,7 +779,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             sendJson(socket, {
               type: 'error',
               code: 'ROOM_RATE_LIMITED',
-              message: 'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+              message: 'Bạn đã chơi quá nhiều ván trong 1 giờ. Thử lại sau ít phút.',
             })
             return
           }
@@ -818,7 +814,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
            * queue hết hoặc tìm được người còn quota.
            */
           while (opponent !== null) {
-            const peerQuota = await roomRateStatus(deps.db, opponent.playerId)
+            const peerQuota = await roomRateStatus(deps.db, opponent.playerId, 'match')
             if (!peerQuota.limited) break
             logEvent('room.rate_limited', {
               level: 'warn',
@@ -831,7 +827,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             sendJson(opponent.socket, {
               type: 'error',
               code: 'ROOM_RATE_LIMITED',
-              message: 'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+              message: 'Bạn đã chơi quá nhiều ván trong 1 giờ. Thử lại sau ít phút.',
             })
             opponent = matchQueue.takePair(entry)
           }

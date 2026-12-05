@@ -59,6 +59,7 @@ describe('migration runner', () => {
       '012_suspicious_activity',
       '013_game_ledger',
       '014_rooms_finished_backfill',
+      '015_room_created_via',
     ])
 
     const tables = await ctx.db.query<{ table_name: string }>(
@@ -74,7 +75,7 @@ describe('migration runner', () => {
     expect(names).toContain('schema_migrations')
     expect(names).toHaveLength(BUSINESS_TABLES.length + 1)
 
-    // 14 index tự tạo — không tính primary key index.
+    // 17 index tự tạo — không tính primary key index.
     const indexes = await ctx.db.query<{ indexname: string }>(
       `SELECT indexname FROM pg_indexes
        WHERE schemaname = 'public' AND indexname NOT LIKE '%_pkey'
@@ -94,6 +95,7 @@ describe('migration runner', () => {
       'idx_lb_week_wins',
       'idx_rooms_code_active',
       'idx_rooms_creator_recent',
+      'idx_rooms_creator_source_recent',
       'idx_rooms_expires',
       'suspicious_activity_player_created_idx',
       'suspicious_activity_player_game_uq',
@@ -108,7 +110,7 @@ describe('migration runner', () => {
 
   it('AC1: chạy lần hai không apply lại gì (idempotent)', async () => {
     const first = await migrate(ctx.db, MIGRATIONS_DIR)
-    expect(first).toHaveLength(14)
+    expect(first).toHaveLength(15)
 
     const second = await migrate(ctx.db, MIGRATIONS_DIR)
     expect(second).toEqual([])
@@ -116,7 +118,7 @@ describe('migration runner', () => {
     const rows = await ctx.db.query<{ count: number }>(
       'SELECT count(*)::int AS count FROM schema_migrations',
     )
-    expect(rows.rows[0]?.count).toBe(14)
+    expect(rows.rows[0]?.count).toBe(15)
   })
 
   it('AC2: migration lỗi giữa đường thì rollback toàn bộ file đó', async () => {

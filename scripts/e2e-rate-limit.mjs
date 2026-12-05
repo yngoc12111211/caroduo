@@ -87,6 +87,48 @@ async function main() {
   const anon = await fetch(`${BASE}/join`, { redirect: 'manual' })
   check(anon.status !== 429, 'khách mới vào lần đầu không bị chặn', String(anon.status))
 
+  console.log('\n4. Quota 20/giờ CHỈ áp cho phòng MỜI BẠN (F-20 AC2)')
+  // Hồi quy 2026-12-04: bản sửa đầu áp ngưỡng 20 cho CẢ "Chơi ngay" và "Chơi
+  // với AI". Người chơi thật bấm "Chơi ngay" 25 lần/giờ là bình thường, nên
+  // ngưỡng đó chặn đúng tính năng cốt lõi. Nay `invite` giữ 20, còn `ai`/`match`
+  // dùng chung ngưỡng 120. Dưới đây khoá vế thứ nhất trên stack thật.
+  const host = await newPlayer()
+  const body = JSON.stringify({ mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15 })
+  let created = 0
+  let blockedAt = null
+  let blockedBody = null
+  for (let i = 1; i <= 22; i += 1) {
+    const res = await fetch(`${BASE}/api/rooms`, {
+      method: 'POST',
+      headers: { cookie: host.cookie, 'content-type': 'application/json' },
+      body,
+      redirect: 'manual',
+    })
+    if (res.status === 200) {
+      created += 1
+      continue
+    }
+    if (res.status === 429) {
+      blockedAt = i
+      blockedBody = await res.json().catch(() => null)
+      break
+    }
+    check(false, `tạo phòng #${i} trả mã lạ`, String(res.status))
+    break
+  }
+  check(created === 20, `tạo được đúng 20 phòng mời bạn`, `thực tế ${created}`)
+  check(blockedAt === 21, 'phòng thứ 21 bị chặn', String(blockedAt))
+  check(
+    blockedBody?.error === 'room_rate_limited',
+    'lỗi đúng mã `room_rate_limited`',
+    String(blockedBody?.error),
+  )
+  check(
+    blockedBody?.limit === 20,
+    'body báo đúng ngưỡng 20 (client hiện thông báo đúng)',
+    String(blockedBody?.limit),
+  )
+
   console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} pass, ${fail} fail`)
   if (fail > 0) process.exit(1)
 }

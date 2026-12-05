@@ -117,7 +117,7 @@ describe('noticeFor — D5', () => {
     [
       'ROOM_RATE_LIMITED',
       undefined,
-      'Bạn đã tạo quá nhiều phòng trong 1 giờ. Thử lại sau ít phút.',
+      'Bạn đã chơi quá nhiều ván trong 1 giờ. Thử lại sau ít phút.',
     ],
     ['WHATEVER', undefined, 'Không ghi được nước. Thử lại.'],
   ])('%s / %s ⇒ %s', (code, reason, expected) => {

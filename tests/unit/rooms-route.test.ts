@@ -28,6 +28,7 @@ vi.mock('../../src/server/repo/room-rate-limit', () => ({
 import { POST } from '../../src/app/api/rooms/route'
 import { NextRequest } from 'next/server'
 import { RoomCodeExhaustedError } from '../../src/server/repo/rooms'
+import { ROOM_RATE_LIMIT } from '../../src/shared/rate-limit'
 
 const ID = '8f14e45f-ea1b-4c3d-9f2a-1b6c4d8e0a11'
 const ROOM_ID = '11111111-2222-4333-8444-555555555555'
@@ -68,7 +69,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   ensurePlayer.mockResolvedValue(undefined)
   createRoom.mockResolvedValue(okRow())
-  roomRateStatus.mockResolvedValue({ count: 0, oldestAt: null, limited: false })
+  roomRateStatus.mockResolvedValue({
+    count: 0,
+    oldestAt: null,
+    limited: false,
+    limit: ROOM_RATE_LIMIT,
+  })
 })
 
 describe('AC1 — mã + link < 1s, URL từ origin', () => {

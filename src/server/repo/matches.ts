@@ -91,6 +91,9 @@ export async function createMatchRoom(
     opening: 'none',
     boardSize: input.boardSize,
     creatorId: input.playerA,
+    // Nguồn `match`: hệ thống ghép hộ nên KHÔNG tính vào quota 20 phòng mời
+    // bạn/giờ (migration 015). Bấm "Chơi ngay" 25 lần/giờ là bình thường.
+    source: 'match',
     codeGenerator: generator,
   })
 

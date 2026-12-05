@@ -15,6 +15,7 @@
 import type { Db } from '../db/types'
 import type { RoomSettings } from '../../shared/room-options'
 import { STALE_AFTER_DAYS } from '../../shared/game-list'
+import type { RoomSource } from '../../shared/rate-limit'
 
 export const MAX_CODE_ATTEMPTS = 5
 
@@ -35,6 +36,12 @@ export interface CreateRoomInput extends RoomSettings {
   readonly creatorId: string
   /** Injectable để test — production truyền `() => randomInt(0, 1_000_000)`. */
   readonly codeGenerator: () => number
+  /**
+   * Nguồn tạo phòng — quyết định quota nào áp (migration 015).
+   * Mặc định `'invite'` để caller cũ không phải sửa; `play_ai`/`match` phải
+   * truyền nguồn thật, nếu không phòng của họ bị tính vào quota 20/giờ.
+   */
+  readonly source?: RoomSource
 }
 
 export class RoomCodeExhaustedError extends Error {
@@ -72,11 +79,14 @@ export async function createRoom(db: Db, input: CreateRoomInput): Promise<RoomRo
     const code = formatCode(raw)
     try {
       const result = await db.query<RoomRow>(
-        `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, created_by, created_via)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING id, code, mode, rule_set, opening_rule, board_size, status,
                    created_by, created_at, expires_at`,
-        [code, input.mode, input.ruleSet, input.opening, input.boardSize, input.creatorId],
+        [
+          code, input.mode, input.ruleSet, input.opening, input.boardSize, input.creatorId,
+          input.source ?? 'invite',
+        ],
       )
       const row = result.rows[0]
       if (row === undefined) throw new Error('createRoom: INSERT RETURNING trả về 0 row')

@@ -55,13 +55,23 @@ beforeEach(() => {
     created_at: new Date(),
     expires_at: new Date(),
   })
-  roomRateStatus.mockResolvedValue({ count: 0, oldestAt: null, limited: false })
+  roomRateStatus.mockResolvedValue({
+    count: 0,
+    oldestAt: null,
+    limited: false,
+    limit: ROOM_RATE_LIMIT,
+  })
 })
 
 describe('AC3 — 429 + Retry-After', () => {
   it(`count=${ROOM_RATE_LIMIT} ⇒ 429, không gọi ensurePlayer / createRoom`, async () => {
     const oldest = new Date(Date.now() - 10 * 60_000)
-    roomRateStatus.mockResolvedValue({ count: ROOM_RATE_LIMIT, oldestAt: oldest, limited: true })
+    roomRateStatus.mockResolvedValue({
+      count: ROOM_RATE_LIMIT,
+      oldestAt: oldest,
+      limited: true,
+      limit: ROOM_RATE_LIMIT,
+    })
 
     const response = await post()
     expect(response.status).toBe(429)
@@ -85,7 +95,12 @@ describe('AC3 — 429 + Retry-After', () => {
   })
 
   it('count<limit ⇒ vẫn tạo bình thường, có rate check trước ensurePlayer', async () => {
-    roomRateStatus.mockResolvedValue({ count: 19, oldestAt: new Date(), limited: false })
+    roomRateStatus.mockResolvedValue({
+      count: 19,
+      oldestAt: new Date(),
+      limited: false,
+      limit: ROOM_RATE_LIMIT,
+    })
     const response = await post()
     expect(response.status).toBe(200)
     expect(roomRateStatus).toHaveBeenCalledTimes(1)
@@ -94,7 +109,12 @@ describe('AC3 — 429 + Retry-After', () => {
   })
 
   it('oldestAt=null nhưng limited=true (phòng brutal) ⇒ Retry-After = 3600', async () => {
-    roomRateStatus.mockResolvedValue({ count: 99, oldestAt: null, limited: true })
+    roomRateStatus.mockResolvedValue({
+      count: 99,
+      oldestAt: null,
+      limited: true,
+      limit: ROOM_RATE_LIMIT,
+    })
     const response = await post()
     expect(response.headers.get('Retry-After')).toBe('3600')
   })
@@ -102,14 +122,12 @@ describe('AC3 — 429 + Retry-After', () => {
 
 describe('AC5 — validation trước rate limit (không tiêu quota)', () => {
   it('body sai ⇒ 400, KHÔNG gọi roomRateStatus', async () => {
-    roomRateStatus.mockResolvedValue({ count: 99, oldestAt: null, limited: true })
     const response = await post({ ruleSet: 'khong-ton-tai' })
     expect(response.status).toBe(400)
     expect(roomRateStatus).not.toHaveBeenCalled()
   })
 
   it('renju ⇒ 400 not_implemented, KHÔNG gọi roomRateStatus', async () => {
-    roomRateStatus.mockResolvedValue({ count: 99, oldestAt: null, limited: true })
     const response = await post({ ruleSet: 'renju' })
     expect(response.status).toBe(400)
     expect((await response.json() as { error: string }).error).toBe('not_implemented')

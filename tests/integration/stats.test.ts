@@ -124,10 +124,40 @@ describe('AC2 — finishedGames trả cả ván người + AI, gắn isAi đúng
     expect(humanGame?.yourColor).toBe('black')
   })
 
-  it('không lộ UUID của player/đối thủ', () => {
-    // Bảo vệ AC4 SSR: repo không trả field UUID nào ngoài `id` của game
-    // (dùng làm React key, không render ra HTML).
-    expect(true).toBe(true)
+  it('không lộ UUID của player/đối thủ', async () => {
+    /**
+     * Bản cũ của test này chỉ có `expect(true).toBe(true)` — một test RỖNG mang
+     * tên "không lộ UUID", tạo cảm giác an toàn giả. Thay bằng kiểm thật: dựng
+     * cả ván người lẫn ván AI, rồi soi TỪNG trường của object trả về.
+     *
+     * Bất biến của dự án: `gameId` (UUID ván) được phép, `roomId`/UUID player
+     * bị cấm. Ở đây `id` là UUID VÁN (dùng làm React key, không render), còn
+     * `black_player`/`white_player` là UUID NGƯỜI nên KHÔNG được xuất hiện.
+     */
+    await createHumanGame('black_win')
+    await createAiWin()
+    const games = await finishedGames(ctx.db, ME)
+    expect(games).toHaveLength(2)
+
+    const allowedKeys = [
+      'id', 'code', 'href', 'replayHref', 'isAi',
+      'yourColor', 'result', 'ruleSet', 'boardSize', 'finishedAtMs',
+    ]
+    const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+
+    for (const game of games) {
+      // Không có trường lạ nào lọt ra (chặn cả trường hợp thêm cột vào SELECT).
+      expect(Object.keys(game).sort()).toEqual([...allowedKeys].sort())
+      // Không trường nào mang UUID người chơi (ME/OTHER/AI).
+      const json = JSON.stringify(game)
+      expect(json).not.toContain(ME)
+      expect(json).not.toContain(OTHER)
+      // `code` là 6 chữ số, `href`/`replayHref` chỉ chứa mã phòng — không UUID.
+      expect(game.href).toMatch(/^\/r\/\d{6}$/)
+      expect(game.replayHref).toMatch(/^\/replay\/\d{6}\?g=\d+$/)
+      expect(game.code).toMatch(/^\d{6}$/)
+      expect(uuid.test(game.code)).toBe(false)
+    }
   })
 
   it('ván đang chơi KHÔNG xuất hiện trong lịch sử', async () => {

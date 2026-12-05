@@ -17,7 +17,6 @@ import { fileURLToPath } from 'node:url'
 
 import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
-import { createRoom } from '../../src/server/repo/rooms'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -33,26 +32,36 @@ interface Seeded {
   readonly gameId: string
 }
 
-/** Dựng một phòng + một ván với status cho trước, KHÔNG qua code mới. */
+/**
+ * Dựng một phòng + một ván với status cho trước, KHÔNG qua code mới.
+ *
+ * ── Vì sao dùng SQL thô thay `createRoom` (sửa 2026-12-04) ─────────────────
+ * Test này cố tình chạy trên schema "TRƯỚC migration 015", nên `createRoom`
+ * hiện tại (INSERT có cột `created_via`) sẽ nổ `column does not exist` — đúng
+ * như mong đợi của một DB cũ. Seed thẳng bằng SQL, chỉ dùng cột có từ 001.
+ */
 async function seedRoomWithGame(
   roomStatus: 'waiting' | 'playing' | 'finished',
   gameStatus: 'playing' | 'black_win' | 'white_win' | 'draw' | 'abandoned',
   endReason: string | null = null,
 ): Promise<Seeded> {
-  const room = await createRoom(ctx.db, {
-    mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
-    creatorId: A, codeGenerator: () => 600_000 + (++seq),
-  })
+  const { rows: roomRows } = await ctx.db.query<{ id: string }>(
+    `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, created_by)
+     VALUES (lpad(($1)::text, 6, '0'), 'realtime', 'vn', 'none', 15, $2)
+     RETURNING id`,
+    [600_000 + ++seq, A],
+  )
+  const roomId = roomRows[0]?.id ?? ''
   const { rows } = await ctx.db.query<{ id: string }>(
     `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
                         board_size, status, started_at, ended_at, end_reason)
      VALUES ($1, $2, $3, 'vn', 'none', 15, $4, now(),
              CASE WHEN $4 = 'playing' THEN NULL ELSE now() END, $5)
      RETURNING id`,
-    [room.id, A, B, gameStatus, endReason],
+    [roomId, A, B, gameStatus, endReason],
   )
-  await ctx.db.query('UPDATE rooms SET status = $2 WHERE id = $1', [room.id, roomStatus])
-  return { roomId: room.id, gameId: rows[0]?.id ?? '' }
+  await ctx.db.query('UPDATE rooms SET status = $2 WHERE id = $1', [roomId, roomStatus])
+  return { roomId, gameId: rows[0]?.id ?? '' }
 }
 
 async function roomStatus(roomId: string): Promise<string> {
@@ -135,12 +144,13 @@ describe('014 — đóng phòng cũ mà ván đã xong', () => {
   })
 
   it('phòng waiting không có ván ⇒ để expireStaleRooms xử lý, không đụng', async () => {
-    const room = await createRoom(ctx.db, {
-      mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
-      creatorId: A, codeGenerator: () => 600_999,
-    })
+    const { rows } = await ctx.db.query<{ id: string }>(
+      `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, created_by)
+       VALUES ('600999', 'realtime', 'vn', 'none', 15, $1) RETURNING id`,
+      [A],
+    )
     await apply014()
-    expect(await roomStatus(room.id)).toBe('waiting')
+    expect(await roomStatus(rows[0]?.id ?? '')).toBe('waiting')
   })
 
   it('phòng đã finished ⇒ giữ nguyên', async () => {

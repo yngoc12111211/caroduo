@@ -40,6 +40,9 @@ export async function createAiGame(db: Db, input: CreateAiGameInput): Promise<Ai
     opening: 'none',
     boardSize: input.boardSize,
     creatorId: input.humanId,
+    // Nguồn `ai`: KHÔNG tính vào quota 20 phòng mời bạn/giờ (migration 015) —
+    // người luyện AI 30 phút không được làm mất quyền rủ bạn vào phòng.
+    source: 'ai',
     // KHÔNG dùng counter khởi đầu 0: mỗi lần restart process sinh lại 000001,
     // 000002... va chạm phòng cũ ⇒ room_code_exhausted. randomInt là nguồn
     // duy nhất ở production; test vẫn inject generator cố định.

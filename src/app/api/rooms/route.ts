@@ -29,7 +29,6 @@ import {
 import { roomRateStatus } from '../../../server/repo/room-rate-limit'
 import { PLAYER_HEADER } from '../../../server/session'
 import {
-  ROOM_RATE_LIMIT,
   ROOM_RATE_WINDOW_SECONDS,
   retryAfterSeconds,
 } from '../../../shared/rate-limit'
@@ -109,8 +108,10 @@ async function createRoomHandler(request: NextRequest) {
   }
 
   // D4: check quota TRƯỚC ensurePlayer — request bị chặn không tạo row players.
+  // Nguồn `invite` (mặc định): đây là vector F-20 AC2 thật sự nhắm tới —
+  // người chủ động tạo phòng rồi chia sẻ link, có thể làm cạn 900.000 mã phòng.
   const db = getDb()
-  const rate = await roomRateStatus(db, playerId)
+  const rate = await roomRateStatus(db, playerId, 'invite')
   if (rate.limited) {
     const retry =
       rate.oldestAt === null
@@ -119,9 +120,9 @@ async function createRoomHandler(request: NextRequest) {
     return NextResponse.json(
       {
         error: 'room_rate_limited',
-        note: `Bạn đã tạo tối đa ${ROOM_RATE_LIMIT} phòng trong 1 giờ. Thử lại sau ${retry} giây.`,
+        note: `Bạn đã tạo tối đa ${rate.limit} phòng trong 1 giờ. Thử lại sau ${retry} giây.`,
         retryAfterSeconds: retry,
-        limit: ROOM_RATE_LIMIT,
+        limit: rate.limit,
         windowSeconds: ROOM_RATE_WINDOW_SECONDS,
       },
       { status: 429, headers: { 'Retry-After': String(retry) } },
@@ -134,6 +135,7 @@ async function createRoomHandler(request: NextRequest) {
     const room = await createRoom(db, {
       ...settings,
       creatorId: playerId,
+      source: 'invite',
       codeGenerator,
     })
     logJson('info', LogEvent.ROOM_CREATED, {
