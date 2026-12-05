@@ -60,9 +60,18 @@ export interface GameFinishedEffects {
  * Đóng phòng của ván vừa kết thúc. Chỉ đụng phòng đang `playing` — gọi lặp lại
  * (broadcast trùng, sweep chạy 2 lần) không ghi đè trạng thái khác.
  *
- * Điều kiện thứ hai (`EXISTS games đã xong`) là chốt an toàn: nếu ai đó gọi
- * nhầm cho ván còn `playing`, phòng KHÔNG được đóng — nếu không người chơi
- * đang giữa ván sẽ thấy banner "phòng đã kết thúc".
+ * ── Điều kiện 2: ván của lời gọi này phải ĐÃ xong ─────────────────────────
+ * Chốt an toàn: nếu ai đó gọi nhầm cho ván còn `playing`, phòng KHÔNG được
+ * đóng — nếu không người chơi đang giữa ván sẽ thấy banner "phòng đã kết thúc".
+ *
+ * ── Điều kiện 3: phòng KHÔNG còn ván nào đang chơi ────────────────────────
+ * Hồi quy 2026-12-05. `recordFinishedGame` ở gateway là `void
+ * applyGameFinished(...)` (cố ý không await), nên lời gọi của ván CŨ có thể
+ * chạy xong SAU khi hai người đã bấm "Đấu lại" và ván MỚI đang `playing`.
+ * Thiếu điều kiện này thì lời gọi trễ đóng sập phòng của ván đang chơi:
+ * `idx_rooms_code_active` nhả mã, phòng khác chiếm mã, `currentRoomIdForCode`
+ * trỏ sang phòng mới ⇒ gợi ý/replay/SSE của người đang chơi nhảy sang bàn
+ * người khác. `abandonStaleGames` và `expireStaleRooms` đều đã có guard này.
  */
 export async function finishRoomForGame(db: Db, gameId: string): Promise<boolean> {
   const { rows } = await db.query<{ id: string }>(
@@ -73,6 +82,10 @@ export async function finishRoomForGame(db: Db, gameId: string): Promise<boolean
         AND EXISTS (
           SELECT 1 FROM games g
            WHERE g.id = $1 AND g.status IN ${FINISHED_STATUSES}
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM games g
+           WHERE g.room_id = rooms.id AND g.status = 'playing'
         )
       RETURNING id`,
     [gameId],

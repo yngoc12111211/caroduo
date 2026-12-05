@@ -150,25 +150,75 @@ describe('AC7 — NFR-P4: detectOutcome < 5ms trên bàn 19×19', () => {
     }
   })
 
-  it('chi phí KHÔNG phụ thuộc kích thước bàn (15 vs 25 vs 35)', () => {
-    // Bằng chứng cho thiết kế: chỉ xét 4 đường đi qua nước đi, không quét bàn.
-    // Nếu ai đó "tối ưu" bằng cách quét toàn bàn, tỉ lệ sẽ tăng theo bình
-    // phương kích thước và test này đỏ.
-    const measureOn = (size: number): number => {
-      const { board, cells } = randomBoard(size, Math.floor(size * size * 0.55), 7)
-      const cell = cells[Math.floor(cells.length / 2)]!
-      const player = board[cell.row]![cell.col] as Player
-      const samples = measure(board as Board, cell, player, 'vn', 15)
-      report(`bàn ${size}×${size}`, samples)
-      return percentile(samples, 95)
+  /**
+   * ── Vì sao KHÔNG dùng thời gian cho test này (sửa 2026-12-05) ─────────────
+   * Bản cũ so `p95(bàn 35) < max(p95(bàn 15) × 3, 0.05ms)`. Hai lỗi:
+   *
+   *  1. Đo được `p95(15) ≈ 0.0007ms`, `p95(35) ≈ 0.0140ms` — tỉ lệ **20×**,
+   *     vượt xa ngưỡng 3×. Test chỉ "pass" nhờ sàn tuyệt đối 0.05ms, tức là
+   *     KHÔNG hề chứng minh được điều nó tuyên bố. Ai đó viết O(n²) thật cũng
+   *     lọt qua miễn là còn dưới 50μs.
+   *  2. Khi chạy CẢ suite (132 file song song), máy bị tranh CPU: cùng test đo
+   *     ra 0.374ms ⇒ đỏ ngẫu nhiên trong CI dù code không đổi.
+   *
+   * Thay bằng thước đo KHÔNG phụ thuộc thời gian: đếm số lần ĐỌC Ô trên board
+   * (proxy bắt `get` theo chỉ số). Với thiết kế "chỉ xét 4 đường qua nước đi",
+   * số ô đọc phải GIỐNG NHAU ở mọi kích thước bàn; nếu ai đó đổi sang quét
+   * toàn bàn, con số này bùng nổ và test đỏ ngay — tất định, không flaky.
+   */
+  it('chi phí KHÔNG phụ thuộc kích thước bàn: số ô ĐỌC là hằng số', () => {
+    /** Proxy đếm mọi lần đọc `board[row]` và `board[row][col]`. */
+    function countingBoard(size: number): { board: Board; reads: () => number } {
+      let count = 0
+
+      // Hàng giữa: 5 quân Đen liền nhau qua tâm, hai đầu trống. Phần còn lại
+      // TRỐNG để `isBoardFull` thoát ngay ở ô đầu tiên (không phụ thuộc size).
+      const raw = emptyBoard(size)
+      const mid = Math.floor(size / 2)
+      for (let i = 0; i < 5; i += 1) raw[mid]![mid - 2 + i] = 'black'
+
+      const isIndex = (prop: string | symbol): boolean =>
+        typeof prop === 'string' && /^\d+$/.test(prop)
+
+      const rows = raw.map((line) =>
+        new Proxy(line, {
+          get(target, prop, receiver) {
+            if (isIndex(prop)) count += 1
+            return Reflect.get(target, prop, receiver)
+          },
+        }),
+      )
+      const board = new Proxy(rows, {
+        get(target, prop, receiver) {
+          if (isIndex(prop)) count += 1
+          return Reflect.get(target, prop, receiver)
+        },
+      })
+
+      return { board: board as unknown as Board, reads: () => count }
     }
 
-    const p95At15 = measureOn(15)
-    const p95At35 = measureOn(35)
+    const readsFor = (size: number): number => {
+      const { board, reads } = countingBoard(size)
+      const mid = Math.floor(size / 2)
+      // Nước đi giữa chuỗi 5 ⇒ quét đủ 4 hướng trên chuỗi dài nhất có thể.
+      for (let i = 0; i < 20; i += 1) {
+        detectOutcome(board, { row: mid, col: mid }, 'black', 'vn')
+      }
+      return reads() / 20
+    }
 
-    // Bàn 35 có 5.4× số ô của bàn 15. Nếu O(n²), tỉ lệ sẽ ~5.4×.
-    // Cho phép 3× để bù nhiễu, nhưng chặn được O(n²) một cách chắc chắn.
-    expect(p95At35).toBeLessThan(Math.max(p95At15 * 3, 0.05))
+    const reads15 = readsFor(15)
+    const reads35 = readsFor(35)
+
+    // Proxy PHẢI thật sự bắt được lượt đọc, nếu không `toBe` bên dưới chỉ là
+    // `0 === 0` và test xanh rỗng. Đo thật: 28 lượt đọc/nước (5 quân + 2 đầu
+    // trống × 4 hướng + vài lượt kiểm bàn đầy).
+    expect(reads35).toBeGreaterThan(10)
+    // Hằng số theo kích thước bàn — không phải "nhỏ hơn X lần".
+    expect(reads35).toBe(reads15)
+    // Chặn hồi quy thô: quét toàn bàn 35×35 sẽ đọc >1000 ô mỗi nước.
+    expect(reads35).toBeLessThan(100)
   })
 
   it('bàn đầy hoàn toàn: `isBoardFull` quét 361 ô vẫn dưới 5ms', () => {

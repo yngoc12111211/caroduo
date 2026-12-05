@@ -213,6 +213,46 @@ describe('finishRoomForGame — nhả mã phòng', () => {
     expect(result.ok).toBe(true)
     expect(await roomStatus()).toBe('playing')
   })
+
+  /**
+   * Hồi quy 2026-12-05 — phòng đang có ván MỚI chơi thì KHÔNG được đóng.
+   *
+   * `recordFinishedGame` trong gateway là `void applyGameFinished(...)` (cố ý
+   * không await — kết quả ván không phụ thuộc việc ghi sổ). Nghĩa là lời gọi
+   * của ván CŨ có thể chạy xong SAU khi hai người đã bấm "Đấu lại" và ván MỚI
+   * đã ở trạng thái `playing`.
+   *
+   * `finishRoomForGame` cũ chỉ kiểm `rooms.status='playing'` nên lời gọi trễ đó
+   * đóng sập phòng của ván đang chơi: partial unique index `idx_rooms_code_active`
+   * nhả mã, phòng khác chiếm mã, rồi `currentRoomIdForCode` trỏ sang phòng mới
+   * ⇒ gợi ý / replay / SSE của người đang chơi nhảy sang bàn người khác.
+   *
+   * `abandonStaleGames` và `expireStaleRooms` đều đã có guard
+   * `NOT EXISTS (... status='playing')`; cửa này thiếu.
+   */
+  it('Đấu lại rồi gọi lại cho ván CŨ ⇒ phòng vẫn playing (không đóng sập ván mới)', async () => {
+    await seed({ status: 'black_win' })
+    await applyGameFinished(ctx.db, gameId, 'black')
+    expect(await roomStatus()).toBe('finished')
+
+    const code = (await ctx.db.query<{ code: string }>(
+      'SELECT code FROM rooms WHERE id = $1', [roomId],
+    )).rows[0]?.code ?? ''
+    const rematch = await createRematch(ctx.db, code, A)
+    expect(rematch.ok).toBe(true)
+    expect(await roomStatus()).toBe('playing')
+
+    // Lời gọi TRỄ của ván cũ (fire-and-forget ở gateway) chạy sau khi đã đấu lại.
+    const late = await applyGameFinished(ctx.db, gameId, 'black')
+    expect(late.roomClosed).toBe(false)
+    expect(await roomStatus()).toBe('playing')
+
+    const playing = await ctx.db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM games WHERE room_id = $1 AND status = 'playing'",
+      [roomId],
+    )
+    expect(playing.rows[0]?.n).toBe(1)
+  })
 })
 
 describe('expireStaleRooms — không đụng phòng đã có ván', () => {
