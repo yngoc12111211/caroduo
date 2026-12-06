@@ -354,6 +354,87 @@ describe('lỗi 4 — file cấu hình mẫu phải đọc được, không doub
 })
 
 /**
+ * Lỗi 6 — `.dockerignore` thiếu `backups/`.
+ *
+ * ── Vì sao đây là lỗi THẬT, không phải chuyện gọn gàng ─────────────────────
+ * `backups/` nằm trong `.gitignore` (dòng 42) nhưng `.dockerignore` là danh
+ * sách HOÀN TOÀN RIÊNG — git không chặn được gì ở đây. Stage `builder` có
+ * `COPY . .`, nên toàn bộ `backups/*.dump` đi vào build context.
+ *
+ * `scripts/backup.sh` đổ dump bằng `pg_dump --format=custom`, và dump đó chứa
+ * `players` (UUID ẩn danh), `games`, `move_log` — tức toàn bộ lịch sử chơi của
+ * người thật. Dump KHÔNG vào image `runner` (stage đó chỉ COPY đường dẫn cụ
+ * thể), nhưng:
+ *   - layer cache của builder vẫn giữ nguyên nội dung file;
+ *   - `docker buildx` với builder từ xa nhận **nguyên context** qua mạng.
+ * Tức dữ liệu người chơi rời khỏi máy mà không có bước nào trong runbook cảnh
+ * báo. Một file `.dump` trong layer cache còn sống lâu hơn nhiều so với việc
+ * "xoá file rồi commit lại".
+ *
+ * Đo 2026-12-05: `backups/` có 2 file `.dump` (17 KB + 35 KB) và `.dockerignore`
+ * KHÔNG có dòng nào khớp. Test này so `.dockerignore` với chính quy tắc mà
+ * Docker dùng, để thêm một thư mục nhạy cảm mới là bị nhắc ngay.
+ */
+describe('lỗi 6 — dữ liệu người chơi không được vào build context', () => {
+  const dockerignore = read('.dockerignore')
+  const rules = dockerignore
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'))
+
+  /** Bắt chước cách Docker khớp mẫu (đủ dùng cho các mẫu đang có trong repo). */
+  function ignored(file: string): boolean {
+    return rules.some((rule) => {
+      if (rule.endsWith('/')) return file.startsWith(rule)
+      if (rule.startsWith('*.')) return file.endsWith(rule.slice(1))
+      if (rule.includes('*')) {
+        const re = new RegExp(`^${rule.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`)
+        return re.test(file)
+      }
+      return file === rule
+    })
+  }
+
+  it('.dockerignore loại `backups/` và mọi file `*.dump`', () => {
+    expect(ignored('backups/fresh-verify.dump'), 'backups/*.dump vẫn vào build context').toBe(true)
+    expect(ignored('backups/caroduo-20261129-0651.dump')).toBe(true)
+    expect(ignored('backups/')).toBe(true)
+  })
+
+  it('mọi thư mục dump trên đĩa đều bị loại', () => {
+    // Không hard-code tên: nếu ai thêm `dumps/` hay `exports/` thì test nhắc.
+    const dumpDirs = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .filter((name) => {
+        if (['node_modules', '.git', '.next', 'dist', 'coverage'].includes(name)) return false
+        try {
+          return fs.readdirSync(path.join(root, name)).some((f) => f.endsWith('.dump'))
+        } catch {
+          return false
+        }
+      })
+    expect(dumpDirs, 'không tìm thấy thư mục dump nào — test không kiểm gì').toContain('backups')
+    for (const dir of dumpDirs) {
+      expect(ignored(`${dir}/x.dump`), `${dir}/ chứa .dump nhưng vẫn vào build context`).toBe(true)
+    }
+  })
+
+  it('.dockerignore vẫn giữ .env ngoài context (secret không vào layer)', () => {
+    expect(ignored('.env')).toBe(true)
+    expect(ignored('.env.local')).toBe(true)
+  })
+
+  it('src/package.json VẪN trong context (chặn quá tay làm hỏng build)', () => {
+    expect(ignored('src/app/page.tsx')).toBe(false)
+    expect(ignored('package.json')).toBe(false)
+    expect(ignored('db/migrations/001_init.sql')).toBe(false)
+    expect(ignored('scripts/migrate.mjs')).toBe(false)
+  })
+})
+
+/**
  * Lỗi 5 — runbook kiểm `\dt` đòi thấy `move_log`, nhưng `move_log` là CỘT của
  * `games` chứ không phải bảng (xem `db/migrations/001_init.sql`).
  *

@@ -21,6 +21,16 @@ README.md
 .idea
 .DS_Store
 
+# Bản dump CSDL — TUYỆT ĐỐI không được vào build context.
+# `backups/` đã nằm trong .gitignore nhưng .dockerignore là danh sách RIÊNG:
+# quên nó thì `COPY . .` ở stage builder nuốt luôn dump production (players,
+# games, move_log — tức UUID người chơi + toàn bộ lịch sử ván) vào layer cache.
+# Dump không đi vào image `runner` (stage đó chỉ COPY đường dẫn cụ thể), nhưng
+# layer cache vẫn giữ và BuildKit từ xa nhận nguyên context ⇒ dữ liệu người
+# chơi rời khỏi máy bạn. Đo 2026-12-05: `backups/` chứa 2 file .dump.
+backups/
+*.dump
+
 _vibekitvn
 _vibekitvn-output
 .claude
