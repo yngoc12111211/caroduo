@@ -177,6 +177,49 @@ export async function abandonStaleGames(
 }
 
 /**
+ * Đóng một ván CHƯA AI ĐI NƯỚC NÀO và phòng của nó — dùng khi ván vừa tạo mà
+ * người chơi đổi ý (xem `roomIntent` trong gateway).
+ *
+ * ── Vì sao cần (sửa 2026-12-06) ────────────────────────────────────────────
+ * `match` tạo bàn ở `createMatchRoom` RỒI mới `buildRoomView`. Trong khoảng
+ * await đó người chơi có thể đã bấm "Chơi với AI" / mở phòng khác. Nếu bỏ ngang
+ * mà không dọn, ván vừa tạo ở lại `playing` VĨNH VIỄN: đối thủ bị treo chờ
+ * người không bao giờ tới, và `idx_rooms_code_active` giữ mã phòng mãi.
+ *
+ * ── Chỉ đụng ván 0 nước ───────────────────────────────────────────────────
+ * `move_count = 0` là điều kiện an toàn: nếu ai đó đã kịp đi (không thể trong
+ * luồng này, nhưng giữ guard cho tương lai), KHÔNG được xoá — phải dùng
+ * `abandonStaleGames` để không mất dữ liệu ván thật.
+ */
+export async function abandonEmptyGame(db: Db, gameId: string): Promise<boolean> {
+  const closed = await db.query<{ id: string }>(
+    `UPDATE games
+        SET status = 'abandoned',
+            end_reason = 'disconnect',
+            ended_at = now()
+      WHERE id = $1
+        AND status = 'playing'
+        AND move_count = 0
+        AND is_ai = false
+      RETURNING id`,
+    [gameId],
+  )
+  if (closed.rows.length === 0) return false
+  await db.query(
+    `UPDATE rooms
+        SET status = 'finished'
+      WHERE status = 'playing'
+        AND id = (SELECT room_id FROM games WHERE id = $1)
+        AND NOT EXISTS (
+              SELECT 1 FROM games g
+               WHERE g.room_id = rooms.id AND g.status = 'playing'
+            )`,
+    [gameId],
+  )
+  return true
+}
+
+/**
  * Hết hạn phòng TRỐNG: `waiting`, quá `now`, chưa có game. Không xóa row —
  * partial index cần status `expired` để nhả mã lại (D7).
  *

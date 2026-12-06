@@ -55,4 +55,37 @@ describe('MoveRateLimiter', () => {
     expect(limiter.remaining('p1', 100)).toBe(0)
     expect(limiter.check('p1', 100 + MOVE_WINDOW_MS + 1)).toBe(true)
   })
+
+  /**
+   * Trần số KEY, không phải trần timestamp — bất biến NFR-O2 "bounded".
+   *
+   * Test ngay trên chỉ kiểm MỘT key: nó vẫn xanh dù `hits` phình vô hạn theo
+   * số người chơi. `IpRateLimiter` có `MAX_TRACKED_KEYS`; `MoveRateLimiter`
+   * thì không, và gateway chạy hàng tháng không restart ⇒ mỗi playerId từng
+   * gửi nước đi giữ một mảng mãi mãi.
+   *
+   * Dễ chạm thật: mỗi người chơi mới nhận cookie mới (xoá cookie / ẩn danh
+   * trình duyệt / bot quét link `/r/<mã>`), nên số key tăng theo lượng truy cập
+   * chứ không theo số người dùng thật.
+   */
+  it('số key bị chặn trần — người chơi cũ bị đẩy ra khỏi Map', () => {
+    const limiter = new MoveRateLimiter(MOVE_WINDOW_MS, 100)
+    for (let i = 0; i < 500; i += 1) limiter.check(`p${i}`, 1_000)
+    expect(limiter.trackedKeys()).toBeLessThanOrEqual(100)
+  })
+
+  /**
+   * Trần phải nhả key CŨ NHẤT (FIFO theo insertion) và người mới vẫn được đi.
+   * Cắt nhầm phía thì hoặc không ai đi được, hoặc người vừa vào bị chặn oan.
+   */
+  it('đẩy key cũ nhất, người mới vẫn có quota đầy đủ', () => {
+    const limiter = new MoveRateLimiter(MOVE_WINDOW_MS, 2)
+    expect(limiter.check('old', 1_000)).toBe(true)
+    expect(limiter.check('mid', 1_000)).toBe(true)
+    // Chạm trần ⇒ 'old' bị đẩy ra.
+    expect(limiter.check('new', 1_000)).toBe(true)
+    expect(limiter.trackedKeys()).toBe(2)
+    // 'old' không còn trong Map ⇒ lần tới được đếm lại từ đầu (không bị chặn).
+    expect(limiter.check('old', 1_001)).toBe(true)
+  })
 })

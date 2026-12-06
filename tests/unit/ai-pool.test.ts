@@ -4,6 +4,8 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import {
   AiAbortedError,
@@ -121,6 +123,38 @@ describe('AC3 — close', () => {
     await expect(pool.close()).resolves.toBeUndefined()
     await expect(pool.compute(request())).rejects.toBeInstanceOf(AiPoolClosedError)
   })
+
+  /**
+   * Task ĐANG CHẠY trong worker thật cũng phải reject khi `close()`.
+   *
+   * `compute` inject ở các test trên bỏ qua toàn bộ `makeWorkerCompute`, nên
+   * chúng không chạm tới nhánh `terminate()`. Nhánh đó có lỗi thật: worker bị
+   * `terminate()` phát `'exit'` với code 1, nên nếu `terminate()` không tự
+   * reject `pending` trước, task sẽ nhận lỗi "worker đã thoát" thay vì
+   * `AiPoolClosedError` — hoặc treo nếu `exit` không tới. Test khoá đúng loại
+   * lỗi mà caller phân biệt được (`AiPoolClosedError` = shutdown bình thường).
+   */
+  it('close() reject cả task ĐANG CHẠY trong worker (không chỉ task chờ queue)', async () => {
+    const workerPath = path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../fixtures/ai-worker-crash.mjs',
+    )
+    // `depth: 0` ⇒ worker treo (không trả lời), mô phỏng task dài.
+    const pool = createAiPool({ size: 1, workerPath: workerPath.replace('crash', 'hang') })
+    const running = pool.compute(request())
+    /**
+     * Gắn handler NGAY: `close()` reject promise này một cách đồng bộ, nên nếu
+     * chờ tới `expect(...).rejects` mới gắn thì Node đã báo unhandled rejection
+     * (và vitest coi là lỗi chạy test).
+     */
+    const settled = running.then(
+      () => 'resolved',
+      (err: unknown) => err,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await pool.close()
+    await expect(settled).resolves.toBeInstanceOf(AiPoolClosedError)
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -153,6 +187,74 @@ describe('AC4 — abort', () => {
     await expect(pool.compute(request(), controller.signal)).rejects.toBeInstanceOf(AiAbortedError)
     expect(pool.stats().queued).toBe(0)
     await pool.close()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Worker chết giữa chừng — promise KHÔNG được treo vĩnh viễn
+// ---------------------------------------------------------------------------
+
+describe('worker chết ⇒ compute() reject, không treo', () => {
+  it('worker exit khi đang chạy ⇒ promise reject thay vì treo', async () => {
+    const workerPath = path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../fixtures/ai-worker-crash.mjs',
+    )
+    const pool = createAiPool({ size: 1, workerPath })
+    try {
+      /**
+       * `Promise.race` với timeout là CÁCH ĐO, không phải cách sửa: nếu pool
+       * không reject khi worker chết, promise gốc treo mãi và race trả
+       * 'treo'. Đó chính là triệu chứng người chơi thấy — nút "AI đang suy
+       * nghĩ" quay vĩnh viễn, không có lỗi nào.
+       */
+      const outcome = await Promise.race([
+        pool.compute({ ...request(), depth: 1 }).then(
+          () => 'resolved',
+          () => 'rejected',
+        ),
+        new Promise<string>((resolve) => setTimeout(() => resolve('treo'), 3000)),
+      ])
+      expect(outcome).toBe('rejected')
+    } finally {
+      await pool.close()
+    }
+  })
+
+  it('worker chết ⇒ slot được giải phóng, task sau vẫn chạy được', async () => {
+    const workerPath = path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../fixtures/ai-worker-crash.mjs',
+    )
+    const pool = createAiPool({ size: 1, workerPath })
+    try {
+      // Request `depth: 1` bảo worker giả tự `process.exit(1)`.
+      await expect(
+        Promise.race([
+          pool.compute({ ...request(), depth: 1 }),
+          new Promise((_resolve, reject) =>
+            setTimeout(() => reject(new Error('worker chet => treo')), 3000)),
+        ]),
+      ).rejects.toBeDefined()
+
+      // Lane phải được đánh dấu rảnh: `stats().busy` không kẹt ở 1.
+      expect(pool.stats().busy).toBe(0)
+
+      /**
+       * Và nó phải DÙNG ĐƯỢC LẠI. Đây mới là bất biến thật: worker chết là
+       * chuyện sẽ xảy ra trên production (OOM trên bàn 19, native crash), và
+       * pool phải tự dựng worker mới thay vì để lane chết vĩnh viễn. Nếu chỉ
+       * kiểm `busy === 0` thì test vẫn xanh trong khi mọi `compute()` sau đó
+       * treo — đúng cái bẫy "test mang tên bất biến nhưng chỉ kiểm một phần".
+       */
+      const recovered = await Promise.race([
+        pool.compute(request()).then(() => 'ok').catch(() => 'loi'),
+        new Promise<string>((resolve) => setTimeout(() => resolve('treo'), 3000)),
+      ])
+      expect(recovered).toBe('ok')
+    } finally {
+      await pool.close()
+    }
   })
 })
 

@@ -84,39 +84,91 @@ interface QueueItem {
 
 const DEFAULT_SIZE = 2
 
-/** Chạy 1 task qua worker thật: tạo message id, chờ response cùng id. */
+/**
+ * Chạy task qua worker thật: tạo message id, chờ response cùng id.
+ *
+ * ── Worker được DỰNG LẠI khi chết (sửa 2026-12-06) ─────────────────────────
+ * Bản trước tạo `new Worker(...)` MỘT lần trong closure và không bao giờ dựng
+ * lại. Worker chết vì bất cứ lý do gì (OOM trên bàn 19, native crash,
+ * `process.exit()` trong code AI) là lane đó chết VĨNH VIỄN: `postMessage()`
+ * sau `exit` không throw (đã đo bằng probe), nên mọi `compute()` sau đó treo
+ * im lặng. Trên production điều này nghĩa là: một ván AI làm worker chết ⇒
+ * **toàn bộ** tính năng "Chơi với AI" của instance hỏng cho tới khi restart
+ * process. Người chơi thấy "AI đang suy nghĩ" quay mãi.
+ *
+ * Nay mỗi worker sở hữu `pending` riêng, và `exit` vừa reject đúng những task
+ * của worker đó vừa đặt `current = null` ⇒ task kế tiếp tự spawn worker mới.
+ * Chỉ reject task của worker CHẾT: task đang chạy trên worker khác (lane khác)
+ * không được đụng tới.
+ */
 function makeWorkerCompute(workerPath: string): {
   compute: (request: AiComputeRequest) => Promise<AiComputeResult>
   terminate: () => Promise<void>
 } {
-  const worker = new Worker(workerPath)
+  interface Slot {
+    readonly worker: Worker
+    readonly pending: Map<number, {
+      resolve: (result: AiComputeResult) => void
+      reject: (error: Error) => void
+    }>
+  }
+
+  let current: Slot | null = null
+  let closed = false
   let nextId = 1
-  const pending = new Map<number, {
-    resolve: (result: AiComputeResult) => void
-    reject: (error: Error) => void
-  }>()
 
-  worker.on('message', (response: AiWorkerResponse & { error?: string }) => {
-    const entry = pending.get(response.id)
-    if (entry === undefined) return
-    pending.delete(response.id)
-    if (response.error !== undefined) {
-      entry.reject(new Error(response.error))
-      return
+  function spawn(): Slot {
+    const worker = new Worker(workerPath)
+    const pending = new Map<number, {
+      resolve: (result: AiComputeResult) => void
+      reject: (error: Error) => void
+    }>()
+    const slot: Slot = { worker, pending }
+
+    worker.on('message', (response: AiWorkerResponse & { error?: string }) => {
+      const entry = pending.get(response.id)
+      if (entry === undefined) return
+      pending.delete(response.id)
+      if (response.error !== undefined) {
+        entry.reject(new Error(response.error))
+        return
+      }
+      entry.resolve({ move: response.move, nodes: response.nodes })
+    })
+
+    /**
+     * Worker phát `'error'` khi handler ném; `'exit'` khi TIẾN TRÌNH con chết.
+     * Hai sự kiện KHÔNG loại trừ nhau và `'error'` không phải lúc nào cũng có
+     * (xem ghi chú dài ở handler `exit`). Dọn `pending` ở cả hai, nhưng chỉ
+     * xoá `current` nếu slot này vẫn là slot đang dùng.
+     */
+    const dropSlot = (reason: Error): void => {
+      for (const entry of pending.values()) entry.reject(reason)
+      pending.clear()
+      if (current === slot) current = null
     }
-    entry.resolve({ move: response.move, nodes: response.nodes })
-  })
 
-  worker.on('error', (err: Error) => {
-    for (const entry of pending.values()) entry.reject(err)
-    pending.clear()
-  })
+    worker.on('error', (err: Error) => dropSlot(err))
+    worker.on('exit', (code) => dropSlot(new Error(`AI worker đã thoát (code ${code})`)))
+
+    current = slot
+    return slot
+  }
 
   return {
     compute: (request) => new Promise<AiComputeResult>((resolve, reject) => {
+      if (closed) {
+        reject(new AiPoolClosedError())
+        return
+      }
+      /**
+       * `spawn()` có thể throw (đường dẫn worker sai, hết file descriptor/thread).
+       * Nằm trong executor của Promise ⇒ tự biến thành rejection, đúng ý.
+       */
+      const slot = current ?? spawn()
       const id = nextId
       nextId += 1
-      pending.set(id, { resolve, reject })
+      slot.pending.set(id, { resolve, reject })
       const message: AiWorkerRequest = {
         id,
         state: request.state,
@@ -126,9 +178,24 @@ function makeWorkerCompute(workerPath: string): {
         ...(request.candidateLimit === undefined ? {} : { candidateLimit: request.candidateLimit }),
         ...(request.rngSeed === undefined ? {} : { rngSeed: request.rngSeed }),
       }
-      worker.postMessage(message)
+      try {
+        slot.worker.postMessage(message)
+      } catch (err) {
+        // Worker vừa chết giữa `spawn()` và `postMessage()`.
+        slot.pending.delete(id)
+        reject(err instanceof Error ? err : new Error(String(err)))
+      }
     }),
-    terminate: () => worker.terminate().then(() => undefined),
+    terminate: async () => {
+      closed = true
+      const slot = current
+      current = null
+      if (slot === null) return
+      // Reject task đang chạy TRƯỚC khi terminate để chúng không chờ `'exit'`.
+      for (const entry of slot.pending.values()) entry.reject(new AiPoolClosedError())
+      slot.pending.clear()
+      await slot.worker.terminate()
+    },
   }
 }
 

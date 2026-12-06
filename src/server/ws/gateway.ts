@@ -31,7 +31,7 @@ import type { GameState, Position } from '../../shared/types'
 import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
 import { applyGameFinished } from '../repo/game-finish'
-import { expireStaleRooms, abandonStaleGames } from '../repo/rooms'
+import { expireStaleRooms, abandonEmptyGame, abandonStaleGames } from '../repo/rooms'
 import { recordRequest } from '../repo/metrics'
 import { LogEvent, logJson, maskIp } from '../log'
 import { installServerErrorTracking } from '../error-report'
@@ -65,6 +65,24 @@ import { toWireView } from './wire-view'
 
 const DEFAULT_PORT = 3001
 const DEFAULT_HOST = '0.0.0.0'
+
+/**
+ * Trần kích thước MỘT message WS (byte).
+ *
+ * ── Vì sao phải đặt tường minh (sửa 2026-12-06) ────────────────────────────
+ * `new WebSocketServer({ noServer: true })` dùng `maxPayload` MẶC ĐỊNH của
+ * `ws` = **100 MB** (đo bằng `wss.options.maxPayload`). Container production
+ * có 2 GB RAM; `ws` đệm nguyên frame rồi handler gọi `data.toString()` và
+ * `JSON.parse` ⇒ một message 50 MB chiếm ~150 MB. Vài socket song song là
+ * hết RAM và cả gateway chết — mất mọi ván đang chơi, không chỉ một người.
+ *
+ * Message hợp lệ LỚN NHẤT hiện tại là `{type:'move',col,row,expectedMoveCount}`
+ * ≈ 60 byte. 64 KB dư 1000 lần, kể cả khi protocol sau này thêm metadata.
+ *
+ * `ws` trả 1009 (Message Too Big) và đóng socket — đúng hành vi mong muốn:
+ * client lỗi lập trình thì mất kết nối, không kéo sập server.
+ */
+const MAX_MESSAGE_BYTES = 64 * 1024
 
 export interface GatewayDeps {
   readonly db: Db
@@ -226,6 +244,126 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   }
 
   /**
+   * Một socket chỉ được thuộc MỘT phòng — gỡ khỏi phòng cũ trước khi gắn mới.
+   *
+   * ── Lỗi gốc (sửa 2026-12-06) ─────────────────────────────────────────────
+   * `join` có gỡ khỏi phòng cũ, nhưng `play_ai` và `match` thì không: chúng chỉ
+   * gọi `registry.attach(newCode, ...)`. `RoomRegistry` là Map của Map nên cho
+   * phép CÙNG một socket nằm trong nhiều entry, không báo gì.
+   *
+   * Hệ quả đo được (tests/integration/ws-room-switch.test.ts): sau `play_ai`
+   * hai lần trên cùng socket, `registry.findCode(socket)` duyệt Map theo thứ tự
+   * chèn ⇒ trả phòng CŨ NHẤT. Mọi lệnh sau đó dùng mã đó:
+   *   - `move` ⇒ nước đi ghi vào VÁN CỦA PHÒNG CŨ trong khi màn hình vẽ phòng
+   *     mới. Người chơi thấy quân mình biến mất, đối thủ cũ thấy nước từ trời.
+   *   - `claim_win` / `leave` ⇒ tác động lên phòng cũ.
+   *   - `close` ⇒ chỉ detach phòng cũ; entry phòng mới giữ socket CHẾT vĩnh
+   *     viễn (phòng không bao giờ rỗng ⇒ `peer_joined` báo sai số người).
+   *
+   * `keep` dùng cho `join`: vào lại CÙNG phòng thì không gỡ (attach thay thế).
+   * Trả mã phòng vừa gỡ để caller quyết định dọn cache `gameIds`.
+   */
+  function detachFromOtherRoom(
+    socket: WebSocket,
+    playerId: string,
+    keep: string | null,
+  ): string | null {
+    const previousCode = registry.findCode(socket)
+    if (previousCode === null || previousCode === keep) return null
+    if (!registry.detach(previousCode, playerId, socket)) return null
+    broadcast(registry.get(previousCode) ?? { players: new Map() }, {
+      type: 'peer_left',
+      count: registry.count(previousCode),
+    })
+    return previousCode
+  }
+
+  /**
+   * Quên `gameIds` của một phòng khi phòng đó KHÔNG còn socket nào.
+   *
+   * ── Vì sao không xoá ngay khi một socket đóng ─────────────────────────────
+   * `gameIds` là cache theo MÃ PHÒNG và dùng CHUNG cho cả hai người chơi. Xoá
+   * khi một người đóng tab sẽ làm người còn lại nhận `GAME_NOT_STARTED` dù ván
+   * đang chạy. Chỉ xoá khi phòng rỗng, hoặc khi client đã được báo `game_over`.
+   */
+  function forgetGameIdIfRoomEmpty(code: string): void {
+    if (registry.get(code) === undefined) gameIds.delete(code)
+  }
+
+  /**
+   * Rời hàng đợi ghép trận + huỷ timer `match_timeout` của mình.
+   *
+   * ── Lỗi gốc (sửa 2026-12-06) ──────────────────────────────────────────────
+   * Chỉ `match_cancel` và `close` gỡ entry khỏi `matchQueue`. `play_ai` và
+   * `join` thì không, nên người chơi rời hàng đợi bằng cách MỞ MỘT PHÒNG KHÁC
+   * vẫn để lại entry "ma" giữ `socket` của mình. Khi người khác bấm "Ghép người
+   * thật", `takePair` chọn entry ma ⇒ tạo ván PvP và `registry.attach` kéo
+   * người chơi ra khỏi ván AI (hoặc phòng của bạn bè) giữa chừng. Hai bên đều
+   * thấy "đã ghép" nhưng một bên đang ở bàn khác — họ thấy quân cờ của người lạ
+   * xuất hiện trên bàn mình.
+   *
+   * Đo được: `tests/integration/ws-room-switch.test.ts` (2 test đỏ trước bản sửa).
+   *
+   * Timer cũng phải huỷ: nếu không, 15s sau người đang chơi AI nhận
+   * `match_timeout` và client bật banner "Không tìm thấy đối thủ" giữa ván AI.
+   */
+  function leaveMatchQueue(playerId: string): void {
+    const timer = timeouts.get(playerId)
+    if (timer !== undefined) clearTimeout(timer)
+    timeouts.delete(playerId)
+    matchQueue.remove(playerId)
+  }
+
+  /**
+   * "Ý định phòng" hiện tại của mỗi người chơi — chặn race giữa hai lệnh.
+   *
+   * ── Vì sao cần ────────────────────────────────────────────────────────────
+   * Nhánh `match` có nhiều `await` (playerStats, createMatchRoom, buildRoomView).
+   * Trong khoảng đó người chơi có thể gửi `play_ai` hoặc `join` (đổi ý, bấm nhầm,
+   * hoặc mạng lag làm client gửi lại). Nếu không kiểm, `match` vẫn chạy tới
+   * `registry.attach` và kéo người chơi khỏi phòng họ vừa mở.
+   *
+   * `matchInFlight` không đủ: nó chỉ chặn hai lệnh `match` chồng nhau, không
+   * biết người chơi đã đổi ý sang phòng khác.
+   */
+  const roomIntent = new Map<string, number>()
+
+  function bumpIntent(playerId: string): number {
+    const next = (roomIntent.get(playerId) ?? 0) + 1
+    roomIntent.set(playerId, next)
+    return next
+  }
+
+  /**
+   * Trả một đối thủ VỪA bị `takePair` lấy ra về lại hàng đợi, kèm phần thời gian
+   * chờ còn lại.
+   *
+   * ── Vì sao phải là một hàm, không viết tại chỗ ────────────────────────────
+   * `takePair` GỠ entry khỏi queue ngay. Mọi nhánh thoát sau đó mà không hoàn
+   * tất việc tạo bàn đều phải trả lại — bỏ sót một nhánh là người chơi đó biến
+   * mất khỏi hệ thống: không trong queue, không nhận được tin gì, hết 15s chỉ
+   * thấy "không tìm thấy đối thủ".
+   */
+  function returnPeerToQueue(peer: QueueEntry): void {
+    if (peer.socket.readyState !== WebSocket.OPEN) {
+      matchQueue.remove(peer.playerId)
+      return
+    }
+    matchQueue.add(peer)
+    sendJson(peer.socket, { type: 'match_queued', position: matchQueue.size })
+    const elapsed = Date.now() - peer.enqueuedAt
+    const limit = deps.matchTimeoutMs ?? MATCH_TIMEOUT_MS
+    const previous = timeouts.get(peer.playerId)
+    if (previous !== undefined) clearTimeout(previous)
+    const timer = setTimeout(() => {
+      timeouts.delete(peer.playerId)
+      if (!matchQueue.remove(peer.playerId)) return
+      sendJson(peer.socket, { type: 'match_timeout' })
+    }, Math.max(0, limit - elapsed))
+    timeouts.set(peer.playerId, timer)
+  }
+
+  /**
    * Ghi hệ quả của một ván ĐÃ kết thúc: leaderboard tuần + WCM + cờ bất thường
    * + đóng phòng. Ủy quyền cho `applyGameFinished` (một cửa duy nhất, dùng
    * chung với route REST của phòng đánh theo lượt).
@@ -374,7 +512,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
     res.end('Not found')
   })
 
-  const wss = new WebSocketServer({ noServer: true })
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
 
   httpServer.on('upgrade', (request, socket: Duplex, head) => {
     const auth = authenticateUpgrade(request, deps.config)
@@ -519,7 +657,11 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
           // AI trả lời sau 80ms (4-5 D4). Hủy timer cũ nếu human vừa đi nước
           // mới — chỉ AI nước cuối cùng được tính.
-          if (await isAiGame(deps.db, gameId)) {
+          //
+          // `result.outcome === 'continue'` là điều kiện BẮT BUỘC: nếu nước vừa
+          // rồi kết thúc ván (human thắng/hòa) thì AI không được đi nữa, và
+          // cũng không được báo "đang suy nghĩ" cho một ván đã xong.
+          if (result.outcome === 'continue' && await isAiGame(deps.db, gameId)) {
             const previousTimer = aiTimers.get(gameId)
             if (previousTimer !== undefined) clearTimeout(previousTimer)
             const aiTimer = setTimeout(() => {
@@ -528,17 +670,60 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
                 try {
                   const fresh = await buildRoomView(deps.db, code)
                   if (fresh.kind !== 'playing') return
+                  /**
+                   * Người chơi còn ở phòng này không?
+                   *
+                   * `aiTimers` khoá theo `gameId`, nên timer của ván CŨ vẫn sống
+                   * sau khi `play_ai` mở ván MỚI (khoá khác). Không kiểm thì AI
+                   * vẫn đi nước vào ván đã bị bỏ và broadcast theo MÃ PHÒNG CŨ —
+                   * mã đó có thể đã bị phòng khác dùng lại, nên người lạ nhận
+                   * nước đi "ma" của ván họ không tham gia.
+                   *
+                   * Kiểm theo `players.has(playerId)` chứ KHÔNG theo socket: khi
+                   * mạng chập chờn, client reconnect bằng socket MỚI và join lại
+                   * cùng phòng — lúc đó AI vẫn phải trả lời, nếu không ván treo
+                   * ở lượt Trắng và người chơi phải F5.
+                   */
+                  if (registry.get(code)?.players.has(playerId) !== true) return
                   const ruleset: ImplementedRulesetId =
                     RULESETS[fresh.room.ruleSet as ImplementedRulesetId] !== undefined
                       ? fresh.room.ruleSet as ImplementedRulesetId
                       : 'vn'
+                  /**
+                   * `ai_thinking` phải đi TRƯỚC khi tính (sửa 2026-12-06).
+                   *
+                   * Lỗi gốc: broadcast nằm SAU `await aiCompute`, nên client chỉ
+                   * nhận nó đúng một nhịp trước `move` của AI — "AI đang suy
+                   * nghĩ" nhấp nháy một frame. Trong lúc AI THẬT SỰ tính (bàn 19
+                   * vài trăm ms tới vài giây), người chơi thấy bàn đứng im, tưởng
+                   * app treo. Đo: tests/integration/ws-ai-thinking.test.ts.
+                   */
+                  broadcast(registry.get(code) ?? { players: new Map() }, { type: 'ai_thinking' })
                   // 6-3: AI chạy qua `aiCompute` (production = pool worker ngoài
                   // main thread, Gap G3). Không truyền ⇒ fallback inline.
+                  /**
+                   * `aiCompute` reject KHÔNG được làm treo ván (sửa 2026-12-06).
+                   *
+                   * Worker chết giữa ván (OOM trên bàn 19, native crash, hoặc
+                   * `AiPoolClosedError` lúc shutdown) khiến promise reject. Bản
+                   * trước để `catch` ngoài chỉ `logError` ⇒ không nước đi, không
+                   * message: người chơi đã thấy "AI đang suy nghĩ…" nên nó quay
+                   * MÃI MÃI, mọi nước sau đó bị `not_your_turn`. Chỉ F5 thoát.
+                   *
+                   * `calibratedMove` chính là hàm worker chạy — chạy inline tuy
+                   * chậm hơn trên main thread nhưng ĐÚNG. Một nước hơi chậm tốt
+                   * hơn một ván treo. Đo: tests/integration/ws-ai-fallback.test.ts.
+                   */
                   const choice = deps.aiCompute === undefined
                     ? calibratedMove(fresh.state, { ruleset }).move
-                    : await deps.aiCompute(fresh.state, ruleset)
+                    : await deps.aiCompute(fresh.state, ruleset).catch((err: unknown) => {
+                        logError(
+                          'AI compute failed, rơi về inline:',
+                          err instanceof Error ? err.message : String(err),
+                        )
+                        return calibratedMove(fresh.state, { ruleset }).move
+                      })
                   if (choice === null) return
-                  broadcast(registry.get(code) ?? { players: new Map() }, { type: 'ai_thinking' })
                   const spec = RULESETS[fresh.room.ruleSet as ImplementedRulesetId] ?? RULESETS.vn
                   if (spec === undefined) return
                   const simulated = applyMoveForSpec(fresh.state, {
@@ -677,6 +862,27 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       }
 
       if (message.type === 'play_ai') {
+        /**
+         * Rời hàng đợi ghép trận + chốt "ý định phòng" NGAY, TRƯỚC mọi `await`.
+         *
+         * ── Lỗi gốc (sửa 2026-12-06) ──────────────────────────────────────────
+         * Bản sửa trước gọi hai hàm này SAU `roomRateStatus` (một `await` DB),
+         * nên entry trong `matchQueue` vẫn sống suốt thời gian tra quota.
+         * `join` làm đúng (rời queue trước `await`), `play_ai` thì không —
+         * cùng một thao tác, hai đường vào, chỉ một đường được sửa.
+         *
+         * Hệ quả: người chơi bấm "Chơi với AI", trong lúc server tra DB thì
+         * người khác bấm "Ghép người thật" ⇒ `takePair` nhặt entry của họ ⇒
+         * tạo bàn PvP và `registry.attach` kéo họ sang bàn người lạ. Ván AI vừa
+         * tạo treo `playing` một mình. Đo bằng
+         * `tests/integration/ws-room-switch.test.ts` (test đỏ trước bản sửa).
+         *
+         * `bumpIntent` cũng phải đặt ở đây: nếu một lệnh `match` đang chạy dở
+         * (đang `await`), nó thấy số ý định cũ ⇒ tự bỏ ngang thay vì kéo người
+         * chơi ra khỏi ván AI vừa mở.
+         */
+        bumpIntent(playerId)
+        leaveMatchQueue(playerId)
         try {
           /**
            * F-20 AC2 — chặn bot tạo phòng qua WS.
@@ -707,6 +913,10 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           gameIds.set(game.code, game.gameId)
           const view = await buildRoomView(deps.db, game.code)
           if (view.kind !== 'playing') throw new Error('AI room không hydrate được')
+          // Nhả phòng cũ TRƯỚC khi gắn phòng mới — xem `detachFromOtherRoom`.
+          // Không còn socket nào ở phòng cũ thì quên luôn `gameIds` của nó.
+          const abandoned = detachFromOtherRoom(socket, playerId, game.code)
+          if (abandoned !== null) forgetGameIdIfRoomEmpty(abandoned)
           registry.attach(game.code, playerId, socket, view)
           logEvent(LogEvent.GAME_STARTED, {
             gameId: game.gameId, playerId, code: game.code,
@@ -756,6 +966,12 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           return
         }
         matchInFlight.add(playerId)
+        /**
+         * Chốt "ý định phòng" NGAY, trước mọi `await`. Nếu trong lúc chờ DB mà
+         * người chơi gửi `play_ai`/`join`, `bumpIntent` làm số này cũ ⇒ ta bỏ
+         * ngang thay vì kéo họ ra khỏi phòng họ vừa mở (xem `roomIntent`).
+         */
+        const intentAtStart = bumpIntent(playerId)
 
         /**
          * Khai báo NGOÀI `try` để khối `catch` biết ai đã bị gỡ khỏi queue.
@@ -784,6 +1000,11 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             return
           }
           const stats = await playerStats(deps.db, playerId)
+          /**
+           * Đổi ý trong lúc tra DB ⇒ bỏ ngang TRƯỚC `takePair`. Nếu kiểm sau,
+           * ta đã lấy mất một đối thủ khỏi queue rồi mới bỏ ⇒ người đó bị treo.
+           */
+          if (roomIntent.get(playerId) !== intentAtStart) return
           const entry: QueueEntry = {
             playerId,
             socket,
@@ -833,6 +1054,12 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           }
 
           if (opponent === null) {
+            /**
+             * Đổi ý trong lúc tra DB (đã gửi `play_ai`/`join`)? Không vào queue —
+             * nếu không, entry ma lại nằm chờ và kéo người chơi khỏi phòng họ
+             * vừa mở.
+             */
+            if (roomIntent.get(playerId) !== intentAtStart) return
             matchQueue.add(entry)
             sendJson(socket, { type: 'match_queued', position: matchQueue.size })
             /**
@@ -867,6 +1094,10 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
           // playerA LUÔN là người vào queue trước (opponent) — random color
           // nhất quán với thứ tự ghép, test injectable được (4-4 AC4).
+          if (roomIntent.get(playerId) !== intentAtStart) {
+            returnPeerToQueue(opponent)
+            return
+          }
           const match = await createMatchRoom(deps.db, {
             playerA: opponent.playerId,
             playerB: playerId,
@@ -879,6 +1110,17 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
           const view = await buildRoomView(deps.db, match.room.code)
           if (view.kind !== 'playing') throw new Error('matched room không hydrate được')
+          /**
+           * Kiểm SAU `buildRoomView` (await cuối) — đây là chỗ race thật: toàn bộ
+           * thời gian tra DB + tạo bàn, người chơi có thể đã bấm "Chơi với AI".
+           * Bàn vừa tạo phải bị đóng, nếu không nó treo `playing` vĩnh viễn và
+           * đối thủ bị treo chờ người không bao giờ tới.
+           */
+          if (roomIntent.get(playerId) !== intentAtStart) {
+            await abandonEmptyGame(deps.db, match.gameId)
+            returnPeerToQueue(opponent)
+            return
+          }
           logEvent(LogEvent.GAME_STARTED, {
             gameId: match.gameId, playerId, code: match.room.code,
             extra: { isAi: false, opponentPlayerId: opponent.playerId },
@@ -886,6 +1128,18 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
           for (const [who, ws] of [[playerId, socket], [opponent.playerId, opponent.socket]] as const) {
             const color = who === match.blackPlayer ? 'black' : 'white'
+            // Nhả phòng cũ trước — "Tiếp tục chờ"/"Chơi với AI" trên cùng socket
+            // của `LiveRoom` từng làm socket thuộc 2 phòng (xem
+            // `detachFromOtherRoom`). Với người vừa bấm, `keep` chính là phòng
+            // mới nên chỉ đối thủ (đang đứng ở bàn khác) mới thật sự bị gỡ.
+            const abandoned = detachFromOtherRoom(ws, who, match.room.code)
+            if (abandoned !== null) {
+              forgetGameIdIfRoomEmpty(abandoned)
+              logEvent('room.left_for_match', {
+                level: 'warn', playerId: who, code: abandoned,
+                extra: { newCode: match.room.code },
+              })
+            }
             registry.attach(match.room.code, who, ws, view)
             sendJson(ws, { type: 'matched', code: match.room.code, color })
             sendJson(ws, { type: 'peer_joined', count: registry.count(match.room.code) })
@@ -951,6 +1205,14 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
       // join — hydrate TỪ DB (D2), không tin RAM.
       try {
+        /**
+         * Vào một phòng cụ thể = rời hàng đợi ghép trận (xem `leaveMatchQueue`).
+         * `bumpIntent` đặt TRƯỚC `await` để nhánh `match` đang chạy dở nhận ra
+         * người chơi đã đổi ý và không kéo họ đi.
+         */
+        bumpIntent(playerId)
+        leaveMatchQueue(playerId)
+
         const view = await buildRoomView(deps.db, message.code)
         if (view.kind === 'not_found') {
           sendJson(socket, {
@@ -980,15 +1242,8 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           gameIds.delete(message.code)
         }
 
-        const previousCode = registry.findCode(socket)
-        if (previousCode !== null && previousCode !== message.code) {
-          if (registry.detach(previousCode, playerId, socket)) {
-            broadcast(registry.get(previousCode) ?? { players: new Map() }, {
-              type: 'peer_left',
-              count: registry.count(previousCode),
-            })
-          }
-        }
+        const previousCode = detachFromOtherRoom(socket, playerId, message.code)
+        if (previousCode !== null) forgetGameIdIfRoomEmpty(previousCode)
 
         const replaced = registry.attach(message.code, playerId, socket, view)
         replaced?.terminate()
@@ -1032,10 +1287,30 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
         if (timer !== undefined) clearTimeout(timer)
         timeouts.delete(playerId)
         matchQueue.remove(playerId)
+        /**
+         * Dọn `roomIntent` của socket ĐÃ CHẾT.
+         *
+         * `roomIntent` khoá theo playerId và sống suốt vòng đời gateway; mỗi
+         * playerId mới (ẩn danh trình duyệt, bot quét link `/r/<mã>`) lại thêm
+         * một entry. Không xoá thì RAM tăng theo lượng truy cập chứ không theo
+         * số người dùng thật.
+         *
+         * Chỉ xoá khi socket này là socket HIỆN TẠI của playerId: nếu nó bị thay
+         * bởi kết nối mới (T3/PRD R5), phiên mới đang cần state đó.
+         *
+         * KHÔNG reset `moveLimiter` ở đây: quota 10 nước/5s mà xoá được bằng
+         * cách đóng rồi mở lại socket thì vô dụng (kẻ spam chỉ cần reconnect).
+         * Rò rỉ của limiter đã bị chặn bằng `MAX_TRACKED_MOVE_KEYS`.
+         */
+        roomIntent.delete(playerId)
       }
 
       const roomCode = registry.findCode(socket)
       if (roomCode !== null && registry.detach(roomCode, playerId, socket)) {
+        // Người chơi rời phòng ⇒ nếu phòng KHÔNG còn ai, cache `gameIds` của mã
+        // đó là rác vĩnh viễn (Map theo mã phòng, không bao giờ tự xoá). Phòng
+        // còn người thì KHÔNG được xoá — họ vẫn cần `gameId` để đi nước.
+        forgetGameIdIfRoomEmpty(roomCode)
         // Socket bị thay bởi kết nối mới cùng playerId (T3/PRD R5): dọn registry
         // để tránh stale socket/count, nhưng KHÔNG mark disconnected/peer_left
         // vì phiên mới còn sống — client mới sẽ join lại.

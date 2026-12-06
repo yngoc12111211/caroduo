@@ -12,10 +12,27 @@
 export const MOVE_LIMIT = 10
 export const MOVE_WINDOW_MS = 5_000
 
+/**
+ * Trần số playerId được theo dõi cùng lúc — NFR-O2 "bounded".
+ *
+ * ── Vì sao cần (sửa 2026-12-06) ────────────────────────────────────────────
+ * `hits` là Map theo playerId. Gateway chạy hàng tháng không restart, mà mỗi
+ * người chơi MỚI nhận cookie mới (ẩn danh trình duyệt, bot quét link
+ * `/r/<mã>`), nên số key tăng theo LƯỢNG TRUY CẬP chứ không theo số người dùng
+ * thật. Không có trần ⇒ Map phình tới khi container hết RAM.
+ *
+ * `IpRateLimiter` đã có `MAX_TRACKED_KEYS = 10_000` từ đầu; limiter này bị bỏ
+ * sót. Cùng giá trị để hai lớp có cùng mức chịu tải.
+ */
+export const MAX_TRACKED_MOVE_KEYS = 10_000
+
 export class MoveRateLimiter {
   private readonly hits = new Map<string, number[]>()
 
-  constructor(private readonly windowMs: number = MOVE_WINDOW_MS) {}
+  constructor(
+    private readonly windowMs: number = MOVE_WINDOW_MS,
+    private readonly maxTracked: number = MAX_TRACKED_MOVE_KEYS,
+  ) {}
 
   /**
    * @returns true nếu ĐƯỢC đi (đã ghi nhận timestamp), false nếu vượt ngưỡng.
@@ -28,6 +45,13 @@ export class MoveRateLimiter {
       return false
     }
     previous.push(now)
+    // Chỉ đẩy key khi THÊM key mới — niềm tin FIFO theo insertion của `Map`.
+    // Key đã có được `set` lại nhưng `Map` giữ nguyên vị trí chèn cũ, nên không
+    // làm sai thứ tự "cũ nhất".
+    if (!this.hits.has(playerId) && this.hits.size >= this.maxTracked) {
+      const oldest = this.hits.keys().next().value
+      if (oldest !== undefined) this.hits.delete(oldest)
+    }
     this.hits.set(playerId, previous)
     return true
   }
@@ -35,6 +59,11 @@ export class MoveRateLimiter {
   reset(playerId?: string): void {
     if (playerId === undefined) this.hits.clear()
     else this.hits.delete(playerId)
+  }
+
+  /** Test/telemetry — số playerId đang được theo dõi (kiểm trần bounded). */
+  trackedKeys(): number {
+    return this.hits.size
   }
 
   /** Số request còn lại trong cửa sổ hiện tại — test/telemetry. */

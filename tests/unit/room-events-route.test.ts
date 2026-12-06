@@ -111,8 +111,21 @@ describe('GET /events — lọc sự kiện theo phòng', () => {
     expect(text).not.toContain('event: room_changed')
   })
 
-  it('vượt trần stream ⇒ 429 (không giữ kết nối)', async () => {
-    const controllers: AbortController[] = []
+  it('DB lỗi khi tra phòng ⇒ KHÔNG giữ suất stream (không rò)', async () => {
+    currentRoomIdForCode.mockRejectedValue(new Error('db down'))
+    const before = roomEvents.streamsFor(PLAYER)
+
+    const controller = new AbortController()
+    await expect(
+      GET(request(CODE, controller.signal), { params: Promise.resolve({ code: CODE }) }),
+    ).rejects.toThrow('db down')
+
+    // Suất PHẢI được trả — nếu không, mỗi lần DB chập chờn lại mất 1/3 suất
+    // của người chơi, và 3 lần là họ vĩnh viễn không mở lại được (429 mãi).
+    expect(roomEvents.streamsFor(PLAYER)).toBe(before)
+  })
+
+  it('vượt trần stream ⇒ 429 (không giữ kết nối)', async () => {    const controllers: AbortController[] = []
     for (let i = 0; i < 3; i += 1) {
       const controller = new AbortController()
       controllers.push(controller)

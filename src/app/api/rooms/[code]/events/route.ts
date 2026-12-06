@@ -68,8 +68,23 @@ export async function GET(
    * Chốt phòng THẬT của stream tại thời điểm mở, để lọc sự kiện theo `roomId`.
    * `null` (mã chưa từng tồn tại / chỉ có phòng đã xoá) ⇒ stream vẫn mở để
    * client giữ nguyên cơ chế watchdog, nhưng không chuyển tiếp sự kiện nào.
+   *
+   * ── Vì sao phải trả suất khi tra hỏng (sửa 2026-12-06) ────────────────────
+   * Suất được giữ TRƯỚC lời gọi này (để không cho spam DB bằng cách mở stream
+   * rồi bỏ). Nhưng nếu lời gọi này ném (DB chập chờn, pool cạn, timeout), không
+   * ai trả suất — vòng đời stream chưa hề bắt đầu nên `cancel`/`abort` không
+   * bao giờ chạy. Ba lần DB chớp là người chơi đó vĩnh viễn nhận 429 ở màn
+   * hình kết quả (hỏng im lặng, chỉ đúng người đó thấy, chỉ hết khi restart app).
+   *
+   * Phải `release()` trước khi ném tiếp để route trả 500 như mọi lỗi DB khác.
    */
-  const streamRoomId = await currentRoomIdForCode(getDb(), code)
+  let streamRoomId: string | null
+  try {
+    streamRoomId = await currentRoomIdForCode(getDb(), code)
+  } catch (err) {
+    slot.release()
+    throw err
+  }
 
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | null = null
