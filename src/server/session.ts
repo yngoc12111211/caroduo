@@ -4,9 +4,14 @@
  * ── Cookie là nguồn sự thật duy nhất ───────────────────────────────────────
  * `localStorage` KHÔNG phải credential: client tự sửa được ⇒ nếu tin nó,
  * attacker sinh 1.000 ID và chiếm top leaderboard trong 10 phút (architecture
- * A4/AR4). Vì vậy cookie `httpOnly` + HMAC-SHA256 là nguồn quyết định; hint
- * trong localStorage chỉ dùng để HỎI server khôi phục, server tự kiểm DB và
- * tự set lại cookie đã ký.
+ * A4/AR4). Vì vậy cookie `httpOnly` + HMAC-SHA256 là nguồn quyết định.
+ *
+ * ── Vì sao KHÔNG dùng localStorage ─────────────────────────────────────────
+ * F-13 AC1/AC2 nói "lưu localStorage + cookie fallback", nhưng bản triển khai
+ * chốt ngược lại: chỉ cookie. Cookie `httpOnly` đã sống 1 năm và tự khôi phục
+ * sau khi xoá localStorage (AC2) — thêm một bản sao trong localStorage chỉ tạo
+ * thêm bề mặt tấn công mà không đổi hành vi người dùng. `privacy/page.tsx`
+ * công bố đúng điều này; đừng thêm lại nếu không sửa cả trang đó.
  *
  * ── Không có dependency ngoài ─────────────────────────────────────────────
  * `randomUUID`, `createHmac`, `timingSafeEqual` đều có sẵn trong Node ≥ 19.
@@ -17,7 +22,6 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 
 export const COOKIE_NAME = 'caroduo_pid'
 export const COOKIE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60 // 1 năm
-export const HINT_STORAGE_KEY = 'caroduo_pid_hint'
 export const PLAYER_HEADER = 'x-caroduo-player'
 
 /** UUID v4 canonical — chặn garbage trước khi đụng HMAC. */
