@@ -19,6 +19,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../server/db/pool'
 import { LogEvent, logJson } from '../../../server/log'
+import { isPlayerDeleted, playerDeletedResponse } from '../../../server/player-deleted'
 import { ensurePlayer } from '../../../server/repo/players'
 import { withMetrics } from '../../../server/repo/metrics-wrap'
 import {
@@ -129,7 +130,13 @@ async function createRoomHandler(request: NextRequest) {
     )
   }
 
-  await ensurePlayer(db, playerId)
+  try {
+    await ensurePlayer(db, playerId)
+  } catch (err) {
+    // Đã "Xóa dữ liệu của tôi" ⇒ KHÔNG được tạo phòng mới dưới mã cũ.
+    if (isPlayerDeleted(err)) return playerDeletedResponse()
+    throw err
+  }
 
   try {
     const room = await createRoom(db, {

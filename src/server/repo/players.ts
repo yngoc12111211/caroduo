@@ -20,14 +20,51 @@ export interface PlayerRow {
   readonly deleted_at: Date | string | null
 }
 
-/** Tạo row nếu chưa có; nếu có thì chỉ cập nhật `last_seen_at`. */
+/**
+ * Người chơi đã "Xóa dữ liệu của tôi" mà vẫn dùng lại cookie cũ.
+ *
+ * ── Vì sao phải NÉM thay vì lặng lẽ bỏ qua (sửa 2026-12-07) ────────────────
+ * Cookie là HMAC stateless: chữ ký không mang thông tin "đã xoá", nên mọi
+ * request sau khi anonymize vẫn qua được middleware với ĐÚNG playerId cũ.
+ * Bản cũ chỉ chặn `deleted_at` ở vài chỗ (`issueReward`, `solveForDay`), còn
+ * `setDisplayName`, `createRoom`, `joinRoomSeat`, `createAiGame`,
+ * `createMatchRoom` thì gọi `ensurePlayer` rồi ghi tiếp.
+ *
+ * Đo trên DB production: người chơi bấm "Xóa dữ liệu của tôi", rồi PATCH
+ * `/api/player/name` — `players.deleted_at` ĐÃ set nhưng `display_name` được
+ * ghi lại thành "SauKhiXoa". Đúng thứ F-13 AC5/NFR-S6 hứa là đã xoá.
+ *
+ * Ném ở đây biến "quên kiểm" thành lỗi ồn ào thay vì ghi dữ liệu cá nhân trở
+ * lại. Caller nào chưa xử lý sẽ 500 — vẫn fail-closed, không âm thầm ghi.
+ */
+export class PlayerDeletedError extends Error {
+  readonly playerId: string
+  constructor(playerId: string) {
+    super('player_deleted: người chơi đã xoá dữ liệu, không được ghi mới')
+    this.name = 'PlayerDeletedError'
+    this.playerId = playerId
+  }
+}
+
+/**
+ * Tạo row nếu chưa có; nếu có thì chỉ cập nhật `last_seen_at`.
+ * Row đã anonymize ⇒ ném `PlayerDeletedError` (xem giải thích ở trên).
+ *
+ * ── Vì sao dùng RETURNING để phát hiện ────────────────────────────────────
+ * `ON CONFLICT ... DO UPDATE ... WHERE deleted_at IS NULL` trả 0 row trong
+ * ĐÚNG một trường hợp: row đã tồn tại và `deleted_at IS NOT NULL`. Trường hợp
+ * INSERT mới và UPDATE thành công đều trả 1 row. Đã kiểm bằng psql:
+ * `INSERT 0 0` + 0 row cho player đã xoá, `INSERT 0 1` + 1 row cho player sống.
+ */
 export async function ensurePlayer(db: Db, playerId: string): Promise<void> {
-  await db.query(
+  const result = await db.query<{ id: string }>(
     `INSERT INTO players (id) VALUES ($1)
      ON CONFLICT (id) DO UPDATE SET last_seen_at = now()
-     WHERE players.deleted_at IS NULL`,
+     WHERE players.deleted_at IS NULL
+     RETURNING id`,
     [playerId],
   )
+  if (result.rows.length === 0) throw new PlayerDeletedError(playerId)
 }
 
 /**

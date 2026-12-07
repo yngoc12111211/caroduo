@@ -10,6 +10,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { adsConfig } from '../../../../server/ads/config'
 import { getDb } from '../../../../server/db/pool'
+import { isPlayerDeleted, playerDeletedResponse } from '../../../../server/player-deleted'
 import { hintAvailability } from '../../../../server/repo/ad-hints'
 import { openRewardSession } from '../../../../server/repo/ad-sessions'
 import { ensurePlayer } from '../../../../server/repo/players'
@@ -30,7 +31,12 @@ export async function POST(request: NextRequest) {
   }
 
   const db = getDb()
-  await ensurePlayer(db, playerId)
+  try {
+    await ensurePlayer(db, playerId)
+  } catch (err) {
+    if (isPlayerDeleted(err)) return playerDeletedResponse()
+    throw err
+  }
 
   /**
    * Chặn TRƯỚC khi mở phiên (sửa 2026-12-03): nếu ván chưa kết thúc thì người

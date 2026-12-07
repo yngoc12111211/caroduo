@@ -3,7 +3,7 @@
  *
  * ── Không lộ UUID ───────────────────────────────────────────────────────
  * `players.display_name` đã có từ 001. Mặc định null ⇒ UI dùng
- * `displayNameOf` ("Người chơi Ẩn danh"). Không自动 sinh tên từ UUID — kể cả
+ * `displayNameOf` ("Người chơi Ẩn danh"). Không tự sinh tên từ UUID — kể cả
  * 4 số cuối cũng là một phần định danh, vi phạm NFR-S1 "không render UUID".
  */
 
@@ -34,8 +34,11 @@ export async function setDisplayName(
 }
 
 export async function getDisplayName(db: Db, playerId: string): Promise<string | null> {
+  // `deleted_at IS NULL` là bắt buộc: `anonymizePlayer` đã set `display_name`
+  // = NULL, nhưng lọc ở đây giữ bất biến "row đã xoá không bao giờ trả dữ liệu"
+  // kể cả khi ai đó ghi lại tên bằng đường khác (xem `ensurePlayer`).
   const { rows } = await db.query<{ display_name: string | null }>(
-    'SELECT display_name FROM players WHERE id = $1',
+    'SELECT display_name FROM players WHERE id = $1 AND deleted_at IS NULL',
     [playerId],
   )
   return rows[0]?.display_name ?? null

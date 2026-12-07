@@ -73,6 +73,11 @@ export type ErrorCode =
   | 'NOT_AUTHENTICATED'
   | 'MOVE_RATE_LIMITED'
   | 'ROOM_RATE_LIMITED'
+  /**
+   * Người chơi đã bấm "Xóa dữ liệu của tôi" nhưng vẫn dùng cookie cũ. Client
+   * phải tải lại trang để middleware cấp mã mới; không có dữ liệu nào được ghi.
+   */
+  | 'PLAYER_DELETED'
   | 'GAME_NOT_STARTED'
   | 'CLAIM_TOO_EARLY'
   | 'CLAIM_REJECTED'

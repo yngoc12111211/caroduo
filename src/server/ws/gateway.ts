@@ -31,6 +31,7 @@ import type { GameState, Position } from '../../shared/types'
 import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
 import { applyGameFinished } from '../repo/game-finish'
+import { PlayerDeletedError } from '../repo/players'
 import { expireStaleRooms, abandonEmptyGame, abandonStaleGames } from '../repo/rooms'
 import { recordRequest } from '../repo/metrics'
 import { LogEvent, logJson, maskIp } from '../log'
@@ -925,6 +926,17 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           sendJson(socket, { type: 'matched', code: game.code, color: game.color })
           sendJson(socket, { type: 'snapshot', code: game.code, view: toWireView(view) })
         } catch (err) {
+          // Đã "Xóa dữ liệu của tôi" mà vẫn dùng cookie cũ ⇒ không mở ván mới
+          // dưới mã đã chết. Socket ở lại nhưng client sẽ nhận mã mới khi
+          // điều hướng lại (middleware thấy cookie hết hạn).
+          if (err instanceof PlayerDeletedError) {
+            sendJson(socket, {
+              type: 'error',
+              code: 'PLAYER_DELETED',
+              message: 'Mã ẩn danh này đã được xoá. Tải lại trang để nhận mã mới.',
+            })
+            return
+          }
           logError('play_ai failed:', err instanceof Error ? err.message : String(err))
           sendJson(socket, {
             type: 'error', code: 'INVALID_MESSAGE', message: 'Không bắt đầu được ván AI. Thử lại.',
@@ -1159,7 +1171,11 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
            */
           logError('match failed:', err instanceof Error ? err.message : String(err))
           sendJson(socket, {
-            type: 'error', code: 'INVALID_MESSAGE', message: 'Ghép trận thất bại. Thử lại.',
+            type: 'error',
+            code: err instanceof PlayerDeletedError ? 'PLAYER_DELETED' : 'INVALID_MESSAGE',
+            message: err instanceof PlayerDeletedError
+              ? 'Mã ẩn danh này đã được xoá. Tải lại trang để nhận mã mới.'
+              : 'Ghép trận thất bại. Thử lại.',
           })
 
           if (opponent !== null) {

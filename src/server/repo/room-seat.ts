@@ -121,9 +121,15 @@ export async function seatAvailability(
 }
 
 /**
- * Creator đã anonymize (`created_by IS NULL`) hoặc chính là người đang vào ⇒
- * game có 1 slot trống. Người vào sau lấp slot đó thay vì tạo ván mới.
+ * Chính người đang vào là một trong 2 slot ⇒ trả game có sẵn. Còn slot trống
+ * (ván thiếu người) ⇒ người vào sau lấp slot đó thay vì tạo ván mới.
  * `WHERE white_player IS NULL` + RETURNING chặn race giữa 2 người cùng lấp.
+ *
+ * ── Sửa comment 2026-12-07 ─────────────────────────────────────────────────
+ * Bản cũ ghi "creator đã anonymize (`created_by IS NULL`)" — SAI: `anonymizePlayer`
+ * chỉ set `players.deleted_at`, KHÔNG đụng `rooms.created_by`, nên nhánh
+ * `creator === null` trong `joinRoomSeat` chỉ đúng khi FK `ON DELETE SET NULL`
+ * kích hoạt (tức là xoá cứng player) — điều dự án không bao giờ làm.
  */
 async function claimEmptySlot(
   db: Db,
@@ -197,8 +203,10 @@ export async function joinRoomSeat(
   const joinerIsBlack = typeof colorFn === 'function' ? colorFn() : colorFn === true
   const creator = room.created_by
 
-  // Creator chưa có / đã anonymize / chính là người đang vào ⇒ để slot còn lại
-  // trống cho người bạn mở link sau. Không gán cùng 1 ID vào 2 slot.
+  // Creator chưa có (FK ON DELETE SET NULL) / chính là người đang vào ⇒ để slot
+  // còn lại trống cho người bạn mở link sau. Không gán cùng 1 ID vào 2 slot.
+  // Lưu ý: "đã anonymize" KHÔNG làm `created_by` thành NULL — anonymize chỉ set
+  // `players.deleted_at` (xem `room-seat.ts` / `players.ts`).
   let black: string
   let white: string | null
   if (creator === null || creator === input.playerId) {
@@ -226,7 +234,11 @@ export async function joinRoomSeat(
       return claimEmptySlot(tx, raced, room.code, input.playerId)
     }
 
-    if (creator !== null) await ensurePlayer(tx, creator)
+    // KHÔNG `ensurePlayer(tx, creator)`: `rooms.created_by` có FK tới players và
+    // dự án không bao giờ xoá cứng player, nên row của creator CHẮC CHẮN tồn tại
+    // (anonymize chỉ set `deleted_at`, `ON DELETE SET NULL` không kích hoạt).
+    // Gọi ensurePlayer ở đây sẽ ném `PlayerDeletedError` khi creator đã "Xóa dữ
+    // liệu của tôi" — chặn oan người thứ ba vào phòng mà họ không liên quan.
     await ensurePlayer(tx, input.playerId)
     const inserted = await tx.query<{ id: string }>(
       `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,

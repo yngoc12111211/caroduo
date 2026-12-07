@@ -9,6 +9,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../server/db/pool'
+import { isPlayerDeleted, playerDeletedResponse } from '../../../../server/player-deleted'
 import { MAX_DISPLAY_NAME, setDisplayName } from '../../../../server/repo/names'
 import { PLAYER_HEADER } from '../../../../server/session'
 
@@ -35,6 +36,12 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: 'too_long' }, { status: 400 })
   }
 
-  const name = await setDisplayName(getDb(), playerId, body.name)
-  return NextResponse.json({ name, displayName: name ?? 'Người chơi Ẩn danh' })
+  try {
+    const name = await setDisplayName(getDb(), playerId, body.name)
+    return NextResponse.json({ name, displayName: name ?? 'Người chơi Ẩn danh' })
+  } catch (err) {
+    // Đã "Xóa dữ liệu của tôi" mà cookie cũ vẫn còn ⇒ không được đặt tên lại.
+    if (isPlayerDeleted(err)) return playerDeletedResponse()
+    throw err
+  }
 }

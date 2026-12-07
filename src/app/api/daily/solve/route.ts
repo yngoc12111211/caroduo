@@ -9,6 +9,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../server/db/pool'
+import { isPlayerDeleted, playerDeletedResponse } from '../../../../server/player-deleted'
 import { solveForDay } from '../../../../server/repo/daily-puzzle'
 import { ensurePlayer } from '../../../../server/repo/players'
 import { PLAYER_HEADER } from '../../../../server/session'
@@ -32,7 +33,12 @@ export async function POST(request: NextRequest) {
   }
 
   const db = getDb()
-  await ensurePlayer(db, playerId)
+  try {
+    await ensurePlayer(db, playerId)
+  } catch (err) {
+    if (isPlayerDeleted(err)) return playerDeletedResponse()
+    throw err
+  }
   const result = await solveForDay(db, playerId, body.move)
   if (!result.ok) {
     const status = result.error === 'player_missing' ? 401 : 400

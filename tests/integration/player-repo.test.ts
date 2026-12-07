@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { migrate } from '../../src/server/db/migrate'
-import { anonymizePlayer, ensurePlayer, findActivePlayer } from '../../src/server/repo/players'
+import { anonymizePlayer, ensurePlayer, findActivePlayer, PlayerDeletedError } from '../../src/server/repo/players'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -44,16 +44,31 @@ describe('ensurePlayer — lazy create', () => {
     expect(rows[0]?.count).toBe(1)
   })
 
-  it('id đã anonymize ⇒ ensurePlayer KHÔNG hồi sinh', async () => {
+  it('id đã anonymize ⇒ ensurePlayer KHÔNG hồi sinh mà NÉM PlayerDeletedError', async () => {
     await ensurePlayer(ctx.db, ID)
     await anonymizePlayer(ctx.db, ID)
-    await ensurePlayer(ctx.db, ID)
+    // Trước 2026-12-07 hàm này lặng lẽ no-op ⇒ caller ghi tiếp dữ liệu cá nhân
+    // dưới mã đã xoá (đo được: display_name sống lại sau khi "Xóa dữ liệu").
+    await expect(ensurePlayer(ctx.db, ID)).rejects.toBeInstanceOf(PlayerDeletedError)
     expect(await findActivePlayer(ctx.db, ID)).toBeNull()
     const { rows } = await ctx.db.query<{ deleted_at: Date | string | null }>(
       'SELECT deleted_at FROM players WHERE id = $1',
       [ID],
     )
     expect(rows[0]?.deleted_at).not.toBeNull()
+  })
+
+  it('PlayerDeletedError mang đúng playerId và không tạo row mới', async () => {
+    await ensurePlayer(ctx.db, ID)
+    await anonymizePlayer(ctx.db, ID)
+    const err = await ensurePlayer(ctx.db, ID).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(PlayerDeletedError)
+    expect((err as PlayerDeletedError).playerId).toBe(ID)
+    const { rows } = await ctx.db.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM players WHERE id = $1',
+      [ID],
+    )
+    expect(rows[0]?.count).toBe(1)
   })
 })
 

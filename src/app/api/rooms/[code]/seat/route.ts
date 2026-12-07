@@ -17,6 +17,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../../server/db/pool'
 import { logJson } from '../../../../../server/log'
+import { isPlayerDeleted, playerDeletedResponse } from '../../../../../server/player-deleted'
 import { findRoomMode } from '../../../../../server/repo/correspondence'
 import { joinRoomSeat } from '../../../../../server/repo/room-seat'
 import { PLAYER_HEADER } from '../../../../../server/session'
@@ -65,6 +66,8 @@ export async function POST(
       mode,
     })
   } catch (err) {
+    // Đã "Xóa dữ liệu của tôi" ⇒ không được nhận ghế mới dưới mã cũ.
+    if (isPlayerDeleted(err)) return playerDeletedResponse()
     // Lỗi DB/transaction không lộ chi tiết ra client — log JSON ở phía server
     // (NFR-O1: mọi log phải là một dòng JSON có `event`, không lẫn text thô).
     logJson('error', 'error.seat', {

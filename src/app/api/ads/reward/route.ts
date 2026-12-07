@@ -13,6 +13,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { adsConfig } from '../../../../server/ads/config'
 import { AD_DAILY_CAP } from '../../../../shared/ads'
 import { getDb } from '../../../../server/db/pool'
+import { isPlayerDeleted, playerDeletedResponse } from '../../../../server/player-deleted'
 import { hintAvailability } from '../../../../server/repo/ad-hints'
 import { issueReward } from '../../../../server/repo/ad-rewards'
 import { tokenForSession } from '../../../../server/repo/ad-sessions'
@@ -40,7 +41,12 @@ export async function POST(request: NextRequest) {
     // demo không cần body.
   }
   const db = getDb()
-  await ensurePlayer(db, playerId)
+  try {
+    await ensurePlayer(db, playerId)
+  } catch (err) {
+    if (isPlayerDeleted(err)) return playerDeletedResponse()
+    throw err
+  }
 
   /**
    * Chặn TRƯỚC khi cấp token (sửa 2026-12-03): token chỉ đổi được thành gợi ý
