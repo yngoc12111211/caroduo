@@ -31,8 +31,8 @@ export async function ensurePlayer(db: Db, playerId: string): Promise<void> {
 }
 
 /**
- * Tìm player còn active. Dùng cho `POST /api/session/restore` — hint từ
- * localStorage chỉ được tin nếu row tồn tại VÀ chưa bị anonymize.
+ * Tìm player còn active. Dùng cho `POST /api/session/restore` — hint client gửi
+ * lên chỉ được tin nếu row tồn tại VÀ chưa bị anonymize.
  */
 export async function findActivePlayer(db: Db, playerId: string): Promise<PlayerRow | null> {
   const result = await db.query<PlayerRow>(

@@ -1,10 +1,18 @@
 /**
- * POST /api/session/restore — khôi phục cookie từ localStorage hint (F-13 AC2).
+ * POST /api/session/restore — khôi phục cookie từ một hint do client tự giữ
+ * (F-13 AC2).
  *
  * ── Hint KHÔNG phải credential ────────────────────────────────────────────
  * Server phải kiểm DB (`players` active) rồi TỰ set lại cookie đã ký. Không bao
  * giờ tin một playerId do client gửi để cấp quyền — nếu không, attacker gửi ID
  * người khác là chiếm luôn (architecture A4).
+ *
+ * ── Ai gọi route này ──────────────────────────────────────────────────────
+ * Không có client code nào tự động gọi: cookie `httpOnly` 1 năm đã tự sống sót
+ * khi localStorage bị xoá, nên F-13 AC2 được thoả ngay ở tầng cookie. Route
+ * giữ lại làm đường khôi phục THỦ CÔNG (người dùng dán lại ID cũ) và cho
+ * `scripts/e2e-session.mjs` kiểm bất biến "hint không phải credential".
+ * Nếu sau này nối client bootstrap, nhớ sửa cả `privacy/page.tsx`.
  */
 
 import { NextResponse, type NextRequest } from 'next/server'
