@@ -119,6 +119,14 @@ describe('noticeFor — D5', () => {
       undefined,
       'Bạn đã chơi quá nhiều ván trong 1 giờ. Thử lại sau ít phút.',
     ],
+    /**
+     * `PLAYER_DELETED` là mã DUY NHẤT mà câu trả lời đúng là "tải lại trang":
+     * cookie HMAC cũ vẫn qua được middleware sau khi anonymize (xem
+     * `server/player-deleted.ts`), nên chỉ reload mới lấy được mã mới. Rơi vào
+     * câu generic "Không ghi được nước. Thử lại." thì người chơi bấm lại mãi
+     * mà không bao giờ thành công.
+     */
+    ['PLAYER_DELETED', undefined, 'Mã ẩn danh đã được xoá. Tải lại trang để nhận mã mới.'],
     ['WHATEVER', undefined, 'Không ghi được nước. Thử lại.'],
   ])('%s / %s ⇒ %s', (code, reason, expected) => {
     expect(noticeFor(code, reason)).toBe(expected)

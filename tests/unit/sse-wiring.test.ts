@@ -96,3 +96,29 @@ describe('watchdog phải có HAI ngưỡng', () => {
     expect(button).toContain('startSseWatchdog')
   })
 })
+
+describe('fallback poll phải chạy NGAY lần đầu', () => {
+  it('gọi `poll()` trước `setInterval`, không đợi 30s', () => {
+    /**
+     * ── Lỗi (sửa 2026-12-08) ──────────────────────────────────────────────
+     * `startFallback` chỉ đặt `setInterval(poll, 30_000)`. SSE có thể đã chết
+     * TỪ TRƯỚC khi watchdog phát hiện (proxy đệm hết 8s firstByte, hoặc
+     * `EventSource` báo CLOSED ngay). Trong khoảng đó đối thủ có thể đã bấm
+     * "Đấu lại" và đang chờ — người chơi nhìn màn hình kết quả đứng yên thêm
+     * 30 giây rồi mới thấy ván mới, dù chỉ cần một request là biết ngay.
+     *
+     * Kiểm bằng đọc source: hành vi này chỉ biểu hiện ở thứ tự nối dây timer,
+     * không có hàm thuần nào để gọi trong unit test (dự án không có jsdom).
+     */
+    const start = button.indexOf('const startFallback')
+    expect(start).toBeGreaterThan(-1)
+    const body = button.slice(start, start + 1600)
+    /**
+     * Đúng thứ tự cần khoá: đặt interval, RỒI gọi poll ngay bên ngoài arrow.
+     * `void poll()` nằm trong arrow của `setInterval` cũng khớp chuỗi nên phải
+     * khẳng định vị trí TƯƠNG ĐỐI, không chỉ "có xuất hiện". `codeOnly` đã bỏ
+     * comment nên hai dòng này đứng cạnh nhau trong `body`.
+     */
+    expect(body).toMatch(/setInterval\([^\n]*\n\s*void poll\(\)/)
+  })
+})

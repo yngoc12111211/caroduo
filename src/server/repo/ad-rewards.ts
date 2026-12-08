@@ -131,6 +131,25 @@ export async function rewardStatus(db: Db, playerId: string): Promise<RewardStat
   }
 }
 
+/**
+ * Số reward còn lại trong ngày — CHỈ phần đếm (sửa 2026-12-08).
+ *
+ * ── Vì sao tách khỏi `rewardStatus` ────────────────────────────────────────
+ * `/api/ads/reward` (nhánh GAM) chỉ cần con số này để trả `remaining` cho
+ * client, nhưng bản cũ tự viết `SELECT count(*) … FROM ad_rewards` ngay
+ * trong route handler — vi phạm I3 ("SQL chỉ ở `server/repo/`"). Cùng câu
+ * SQL đã tồn tại ở 3 nơi trong repo; thêm bản sao thứ tư ở route là chỗ dễ
+ * trôi nhất (đổi cách tính `day` là quên một chỗ).
+ */
+export async function rewardRemaining(db: Db, playerId: string): Promise<number> {
+  const { rows } = await db.query<{ count: number }>(
+    `SELECT count(*)::int AS count FROM ad_rewards
+      WHERE player_id = $1 AND day = (now() AT TIME ZONE 'UTC')::date`,
+    [playerId],
+  )
+  return Math.max(0, AD_DAILY_CAP - (rows[0]?.count ?? 0))
+}
+
 function randomToken(): string {
   return randomBytes(32).toString('base64url')
 }

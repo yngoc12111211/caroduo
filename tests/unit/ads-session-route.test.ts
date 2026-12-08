@@ -16,6 +16,7 @@ import { NextRequest } from 'next/server'
 const adsConfig = vi.fn()
 const ensurePlayer = vi.fn()
 const openRewardSession = vi.fn()
+const isMinorPlayer = vi.fn()
 const hintAvailability = vi.fn()
 const query = vi.fn()
 
@@ -26,6 +27,11 @@ vi.mock('../../src/server/repo/players', () => ({
 }))
 vi.mock('../../src/server/repo/ad-sessions', () => ({
   openRewardSession: (...args: unknown[]) => openRewardSession(...args),
+  /**
+   * Route đọc consent qua repo (I3), không tự `SELECT ... FROM consents` nữa
+   * (sửa 2026-12-08) ⇒ mock phải có export này.
+   */
+  isMinorPlayer: (...args: unknown[]) => isMinorPlayer(...args),
 }))
 vi.mock('../../src/server/repo/ad-hints', () => ({
   hintAvailability: (...args: unknown[]) => hintAvailability(...args),
@@ -54,6 +60,7 @@ beforeEach(() => {
   })
   ensurePlayer.mockResolvedValue(undefined)
   openRewardSession.mockResolvedValue({ sessionId: 'sess-1', tfat: 1, remaining: 2 })
+  isMinorPlayer.mockResolvedValue(false)
   hintAvailability.mockResolvedValue('ok')
   query.mockResolvedValue({ rows: [{ is_minor: false }] })
 })

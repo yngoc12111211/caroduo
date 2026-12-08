@@ -12,7 +12,7 @@ import { adsConfig } from '../../../../server/ads/config'
 import { getDb } from '../../../../server/db/pool'
 import { isPlayerDeleted, playerDeletedResponse } from '../../../../server/player-deleted'
 import { hintAvailability } from '../../../../server/repo/ad-hints'
-import { openRewardSession } from '../../../../server/repo/ad-sessions'
+import { isMinorPlayer, openRewardSession } from '../../../../server/repo/ad-sessions'
 import { ensurePlayer } from '../../../../server/repo/players'
 import { PLAYER_HEADER } from '../../../../server/session'
 import { isValidCode } from '../../../../shared/join-code'
@@ -56,11 +56,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const consent = await db.query<{ is_minor: boolean | null }>(
-    'SELECT is_minor FROM consents WHERE player_id = $1',
-    [playerId],
-  )
-  const minor = consent.rows[0]?.is_minor === true
+  // Đọc consent qua repo, KHÔNG viết SQL trong route handler (I3).
+  const minor = await isMinorPlayer(db, playerId)
   const opened = await openRewardSession(db, playerId, minor)
   if (opened.remaining <= 0) {
     return NextResponse.json({ error: 'cap' }, { status: 429 })

@@ -45,8 +45,21 @@ export async function POST(
   const db = getDb()
   const found = await hintForFinishedGame(db, code, playerId)
   if (found === null) return NextResponse.json({ error: 'not_found' }, { status: 404 })
+  /**
+   * ── 403 cho `not_a_player`, 409 cho phần còn lại (sửa 2026-12-08) ─────────
+   * Bản cũ map MỌI lỗi của `HintResult` sang 409. Nhưng `not_a_player` là lỗi
+   * QUYỀN, không phải lỗi TRẠNG THÁI — `/api/ads/session`, `/api/ads/reward`
+   * và `/api/rooms/[code]/rematch` đều đã trả 403 cho cùng khái niệm này
+   * (`ERROR_STATUS` của rematch, `availability === 'not_a_player' ? 403`).
+   * Hai status cho cùng một sự thật khiến client/log không phân biệt được
+   * "bạn không có quyền" với "ván chưa xong".
+   *
+   * `not_finished` / `no_move` / `corrupt_log` giữ 409: chúng nói về trạng
+   * thái VÁN (người gọi có quyền, chỉ là chưa có gì để trả).
+   */
   if (!found.result.ok || found.result.hint === undefined) {
-    return NextResponse.json({ error: found.result.error ?? 'no_move' }, { status: 409 })
+    const error = found.result.error ?? 'no_move'
+    return NextResponse.json({ error }, { status: error === 'not_a_player' ? 403 : 409 })
   }
 
   // Tiêu token TRƯỚC khi trả hint. Nếu token đã dùng/sai player ⇒ KHÔNG trả hint

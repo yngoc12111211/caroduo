@@ -65,6 +65,16 @@ export function noticeFor(code: string, reason?: string): string {
   if (code === 'OFFLINE') return 'Mất kết nối. Đang kết nối lại…'
   if (code === 'CLAIM_TOO_EARLY') return 'Chưa đủ 60 giây kể từ khi đối thủ mất kết nối.'
   if (code === 'CLAIM_REJECTED') return 'Không thể nhận thắng lúc này.'
+  /**
+   * Cookie HMAC stateless: sau khi "Xóa dữ liệu của tôi", cookie cũ VẪN qua
+   * middleware với đúng playerId cũ ⇒ `ensurePlayer` ném `PlayerDeletedError`
+   * (xem `server/player-deleted.ts`). Chỉ TẢI LẠI TRANG mới nhận được mã mới,
+   * nên đây là câu duy nhất phải nói đúng việc cần làm. Rơi vào câu generic
+   * "Thử lại." thì người chơi bấm lại mãi mà không bao giờ thành công.
+   */
+  if (code === 'PLAYER_DELETED') {
+    return 'Mã ẩn danh đã được xoá. Tải lại trang để nhận mã mới.'
+  }
   return 'Không ghi được nước. Thử lại.'
 }
 

@@ -93,6 +93,14 @@ export function RematchButton({ code }: RematchButtonProps) {
         }
       }
       fallbackTimer = setInterval(() => void poll(), FALLBACK_POLL_MS)
+      /**
+       * Poll NGAY lần đầu (sửa 2026-12-08): SSE có thể đã chết trước khi
+       * watchdog phát hiện (proxy đệm 8s, hoặc `EventSource` CLOSED ngay).
+       * Bản cũ chỉ đặt `setInterval` nên lần kiểm đầu tiên tới sau 30s — trong
+       * khi đối thủ có thể đã bấm "Đấu lại" từ lâu. Một request thêm KHÔNG đáng
+       * kể (vẫn 2/phút) so với 30s người chơi nhìn màn hình kết quả đứng yên.
+       */
+      void poll()
     }
 
     try {

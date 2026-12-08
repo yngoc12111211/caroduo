@@ -11,11 +11,10 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { adsConfig } from '../../../../server/ads/config'
-import { AD_DAILY_CAP } from '../../../../shared/ads'
 import { getDb } from '../../../../server/db/pool'
 import { isPlayerDeleted, playerDeletedResponse } from '../../../../server/player-deleted'
 import { hintAvailability } from '../../../../server/repo/ad-hints'
-import { issueReward } from '../../../../server/repo/ad-rewards'
+import { issueReward, rewardRemaining } from '../../../../server/repo/ad-rewards'
 import { tokenForSession } from '../../../../server/repo/ad-sessions'
 import { ensurePlayer } from '../../../../server/repo/players'
 import { cookieSecret, PLAYER_HEADER } from '../../../../server/session'
@@ -84,13 +83,4 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: result.error }, { status })
   }
   return NextResponse.json({ token: result.token, remaining: result.remaining })
-}
-
-async function rewardRemaining(db: ReturnType<typeof getDb>, playerId: string): Promise<number> {
-  const { rows } = await db.query<{ count: number }>(
-    `SELECT count(*)::int AS count FROM ad_rewards
-      WHERE player_id = $1 AND day = (now() AT TIME ZONE 'UTC')::date`,
-    [playerId],
-  )
-  return Math.max(0, AD_DAILY_CAP - (rows[0]?.count ?? 0))
 }

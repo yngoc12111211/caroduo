@@ -166,6 +166,21 @@ export async function tokenForSession(
   return rows[0]?.reward_issued === true ? deriveRewardToken(sessionId, secret) : null
 }
 
+/**
+ * Người chơi đã khai < 18 tuổi chưa (NFR-C2 / AQ3).
+ *
+ * `/api/ads/session` cần biết để gắn TFAT=TEEN vào phiên SSV, nhưng bản cũ đọc
+ * thẳng bảng `consents` trong route handler — vi phạm I3. Đây là cùng câu
+ * SELECT đã có trong `completeSsvSession` ở file này và `issueReward`.
+ */
+export async function isMinorPlayer(db: Db, playerId: string): Promise<boolean> {
+  const { rows } = await db.query<{ is_minor: boolean | null }>(
+    'SELECT is_minor FROM consents WHERE player_id = $1',
+    [playerId],
+  )
+  return rows[0]?.is_minor === true
+}
+
 /** Dọn session hết hạn toàn cục (không chỉ của 1 player) — dùng cho cron/health. */
 export async function purgeExpiredSessions(db: Db): Promise<number> {
   const { rows } = await db.query<{ count: number }>(
