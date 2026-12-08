@@ -34,6 +34,27 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       mà không `close()` khi `readyState !== OPEN` ⇒ socket rò rỉ tới khi server idle-timeout
       5 phút. Nay `close()` ngay.
 
+### Đã đóng trong phiên 2026-12-09
+
+- [x] **Nhãn chế độ "Đánh theo lượt" bị viết sai thành "Dành theo luật".**
+      `src/shared/room-options.ts` khai literal hiển thị của mode `correspondence`;
+      lỗi gõ từ commit `94f2dfd` lọt thẳng ra form tạo phòng. Test cũ chỉ kiểm
+      `id`/`implemented` nên không bắt được lỗi chữ. Nay đã sửa + test khoá nhãn
+      của từng mode. Đây là bài học: chuỗi UI khai trong `shared/` phải được test
+      khoá cả nội dung, không chỉ khoá id.
+- [x] **`og:url` trỏ về trang chủ ở 5 trang + `/r/[code]`.** `ogMetadata(key)`
+      không truyền `path` ⇒ `openGraph.url` kế thừa `'/'`. Cùng lớp lỗi đã sửa
+      2026-12-02 cho `/rules`, `/how-to-play`, `/privacy` nhưng test cũ chỉ quét
+      đúng 3 trang đó ⇒ xanh giả. Nay cả 6 trang truyền path; `/r/[code]` chuyển
+      sang `generateMetadata` (mặt chia sẻ chính của sản phẩm). Test mới
+      `tests/unit/page-metadata.test.ts` phủ mọi trang có metadata, đọc metadata
+      thật thay vì quét source.
+- [x] **`/history` và `/board` được index dù không nên.** `/history` là trang cá
+      nhân hoá (nội dung khác nhau theo cookie) ⇒ `noindex, follow`; `/board` là
+      trang debug có link từ `/rules` ⇒ `noindex, nofollow`. Cả hai trước đây
+      không khai `robots`, nên Google index được một trang rỗng / trang debug
+      cạnh tranh với nội dung thật.
+
 ---
 
 ## 1) Git / Remote (bắt buộc nếu muốn backup/publish)
