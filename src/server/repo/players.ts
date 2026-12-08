@@ -83,25 +83,38 @@ export async function findActivePlayer(db: Db, playerId: string): Promise<Player
 export interface AnonymizeResult {
   readonly gamesKept: number
   readonly consentsDeleted: boolean
+  /**
+   * Thời điểm DB thật sự đặt `deleted_at` (nguồn sự thật), `null` khi không có
+   * gì để xoá (player không tồn tại hoặc đã xoá trước đó).
+   *
+   * ── Vì sao trả mốc thật thay vì để route tự tính (sửa 2026-12-08) ──────────
+   * Route `/api/session/delete` từng trả `deletedUntil = now + 24h`. NFR-S6 yêu
+   * cầu "xoá trong vòng 24h" — đó là HẠN CHÓT, không phải thời điểm xoá. Việc
+   * xoá xảy ra NGAY trong transaction này, nên con số `now + 24h` là một lời
+   * hứa về tương lai mà thực tế đã hoàn tất. Người dùng đọc "xoá lúc X" còn
+   * hiểu đúng hơn "sẽ xoá trước X" — và ta không phải bịa mốc.
+   */
+  readonly deletedAt: Date | string | null
 }
 
 /**
- * Xoá dữ liệu theo NFR-S6 (< 24h). Trả về số ván được GIỮ LẠI để endpoint
- * có thể khẳng hợp với client rằng lịch sử đối thủ không mất.
+ * Xoá dữ liệu ngay (NFR-S6 cho phép tới 24h, ta làm sớm hơn hạn). Trả về số
+ * ván được GIỮ LẠI để endpoint có thể khẳng định với client rằng lịch sử đối
+ * thủ không mất.
  */
 export async function anonymizePlayer(db: Db, playerId: string): Promise<AnonymizeResult> {
   const result = await db.transaction(async (tx) => {
     // Phải có RETURNING: PGlite (và pg) trả `rows: []` cho UPDATE không RETURNING.
     // Dùng rows.length để detect no-op ⇒ không RETURNING là luôn tưởng là no-op.
-    const updated = await tx.query<{ id: string }>(
+    const updated = await tx.query<{ id: string; deleted_at: Date | string }>(
       `UPDATE players
           SET deleted_at = now(), display_name = NULL
         WHERE id = $1 AND deleted_at IS NULL
-        RETURNING id`,
+        RETURNING id, deleted_at`,
       [playerId],
     )
     if (updated.rows.length === 0) {
-      return { gamesKept: 0, consentsDeleted: false }
+      return { gamesKept: 0, consentsDeleted: false, deletedAt: null }
     }
     await tx.query('DELETE FROM consents WHERE player_id = $1', [playerId])
     // P1: tiến độ/streak cũng là dữ liệu cá nhân — xoá cùng transaction.
@@ -112,7 +125,7 @@ export async function anonymizePlayer(db: Db, playerId: string): Promise<Anonymi
       'SELECT count(*)::int AS count FROM games WHERE black_player = $1 OR white_player = $1',
       [playerId],
     )
-    return { gamesKept: games.rows[0]?.count ?? 0, consentsDeleted: true }
+    return { gamesKept: games.rows[0]?.count ?? 0, consentsDeleted: true, deletedAt: updated.rows[0]?.deleted_at ?? null }
   })
   /**
    * Xoá cache bảng xếp hạng SAU khi commit.

@@ -95,19 +95,46 @@ describe('POST /api/session/restore — AC5', () => {
 
 describe('POST /api/session/delete — AC6', () => {
   it('có playerId từ middleware ⇒ anonymize + xóa cookie', async () => {
-    anonymizePlayer.mockResolvedValue({ gamesKept: 3, consentsDeleted: true })
+    const deletedAt = new Date('2026-12-08T10:00:00.000Z')
+    anonymizePlayer.mockResolvedValue({ gamesKept: 3, consentsDeleted: true, deletedAt })
     const response = await remove(jsonPost('/api/session/delete', {}, ID))
     expect(response.status).toBe(200)
     const body = (await response.json()) as {
       ok: boolean
       gamesKept: number
-      deletedUntil: string
+      deletedAt: string | null
+      deadline: string
     }
     expect(body.ok).toBe(true)
     expect(body.gamesKept).toBe(3)
-    expect(new Date(body.deletedUntil).getTime()).toBeGreaterThan(Date.now())
     expect(response.headers.get('set-cookie')).toBe(EXPIRED_COOKIE)
     expect(anonymizePlayer).toHaveBeenCalledWith({ marker: 'mock-db' }, ID)
+    // `deletedAt` phản chiếu mốc DB thật, KHÔNG bịa now+24h.
+    expect(body.deletedAt).toBe(deletedAt.toISOString())
+    // `deadline` là hạn chót NFR-S6, tách hẳn khỏi mốc xoá.
+    expect(new Date(body.deadline).getTime()).toBeGreaterThan(Date.now())
+    expect(body.deadline).not.toBe(body.deletedAt)
+  })
+
+  it('player đã xoá trước đó ⇒ deletedAt null nhưng vẫn 200 (idempotent)', async () => {
+    anonymizePlayer.mockResolvedValue({ gamesKept: 0, consentsDeleted: false, deletedAt: null })
+    const response = await remove(jsonPost('/api/session/delete', {}, ID))
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { ok: boolean; deletedAt: string | null }
+    expect(body.ok).toBe(true)
+    expect(body.deletedAt).toBeNull()
+  })
+
+  it('deletedAt là Date từ DB ⇒ chuẩn hoá ISO, không lộ kiểu Date thô', async () => {
+    // pg trả `timestamptz` dạng Date; PGlite có thể trả string. Cả hai phải ra ISO.
+    anonymizePlayer.mockResolvedValue({
+      gamesKept: 1,
+      consentsDeleted: true,
+      deletedAt: '2026-12-08 10:00:00+00',
+    })
+    const response = await remove(jsonPost('/api/session/delete', {}, ID))
+    const body = (await response.json()) as { deletedAt: string | null }
+    expect(body.deletedAt).toBe('2026-12-08T10:00:00.000Z')
   })
 
   it('thiếu playerId ⇒ 401, KHÔNG anonymize', async () => {
@@ -117,7 +144,7 @@ describe('POST /api/session/delete — AC6', () => {
   })
 
   it('không tin body — dù body gửi playerId khác vẫn dùng header', async () => {
-    anonymizePlayer.mockResolvedValue({ gamesKept: 0, consentsDeleted: true })
+    anonymizePlayer.mockResolvedValue({ gamesKept: 0, consentsDeleted: true, deletedAt: new Date() })
     await remove(jsonPost('/api/session/delete', { playerId: OTHER }, ID))
     expect(anonymizePlayer).toHaveBeenCalledWith({ marker: 'mock-db' }, ID)
     expect(anonymizePlayer).not.toHaveBeenCalledWith({ marker: 'mock-db' }, OTHER)

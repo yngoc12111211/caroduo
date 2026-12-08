@@ -89,6 +89,17 @@ async function main() {
   // 6. Xóa dữ liệu
   const deleted = await call(restoredCookie, 'POST', '/api/session/delete')
   assert(deleted.res.status === 200 && deleted.json?.ok === true, 'xóa dữ liệu thành công')
+  // `deletedAt` là mốc DB thật (đã xoá xong), `deadline` là hạn chót NFR-S6.
+  // Không được trùng nhau — nếu trùng thì ai đó lại bịa now+24h.
+  assert(typeof deleted.json?.deletedAt === 'string', 'trả mốc xoá thật deletedAt')
+  assert(
+    new Date(deleted.json.deletedAt).getTime() <= Date.now() + 5_000,
+    'deletedAt không ở tương lai (dữ liệu đã xoá ngay)',
+  )
+  assert(
+    new Date(deleted.json?.deadline).getTime() > Date.now(),
+    'deadline vẫn là hạn chót 24h',
+  )
   const expired = deleted.setCookies.find((r) => r.startsWith('caroduo_pid=')) ?? ''
   assert(/Max-Age=0/.test(expired), 'cookie hết hạn sau khi xóa')
 

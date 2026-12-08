@@ -17,7 +17,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Db } from '../db/types'
 import { AD_DAILY_CAP } from '../../shared/ads'
 
-export type IssueRewardErrorCode = 'minor' | 'cap' | 'player_missing'
+export type IssueRewardErrorCode = 'minor' | 'cap' | 'player_missing' | 'disabled'
 
 export interface IssueRewardResult {
   readonly ok: boolean
@@ -30,7 +30,6 @@ export interface RewardStatus {
   readonly remaining: number
   readonly cap: number
   readonly minor: boolean
-  readonly enabled: boolean
 }
 
 export function hashToken(token: string): string {
@@ -41,13 +40,19 @@ export function hashToken(token: string): string {
  * Cấp token mới. `enabled=false` (provider=none) ⇒ không cấp — production
  * mặc định như vậy cho tới khi AQ3 resolved. Không tạo row players ở đây:
  * caller đã `ensurePlayer` (lazy-create giống mọi write path khác).
+ *
+ * ── `disabled` ≠ `cap` (sửa 2026-12-08) ────────────────────────────────────
+ * Bản cũ trả `error: 'cap'` khi provider tắt. Hai chuyện khác hẳn nhau: `cap`
+ * là "hôm nay hết lượt, mai quay lại", `disabled` là "tính năng chưa bật".
+ * Gộp làm một khiến caller không phân biệt được nên hiện thông báo nào, và
+ * log trông như người chơi đã dùng hết quota trong khi thực tế chưa xem ad nào.
  */
 export async function issueReward(
   db: Db,
   playerId: string,
   options: { readonly enabled: boolean; readonly token?: string },
 ): Promise<IssueRewardResult> {
-  if (!options.enabled) return { ok: false, error: 'cap', remaining: 0 }
+  if (!options.enabled) return { ok: false, error: 'disabled' }
 
   return db.transaction(async (tx) => {
     // Khoá row player để mọi write reward của cùng 1 người đi TUẦN TỰ.
@@ -127,7 +132,6 @@ export async function rewardStatus(db: Db, playerId: string): Promise<RewardStat
     remaining: Math.max(0, AD_DAILY_CAP - issued),
     cap: AD_DAILY_CAP,
     minor: consent.rows[0]?.is_minor === true,
-    enabled: true,
   }
 }
 

@@ -27,7 +27,8 @@ export function DeleteDataButton() {
       const response = await fetch('/api/session/delete', { method: 'POST' })
       const body = (await response.json()) as {
         ok?: boolean
-        deletedUntil?: string
+        deletedAt?: string | null
+        deadline?: string
         error?: string
       }
       if (!response.ok || body.ok !== true) {

@@ -52,10 +52,14 @@ beforeEach(async () => {
 afterEach(async () => ctx.close())
 
 describe('7-5 AC2/AC4 — cấp token có cap, dùng một lần', () => {
-  it('provider tắt ⇒ KHÔNG cấp token (production mặc định)', async () => {
+  it('provider tắt ⇒ KHÔNG cấp token, báo đúng `disabled` không phải `cap`', async () => {
     const r = await issueReward(ctx.db, P, { enabled: false, token: 'fixed-token' })
     expect(r.ok).toBe(false)
     expect(r.token).toBeUndefined()
+    // `disabled` = tính năng chưa bật; `cap` = hết lượt hôm nay. Hai chuyện khác
+    // nhau, gộp lại làm UI/log hiểu sai.
+    expect(r.error).toBe('disabled')
+    expect(r.remaining).toBeUndefined()
     expect((await rewardStatus(ctx.db, P)).remaining).toBe(AD_DAILY_CAP)
   })
 

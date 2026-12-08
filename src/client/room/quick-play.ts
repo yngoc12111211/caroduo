@@ -187,10 +187,19 @@ export function quickPlay(mode: QuickPlayMode): Promise<QuickPlayResult> {
 /**
  * LiveRoom gọi ngay lúc mount. Trả socket CÙNG kết nối đã `matched` để join
  * lại phòng — tránh markDisconnected giữa lúc chuyển trang. Chỉ trả đúng 1 lần.
+ *
+ * ── Socket không dùng được thì PHẢI đóng (sửa 2026-12-08) ──────────────────
+ * Bản cũ `handedOff = null` rồi trả `null` khi `readyState !== OPEN`, tức là
+ * vứt tham chiếu mà KHÔNG `close()`. Socket đó không còn ai giữ (launcher đã
+ * gỡ hết listener sau `matched`, `handedOff` đã xoá) nên rò rỉ tới khi server
+ * tự đóng vì idle 5 phút. Đóng tại đây giải phóng ngay, và gateway `close`
+ * handler vẫn chạy bình thường (mark disconnected → có grace 60s cho đối thủ).
  */
 export function takeQuickPlaySocket(code: string): WebSocket | null {
   if (handedOff === null || handedOff.code !== code) return null
   const socket = handedOff.socket
   handedOff = null
-  return socket.readyState === WebSocket.OPEN ? socket : null
+  if (socket.readyState === WebSocket.OPEN) return socket
+  socket.close()
+  return null
 }

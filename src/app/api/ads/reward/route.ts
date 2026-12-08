@@ -79,7 +79,11 @@ export async function POST(request: NextRequest) {
 
   const result = await issueReward(db, playerId, { enabled: true })
   if (!result.ok) {
-    const status = result.error === 'minor' ? 403 : result.error === 'player_missing' ? 401 : 429
+    const status =
+      result.error === 'minor' ? 403
+        : result.error === 'player_missing' ? 401
+          : result.error === 'disabled' ? 403
+            : 429
     return NextResponse.json({ error: result.error }, { status })
   }
   return NextResponse.json({ token: result.token, remaining: result.remaining })

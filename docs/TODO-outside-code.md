@@ -18,6 +18,22 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       (`src/shared/public-origin.ts`), áp cho API, ô "Link phòng", `og:url`/`metadataBase`.
       Thêm `scripts/e2e-share-link.mjs` (16 assert) làm lưới hồi quy. Commit `f6c7ef4`.
 
+### Đã đóng trong phiên 2026-12-08
+
+- [x] **`deletedUntil` không còn là mốc bịa.** `POST /api/session/delete` từng trả
+      `deletedUntil = now + 24h` trong khi `anonymizePlayer` đã xoá xong NGAY trong
+      transaction. NFR-S6 nói "xoá trong vòng 24h" — đó là **hạn chót**, không phải
+      thời điểm xoá. Nay response tách hai trường: `deletedAt` (mốc thật, đọc từ
+      `RETURNING deleted_at`) và `deadline` (hạn chót 24h để đối chiếu). `deletedAt`
+      là `null` khi không có gì để xoá (idempotent). Không cần cơ chế trì hoãn 24h:
+      xoá sớm hơn hạn là hợp lệ và tốt hơn cho người dùng.
+- [x] **`issueReward` phân biệt `disabled` và `cap`.** Trước trả `error: 'cap'` khi
+      provider tắt ⇒ UI/log đọc thành "hết lượt hôm nay" dù người chơi chưa xem ad nào.
+      Nay có mã `disabled` riêng (route map → 403).
+- [x] **`takeQuickPlaySocket` đóng socket chết.** Trước xoá `handedOff` rồi trả `null`
+      mà không `close()` khi `readyState !== OPEN` ⇒ socket rò rỉ tới khi server idle-timeout
+      5 phút. Nay `close()` ngay.
+
 ---
 
 ## 1) Git / Remote (bắt buộc nếu muốn backup/publish)

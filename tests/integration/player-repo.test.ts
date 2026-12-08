@@ -101,6 +101,7 @@ describe('anonymizePlayer — AC6', () => {
     expect(await anonymizePlayer(ctx.db, ID)).toEqual({
       gamesKept: 0,
       consentsDeleted: false,
+      deletedAt: null,
     })
   })
 
@@ -118,11 +119,19 @@ describe('anonymizePlayer — AC6', () => {
 
     const result = await anonymizePlayer(ctx.db, ID)
 
-    expect(result).toEqual({ gamesKept: 1, consentsDeleted: true })
+    expect(result).toMatchObject({ gamesKept: 1, consentsDeleted: true })
+    expect(result.deletedAt).not.toBeNull()
     const consents = await ctx.db.query('SELECT 1 FROM consents WHERE player_id = $1', [ID])
     expect(consents.rows).toHaveLength(0)
     const games = await ctx.db.query('SELECT id FROM games WHERE black_player = $1', [ID])
     expect(games.rows).toHaveLength(1)
+    // deletedAt phải KHỚP cột trong DB — không phải now+24h bịa ra.
+    const row = await ctx.db.query<{ deleted_at: Date | string }>(
+      'SELECT deleted_at FROM players WHERE id = $1',
+      [ID],
+    )
+    expect(new Date(result.deletedAt as Date | string).getTime())
+      .toBe(new Date(row.rows[0]?.deleted_at as Date | string).getTime())
   })
 
   it('display_name bị xoá, deleted_at được set', async () => {
@@ -142,14 +151,12 @@ describe('anonymizePlayer — AC6', () => {
     await ensurePlayer(ctx.db, ID)
     // Lần 1 có tác dụng (true), lần 2 no-op (false) vì WHERE deleted_at IS NULL
     // không match nữa — idempotent đúng nghĩa.
-    expect(await anonymizePlayer(ctx.db, ID)).toEqual({
+    expect(await anonymizePlayer(ctx.db, ID)).toMatchObject({
       gamesKept: 0,
       consentsDeleted: true,
     })
-    expect(await anonymizePlayer(ctx.db, ID)).toEqual({
-      gamesKept: 0,
-      consentsDeleted: false,
-    })
+    const second = await anonymizePlayer(ctx.db, ID)
+    expect(second).toEqual({ gamesKept: 0, consentsDeleted: false, deletedAt: null })
   })
 
   it('leaderboard_weekly vẫn còn sau khi anonymize', async () => {

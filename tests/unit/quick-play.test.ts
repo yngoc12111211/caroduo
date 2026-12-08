@@ -201,4 +201,35 @@ describe('quickPlay', () => {
     socket?.message({ type: 'match_timeout' })
     await expect(promise).rejects.toBeInstanceOf(qp.MatchTimeoutError)
   })
+
+  /**
+   * ── Rò rỉ socket khi handoff thất bại (sửa 2026-12-08) ────────────────────
+   * `matched` tới ⇒ handoff. Nếu LiveRoom gọi `takeQuickPlaySocket` lúc socket
+   * đã CLOSING/CLOSED (mạng rớt đúng lúc chuyển trang), bản cũ xoá `handedOff`
+   * rồi trả `null` mà không `close()`. Không ai còn giữ tham chiếu ⇒ socket chỉ
+   * chết khi server idle-timeout 5 phút. Test khoá: socket chết phải được đóng.
+   */
+  it('takeQuickPlaySocket gặp socket đã đóng ⇒ trả null VÀ đóng nốt', async () => {
+    const promise = qp.quickPlay('ai')
+    const socket = FakeSocket.instances[0]
+    socket?.open()
+    socket?.message({ type: 'matched', code: '555555', color: 'black' })
+    await promise
+
+    // Giả lập mạng rớt SAU matched nhưng TRƯỚC khi LiveRoom lấy socket.
+    // readyState ≠ OPEN mà không phát 'close' — đúng kiểu đứt ngầm.
+    if (socket !== undefined) socket.readyState = 2 // CLOSING
+    let closed = false
+    if (socket !== undefined) {
+      const originalClose = socket.close.bind(socket)
+      socket.close = () => {
+        closed = true
+        originalClose()
+      }
+    }
+
+    expect(qp.takeQuickPlaySocket('555555')).toBeNull()
+    expect(closed).toBe(true)
+    expect(socket?.closed).toBe(true)
+  })
 })
