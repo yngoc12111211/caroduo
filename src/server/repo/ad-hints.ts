@@ -7,6 +7,7 @@
  */
 
 import { chooseMoveForLog } from '../../core/ai/choose-move'
+import { encodeMove } from '../../core/rules/notation'
 import type { ImplementedRulesetId } from '../../core/rules/rulesets'
 import type { BoardSize, Position } from '../../shared/types'
 import type { Db } from '../db/types'
@@ -121,20 +122,43 @@ export async function hintForFinishedGame(
   // với "nước nên đi", đúng mục đích học tập của F-16 AC1.
   const beforeLast = game.move_log.length >= 3 ? game.move_log.slice(0, -3) : ''
   let move: Position | null = null
+  let notation = ''
   try {
     move = chooseMoveForLog(
       beforeLast,
       game.rule_set as ImplementedRulesetId,
       game.board_size as BoardSize,
     )
+    // Định dạng `H08` phải do `encodeMove` sinh (nguồn sự thật DUY NHẤT của
+    // `move_log`), không tự dựng bằng `String.fromCharCode(65 + col)`.
+    //
+    // ── Vì sao (sửa 2026-12-08) ───────────────────────────────────────────
+    // Bản cũ chép lại công thức cột/hàng ở đây. Cột A..S liên tục nên hiện tại
+    // ra cùng kết quả, nhưng đó là hai bản sao của một quy ước: đổi cách đánh
+    // số hàng trong `notation.ts` (vd bỏ đệm 0) thì gợi ý vẫn ghi `H8` trong
+    // khi log ghi `H08` — người chơi không đối chiếu được nước AI đề xuất với
+    // ván thật, mà test parity duy nhất lại nằm ở `notation-lite`. Gọi thẳng
+    // `encodeMove` thì không có bản sao nào để lệch.
+    //
+    // `encodeMove` ném `RangeError` khi toạ độ ngoài bàn; `chooseMoveForLog`
+    // chỉ trả ô hợp lệ nên nhánh đó là bất khả — vẫn đặt trong `try` để một
+    // lỗi lập trình biến thành `corrupt_log` (409) thay vì 500 cho người chơi.
+    if (move !== null) notation = encodeMove(move, game.board_size as BoardSize)
   } catch {
     return { gameId: game.id, result: { ok: false, error: 'corrupt_log' } }
   }
   if (move === null) return { gameId: game.id, result: { ok: false, error: 'no_move' } }
 
-  const notation = `${String.fromCharCode(65 + move.col)}${String(move.row + 1).padStart(2, '0')}`
   return {
     gameId: game.id,
-    result: { ok: true, hint: { col: String.fromCharCode(65 + move.col), row: move.row + 1, notation } },
+    result: {
+      ok: true,
+      hint: {
+        // Cột là ký tự đầu của notation do `encodeMove` sinh — không tự suy lại.
+        col: notation.slice(0, 1),
+        row: move.row + 1,
+        notation,
+      },
+    },
   }
 }

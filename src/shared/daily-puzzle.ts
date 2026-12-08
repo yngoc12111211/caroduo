@@ -21,6 +21,7 @@ export interface DailyPuzzle {
   readonly solution: string
 }
 
+import { COLUMN_LETTERS } from './notation-lite'
 import type { Board } from './types'
 
 /** Bản public gửi xuống client — KHÔNG chứa `solution` hay `moveLog`. */
@@ -32,9 +33,27 @@ export interface DailyPuzzleView {
   readonly boardSize: number
 }
 
-/** Đổi ô người chơi chạm thành notation — chỉ là định dạng toạ độ, không phải luật. */
+/**
+ * Đổi ô người chơi chạm thành notation `H08` — chỉ là định dạng toạ độ, không
+ * phải luật.
+ *
+ * ── Vì sao lấy cột từ `COLUMN_LETTERS` (sửa 2026-12-08) ────────────────────
+ * Bản cũ tự dựng `String.fromCharCode(65 + col)`, tức là bản sao thứ ba của quy
+ * ước cột (sau `core/rules/notation.ts` và `shared/notation-lite.ts`) và KHÔNG
+ * có test đối chiếu. `String.fromCharCode` chỉ đúng khi bảng chữ cái liền mạch
+ * A..S — nếu ai đổi quy ước (bỏ chữ I như cờ vua, đánh số cột) thì route
+ * `/api/daily/solve` sẽ gửi một ô KHÁC ô người chơi chạm, và bài giải đúng bị
+ * báo sai. Dùng chung hằng của `notation-lite` thì chỉ còn một nguồn.
+ *
+ * Vẫn đệm 2 chữ số (`H08`, không phải `H8`) vì `decodeMove` đòi đúng 3 ký tự;
+ * test parity với `encodeMove` khoá điều đó.
+ */
 export function positionToNotation(row: number, col: number): string {
-  return `${String.fromCharCode(65 + col)}${String(row + 1).padStart(2, '0')}`
+  const letter = COLUMN_LETTERS[col]
+  // Ngoài bàn / không nguyên: trả chuỗi không thể giải được thay vì ném lỗi —
+  // caller là UI, và server sẽ từ chối nước sai bằng engine.
+  if (letter === undefined || !Number.isInteger(row) || row < 0) return ''
+  return `${letter}${String(row + 1).padStart(2, '0')}`
 }
 
 /**

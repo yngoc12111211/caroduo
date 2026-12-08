@@ -66,11 +66,18 @@ function dayString(value: Date | string | null): string | null {
 }
 
 /**
- * Kiểm nước giải bằng ENGINE thật — không regex, không AI calibration.
+ * Kiểm nước giải bằng ENGINE thật — không AI calibration.
  * `applyMove` trả `outcome === 'win'` mới tính là solved.
+ *
+ * ── Không lọc bằng regex nữa (sửa 2026-12-08) ──────────────────────────────
+ * Bản cũ mở đầu bằng `/^[A-S](0[1-9]|1[0-9])$/`. Regex đó là bản sao thứ tư của
+ * quy ước toạ độ, và nó KHÔNG khớp bàn thật: nó cho qua `A19`, `S15` trong khi
+ * bài luôn là bàn 15 — những chuỗi đó chỉ bị chặn ở `decodeMove` bên dưới rồi
+ * `catch` trả `false`. Kết quả cuối vẫn đúng nhưng người đọc phải tự chứng minh
+ * hai tầng kiểm không mâu thuẫn. `decodeMove` đã là nguồn sự thật duy nhất cho
+ * hình dạng notation (độ dài 3, cột A..S, hàng 01..15) nên để nó quyết định.
  */
 export function isWinningSolution(puzzle: DailyPuzzle, notation: string): boolean {
-  if (!/^[A-S](0[1-9]|1[0-9])$/.test(notation)) return false
   try {
     // Bài luôn là luật VN, bàn 15 — cố ý hard-code: đổi shared data mà quên
     // chỗ này thì test solvability sẽ đỏ.

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CaroDuo">
+  <!--
+    Icon CaroDuo — bàn caro 15x15 cách điệu.
+
+    ── Vì sao SVG trong `src/app/` (không phải `public/favicon.ico`) ─────────
+    Trước 2026-12-08 không có icon nào: trình duyệt gọi `/favicon.ico` và nhận
+    404 HTML ~8 KB mỗi lần tải trang. `src/app/icon.svg` để Next tự phục vụ ở
+    `/icon.svg` VÀ tự inject `<link rel="icon">` vào mọi trang ⇒ trình duyệt
+    không rơi về đường mặc định `/favicon.ico` nữa. SVG nhỏ hơn .ico 16/32/48
+    cộng lại và không cần sinh nhị phân.
+
+    Ba màu lấy từ UI thật (`#1f7a3d` nút chính, `#f5f3ec` nền, `#1b2a22` chữ)
+    để tab và trang trông cùng một sản phẩm.
+  -->
+  <rect width="64" height="64" rx="12" fill="#1f7a3d"/>
+  <g stroke="#f5f3ec" stroke-width="3" stroke-linecap="round" opacity="0.85">
+    <path d="M16 8v48M26 8v48M36 8v48M46 8v48"/>
+    <path d="M8 16h48M8 26h48M8 36h48M8 46h48"/>
+  </g>
+  <circle cx="36" cy="26" r="6" fill="#1b2a22"/>
+</svg>

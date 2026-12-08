@@ -11,6 +11,7 @@
  */
 
 import type { Db } from '../db/types'
+import { resetLeaderboardCache } from './leaderboard'
 
 export interface PlayerRow {
   readonly id: string
@@ -89,7 +90,7 @@ export interface AnonymizeResult {
  * có thể khẳng hợp với client rằng lịch sử đối thủ không mất.
  */
 export async function anonymizePlayer(db: Db, playerId: string): Promise<AnonymizeResult> {
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     // Phải có RETURNING: PGlite (và pg) trả `rows: []` cho UPDATE không RETURNING.
     // Dùng rows.length để detect no-op ⇒ không RETURNING là luôn tưởng là no-op.
     const updated = await tx.query<{ id: string }>(
@@ -113,4 +114,18 @@ export async function anonymizePlayer(db: Db, playerId: string): Promise<Anonymi
     )
     return { gamesKept: games.rows[0]?.count ?? 0, consentsDeleted: true }
   })
+  /**
+   * Xoá cache bảng xếp hạng SAU khi commit.
+   *
+   * ── Vì sao bắt buộc (PII, sửa 2026-12-07) ─────────────────────────────────
+   * `weeklyTop` cache 5 phút cả `display_name` đã JOIN sẵn. `anonymizePlayer`
+   * đặt `display_name = NULL`, nhưng nếu cache đang giữ row cũ thì bảng xếp
+   * hạng công khai vẫn hiện TÊN THẬT của người vừa xoá dữ liệu thêm 5 phút —
+   * đúng thứ F-13 AC5 / NFR-S6 hứa là đã chấm dứt.
+   *
+   * Đặt SAU transaction: nếu transaction rollback thì cache cũ vẫn đúng, không
+   * cần xoá (chỉ tốn một lần đọc lại).
+   */
+  resetLeaderboardCache()
+  return result
 }
