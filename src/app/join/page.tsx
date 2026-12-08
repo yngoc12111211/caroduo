@@ -2,7 +2,10 @@ import { ogMetadata } from '../../shared/og-meta'
 
 import { JoinForm } from './join-form'
 
-export const metadata = ogMetadata('join')
+export const metadata = {
+  ...ogMetadata('join', '/join'),
+  alternates: { canonical: '/join' },
+}
 
 export default function JoinPage() {
   return (

@@ -2,7 +2,10 @@ import { ogMetadata } from '../../shared/og-meta'
 
 import { NewRoomForm } from './new-room-form'
 
-export const metadata = ogMetadata('newRoom')
+export const metadata = {
+  ...ogMetadata('newRoom', '/new-room'),
+  alternates: { canonical: '/new-room' },
+}
 
 export default function NewRoomPage() {
   return (

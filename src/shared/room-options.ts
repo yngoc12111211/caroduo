@@ -28,7 +28,7 @@ export interface RoomOption<T extends string> {
 
 export const ROOM_MODES: ReadonlyArray<RoomOption<RoomMode>> = [
   { id: 'realtime', label: 'Đánh ngay', implemented: true, note: 'Cả hai cùng online' },
-  { id: 'correspondence', label: 'Dành theo luật', implemented: true, note: 'Chơi khi rảnh, ván lưu nhiều ngày' },
+  { id: 'correspondence', label: 'Đánh theo lượt', implemented: true, note: 'Chơi khi rảnh, ván lưu nhiều ngày' },
 ] as const
 
 export const ROOM_RULESETS: ReadonlyArray<RoomOption<RoomRulesetId>> = [
@@ -67,7 +67,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   boardSize: 15,
 }
 
-/** Nhãy đầy đủ 2 trục cho cả hai bên thấy (F-19 AC2). */
+/** Nhãn đầy đủ 2 trục cho cả hai bên thấy (F-19 AC2). */
 export function roomLabel(settings: Pick<RoomSettings, 'ruleSet' | 'opening'>): string {
   const ruleset = ROOM_RULESETS.find((option) => option.id === settings.ruleSet)
   const opening = ROOM_OPENINGS.find((option) => option.id === settings.opening)

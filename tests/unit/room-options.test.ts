@@ -112,4 +112,41 @@ describe('ROOM_MODES — F-03 AC2', () => {
     expect(ROOM_MODES.map((m) => m.id)).toEqual(['realtime', 'correspondence'])
     expect(ROOM_MODES.every((m) => m.implemented)).toBe(true)
   })
+
+  /**
+   * Nhãn `correspondence` từng là "Dành theo luật" — sai chính tả + sai nghĩa
+   * ("dành" = để riêng), hiện thẳng trên form tạo phòng và trên trang chủ.
+   *
+   * Test khoá NGHĨA, không chỉ khoá chuỗi: nhãn này phải trùng cụm từ mà phần
+   * còn lại của sản phẩm dùng cho cùng chế độ (`/r/[code]`,
+   * `CorrespondenceRoom`) — nếu ai đổi một nơi mà quên nơi kia, người chơi gặp
+   * hai tên cho một thứ.
+   */
+  it('nhãn correspondence = "Đánh theo lượt", trùng cụm dùng trong phòng', () => {
+    const correspondence = ROOM_MODES.find((m) => m.id === 'correspondence')
+    expect(correspondence?.label).toBe('Đánh theo lượt')
+    expect(correspondence?.label).not.toContain('Dành')
+  })
+
+  it('nhãn realtime = "Đánh ngay"', () => {
+    expect(ROOM_MODES.find((m) => m.id === 'realtime')?.label).toBe('Đánh ngay')
+  })
+
+  it('mọi option: label/note không rỗng, không có khoảng trắng thừa', () => {
+    for (const group of [ROOM_MODES, ROOM_RULESETS, ROOM_OPENINGS]) {
+      for (const option of group) {
+        expect(option.label).toBe(option.label.trim())
+        expect(option.label.length).toBeGreaterThan(0)
+        expect(option.note).toBe(option.note?.trim())
+        expect(option.note?.length ?? 0).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('label không trùng nhau trong cùng một nhóm', () => {
+    for (const group of [ROOM_MODES, ROOM_RULESETS, ROOM_OPENINGS]) {
+      const labels = group.map((option) => option.label)
+      expect(new Set(labels).size).toBe(labels.length)
+    }
+  })
 })

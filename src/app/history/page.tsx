@@ -16,7 +16,20 @@ import { PLAYER_HEADER } from '../../server/session'
 import { ogMetadata } from '../../shared/og-meta'
 import { historyCard } from './history-card'
 
-export const metadata = ogMetadata('history')
+/**
+ * `/history` là trang CÁ NHÂN HOÁ — nội dung là ván của đúng người đang xem.
+ *
+ * ── Vì sao `noindex` (sửa 2026-12-09) ───────────────────────────────────────
+ * Crawler không có cookie nên chỉ thấy empty state; nếu index thì Google có
+ * một trang rỗng cạnh tranh với `/` và `/leaderboard`. Tệ hơn: canonical
+ * `/history` tuyên bố "bản chính của lịch sử ván nằm ở đây" trong khi nội dung
+ * thật khác nhau theo từng người — đúng loại tín hiệu canonical sai. Vì vậy
+ * `og:url` giữ đúng path (share link về đúng trang) nhưng `noindex`.
+ */
+export const metadata = {
+  ...ogMetadata('history', '/history'),
+  robots: { index: false, follow: true },
+}
 
 const mainStyle: React.CSSProperties = {
   minHeight: '100svh',

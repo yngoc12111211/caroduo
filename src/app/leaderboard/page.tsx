@@ -15,7 +15,10 @@ import { getDisplayName } from '../../server/repo/names'
 import { PLAYER_HEADER } from '../../server/session'
 import { ogMetadata } from '../../shared/og-meta'
 
-export const metadata = ogMetadata('leaderboard')
+export const metadata = {
+  ...ogMetadata('leaderboard', '/leaderboard'),
+  alternates: { canonical: '/leaderboard' },
+}
 
 const mainStyle: React.CSSProperties = {
   minHeight: '100svh',

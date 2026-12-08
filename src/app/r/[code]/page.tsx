@@ -13,6 +13,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
+import type { Metadata } from 'next'
 import { ogMetadata } from '../../../shared/og-meta'
 
 import { RewardedHint } from '../../../client/ads/RewardedHint'
@@ -34,7 +35,24 @@ import type { RulesetId } from '../../../core/rules/types'
 import type { RoomInfo } from '../../../server/repo/room-view'
 import type { BoardSize } from '../../../shared/types'
 
-export const metadata = ogMetadata('room')
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { code } = await params
+  const base = ogMetadata('room')
+  const path = `/r/${code}`
+  // Mã phòng là link riêng tư: `robots.txt` chặn `/r/`, đây là lớp thứ hai.
+  // `ogMetadata` mặc định `url: '/'`; nếu để nguyên thì dán link mời vào Zalo
+  // crawler coi đó LÀ TRANG CHỦ (bug 2026-12-02 sửa cho /rules, bỏ sót ở đây —
+  // đây chính là mặt chia sẻ chính của sản phẩm nên hậu quả nặng nhất).
+  //
+  // KHÔNG đặt canonical: `code` tới từ URL do người dùng gõ, nên canonical
+  // `/r/<code>` chỉ nhắc lại chính nó — vô nghĩa, và sẽ thành canonical trỏ
+  // tới phòng không tồn tại khi mã sai. `noindex,nofollow` là đủ để chặn index.
+  return {
+    ...base,
+    robots: { index: false, follow: false },
+    openGraph: { ...base.openGraph, url: path },
+  }
+}
 
 interface PageProps {
   params: Promise<{ code: string }>
