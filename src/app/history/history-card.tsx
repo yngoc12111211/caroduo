@@ -19,6 +19,7 @@ import Link from 'next/link'
 
 import type { FinishedGameView, GameResult } from '../../server/repo/stats'
 import { formatAbsoluteVi } from '../../shared/relative-time'
+import { rulesetLabel } from '../../shared/room-options'
 
 const card: React.CSSProperties = {
   display: 'grid',
@@ -75,7 +76,7 @@ export function historyCard(game: FinishedGameView): React.ReactNode {
           </p>
         )}
         <p style={{ margin: 0, color: '#8a948c', font: '400 12px/1.4 system-ui, sans-serif' }}>
-          {game.ruleSet} · Bàn {game.boardSize} × {game.boardSize}
+          {rulesetLabel(game.ruleSet)} · Bàn {game.boardSize} × {game.boardSize}
           {game.finishedAtMs !== null ? ` · ${formatAbsoluteVi(game.finishedAtMs)}` : ''}
         </p>
       </Link>

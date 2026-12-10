@@ -67,11 +67,29 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   boardSize: 15,
 }
 
+/**
+ * Nhãn tiếng Việt của MỘT luật, dùng ở mọi chỗ hiển thị luật của ván.
+ *
+ * ── Vì sao phải có hàm này (sửa 2026-12-10) ────────────────────────────────
+ * Trang chủ (ván đang dở) và lịch sử ván từng render thẳng `game.ruleSet` —
+ * id nội bộ `vn`/`freestyle`/`standard`. Người chơi thấy "vn · Bàn 15 × 15"
+ * trong khi cùng sản phẩm, phòng `/r/<code>` lại ghi "Caro Việt Nam · Bình
+ * thường" (qua `roomLabel`). Hai tên cho một thứ, và tên ở trang chủ là mã
+ * nguồn không ai đọc được.
+ *
+ * Không test SSR nào bắt được vì chúng chỉ so `id` rồi tưởng đã kiểm nhãn.
+ * Gom về MỘT nguồn (bảng `ROOM_RULESETS`) thì không còn chỗ thứ hai để lệch.
+ *
+ * Fallback trả nguyên id: dữ liệu cũ trong DB có thể mang luật đã bỏ (vd
+ * `renju` trước v1.1) — thà hiện id còn hơn "undefined".
+ */
+export function rulesetLabel(id: string): string {
+  return ROOM_RULESETS.find((option) => option.id === id)?.label ?? id
+}
+
 /** Nhãn đầy đủ 2 trục cho cả hai bên thấy (F-19 AC2). */
 export function roomLabel(settings: Pick<RoomSettings, 'ruleSet' | 'opening'>): string {
-  const ruleset = ROOM_RULESETS.find((option) => option.id === settings.ruleSet)
-  const opening = ROOM_OPENINGS.find((option) => option.id === settings.opening)
-  return `${ruleset?.label ?? settings.ruleSet} · ${opening?.label ?? settings.opening}`
+  return `${rulesetLabel(settings.ruleSet)} · ${ROOM_OPENINGS.find((option) => option.id === settings.opening)?.label ?? settings.opening}`
 }
 
 /** `true` ⇒ settings hợp lệ để tạo phòng ở v1. */

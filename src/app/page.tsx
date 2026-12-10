@@ -14,6 +14,7 @@ import { puzzleProgress } from '../server/repo/daily-puzzle'
 import { findOngoingGames } from '../server/repo/dashboard'
 import { PLAYER_HEADER } from '../server/session'
 import { ogMetadata } from '../shared/og-meta'
+import { rulesetLabel } from '../shared/room-options'
 
 export const metadata = ogMetadata('home')
 
@@ -124,7 +125,7 @@ export default async function HomePage() {
                   {game.yourTurn ? 'Lượt của bạn' : 'Lượt đối thủ'}
                 </p>
                 <p style={{ margin: 0, color: '#8a948c', font: '400 12px/1.4 system-ui, sans-serif' }}>
-                  {game.ruleSet} · Bàn {game.boardSize} × {game.boardSize}
+                  {rulesetLabel(game.ruleSet)} · Bàn {game.boardSize} × {game.boardSize}
                 </p>
               </Link>
             ))}

@@ -16,7 +16,11 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
+import { metadata as boardReadonlyMeta } from '../../src/app/board/readonly/page'
 import { metadata as boardMeta } from '../../src/app/board/page'
 import { metadata as historyMeta } from '../../src/app/history/page'
 import { metadata as howToPlayMeta } from '../../src/app/how-to-play/page'
@@ -27,6 +31,8 @@ import { metadata as privacyMeta } from '../../src/app/privacy/page'
 import { metadata as rulesMeta } from '../../src/app/rules/page'
 import { OG_PAGES } from '../../src/shared/og-meta'
 import { generateMetadata as roomMetadata } from '../../src/app/r/[code]/page'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 async function roomMeta(code: string) {
   return roomMetadata({ params: Promise.resolve({ code }), searchParams: Promise.resolve({}) })
@@ -87,6 +93,14 @@ const STATIC_PAGES = [
     indexable: false,
   },
   {
+    name: 'board/readonly',
+    meta: boardReadonlyMeta,
+    path: '/board/readonly',
+    key: 'board',
+    canonical: null,
+    indexable: false,
+  },
+  {
     name: 'rules',
     meta: rulesMeta,
     path: '/rules',
@@ -139,12 +153,56 @@ describe('canonical chỉ ở trang indexable', () => {
   }
 })
 
-describe('/board — trang debug KHÔNG được index', () => {
+describe('/board/readonly — trang debug con KHÔNG được index (sửa 2026-12-10)', () => {
   it('noindex, nofollow', () => {
-    // Có link "Xem thử bàn cờ" từ /rules nên Google bò vào được dù không có
-    // trong sitemap. Index nó là đưa trang debug (nút "Giả lập bỏ ván") vào
-    // kết quả tìm "luật caro".
-    expect(boardMeta.robots).toMatchObject({ index: false, follow: false })
+    expect(boardReadonlyMeta.robots).toMatchObject({ index: false, follow: false })
+  })
+
+  it('og:url trỏ về chính nó, không kế thừa trang chủ', () => {
+    // Vì sao: không export `metadata` ⇒ Next lấy của `layout.tsx` ⇒ og:url='/'.
+    // Dán link trang xem ván vào Zalo sẽ hiện thẻ preview của trang chủ.
+    expect(boardReadonlyMeta.openGraph?.url).toBe('/board/readonly')
+  })
+})
+
+/**
+ * Guard: MỌI `page.tsx` phải tự khai metadata.
+ *
+ * ── Vì sao cần (sửa 2026-12-10) ────────────────────────────────────────────
+ * `STATIC_PAGES` ở trên là danh sách VIẾT TAY. `/board/readonly` từng không có
+ * trong đó và cũng không export `metadata` ⇒ phát ra `og:url='/'` + title trang
+ * chủ và vẫn indexable. Test mang tên "mọi trang" mà chỉ kiểm 8 route cứng là
+ * xanh giả đúng nghĩa. Quét thư mục là lớp chặn cho trang THÊM SAU.
+ */
+describe('guard — mọi page.tsx phải khai metadata riêng', () => {
+  const appDir = path.join(repoRoot, 'src', 'app')
+
+  function pageFiles(dir: string): string[] {
+    const out: string[] = []
+    for (const entry of readdirSync(dir)) {
+      const full = path.join(dir, entry)
+      if (statSync(full).isDirectory()) out.push(...pageFiles(full))
+      else if (entry === 'page.tsx') out.push(full)
+    }
+    return out
+  }
+
+  const pages = pageFiles(appDir)
+
+  it('tìm thấy page thật (test không xanh rỗng)', () => {
+    expect(pages.length).toBeGreaterThanOrEqual(12)
+    expect(pages.some((p) => p.includes('readonly'))).toBe(true)
+  })
+
+  it('không trang nào phụ thuộc metadata của layout', () => {
+    const missing = pages
+      .filter((file) => {
+        const source = readFileSync(file, 'utf8')
+        return !/export\s+const\s+metadata\s*=/.test(source)
+          && !/export\s+async\s+function\s+generateMetadata/.test(source)
+      })
+      .map((file) => path.relative(repoRoot, file))
+    expect(missing).toEqual([])
   })
 })
 
