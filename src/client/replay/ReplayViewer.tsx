@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Board } from '../board/Board'
 import { boardAt, clampMove, lastMoveAt, visibleWinningCells } from '../../shared/replay'
 import type { ReplayData } from '../../shared/replay'
+import { gameStatusLabel } from '../../shared/types'
 
 /** Nhịp tự phát, ms. 600ms đủ chậm để mắt theo kịp một nước trên mobile. */
 export const AUTOPLAY_INTERVAL_MS = 600
@@ -33,14 +34,6 @@ export interface ReplayViewerProps {
   /** Nước bắt đầu (đã clamp ở server từ `?move=`). */
   readonly startMove: number
 }
-
-const RESULT_TEXT = {
-  black_win: 'Đen thắng',
-  white_win: 'Trắng thắng',
-  draw: 'Hòa',
-  abandoned: 'Ván bỏ dở',
-  playing: 'Đang chơi',
-} as const
 
 const buttonStyle: React.CSSProperties = {
   padding: '10px 14px',
@@ -125,7 +118,7 @@ export function ReplayViewer({ data, startMove }: ReplayViewerProps) {
           Xem lại ván · phòng {data.code}
         </h1>
         <p style={{ margin: 0, color: '#5c6b61', font: '400 14px/1.5 system-ui, sans-serif' }}>
-          {RESULT_TEXT[data.status]} · {total} nước · bàn {data.boardSize} × {data.boardSize}
+          {gameStatusLabel(data.status)} · {total} nước · bàn {data.boardSize} × {data.boardSize}
         </p>
       </header>
 

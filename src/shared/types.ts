@@ -98,6 +98,31 @@ export const GAME_STATUSES = [
 export type GameStatus = (typeof GAME_STATUSES)[number]
 
 /**
+ * Nhãn tiếng Việt của trạng thái ván — nguồn DUY NHẤT cho mọi chỗ hiển thị.
+ *
+ * ── Vì sao phải có (sửa 2026-12-11) ────────────────────────────────────────
+ * `/board/readonly` render thẳng `{state.status}` ⇒ người xem đọc
+ * "black_win" / "playing". `/replay` có bảng `RESULT_TEXT` riêng trong
+ * `client/replay/ReplayViewer.tsx`. Hai nơi, hai bảng, một nơi quên là lệch.
+ *
+ * Gom về `shared/` để cả trang debug lẫn replay dùng chung, và để test parity
+ * bắt được khi ai thêm `GameStatus` mới mà quên nhãn (xem
+ * `tests/unit/game-status-label.test.ts`).
+ */
+const GAME_STATUS_LABELS: Record<GameStatus, string> = {
+  playing: 'Đang chơi',
+  black_win: 'Đen thắng',
+  white_win: 'Trắng thắng',
+  draw: 'Hòa',
+  abandoned: 'Ván bỏ dở',
+}
+
+/** Nhãn hiển thị của trạng thái ván. Nhận `string` để chịu được dữ liệu cũ. */
+export function gameStatusLabel(status: string): string {
+  return GAME_STATUS_LABELS[status as GameStatus] ?? status
+}
+
+/**
  * Kết quả của một nước đi, ở góc nhìn "ván còn tiếp hay không".
  *
  * Khác `GameStatus`: `Outcome` là bản chiếu 3 giá trị dùng cho luồng chơi

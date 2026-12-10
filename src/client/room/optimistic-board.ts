@@ -37,7 +37,29 @@ function isEmptyCell(state: GameState, cell: Position): boolean {
   return state.board[cell.row]?.[cell.col] === null
 }
 
-/** Map mã lỗi server sang câu tiếng Việt — KHÔNG lộ UUID hay code nội bộ. */
+/**
+ * Map mã lỗi server sang câu tiếng Việt — KHÔNG lộ UUID hay code nội bộ.
+ *
+ * ── Sửa 2026-12-10: mã lỗi rơi vào câu SAI ngữ cảnh ────────────────────────
+ * `noticeFor` chỉ biết 6 mã của `MoveError`, nhưng `LiveRoom` và
+ * `CorrespondenceRoom` đẩy vào đây MỌI `code` mà server gửi, gồm cả mã không
+ * liên quan gì tới nước đi:
+ *
+ *   ROOM_NOT_FOUND   — vào phòng không tồn tại (`join` qua WS). Câu cũ
+ *                      "Không ghi được nước. Thử lại." khiến người chơi bấm
+ *                      đi bấm lại một nước không bao giờ thành công.
+ *   NOT_IN_ROOM      — đi nước khi chưa vào phòng.
+ *   INVALID_JSON / INVALID_MESSAGE — payload hỏng.
+ *   wrong_mode       — REST `/moves` gọi vào phòng realtime (và ngược lại).
+ *                      Thử lại mãi cũng không được: phải mở lại link phòng.
+ *   game_not_playing — ván chưa bắt đầu hoặc đã xong.
+ *   invalid_move     — toạ độ không phải số nguyên.
+ *   view_unavailable — phòng hết hạn / log hỏng.
+ *
+ * Điểm chung: câu generic "Thử lại." chỉ đúng khi thao tác CÓ THỂ thành công
+ * ở lần sau (mạng chập chờn, conflict tạm thời). Với nhóm trên thì không, nên
+ * mỗi mã phải nói đúng việc cần làm — hoặc ít nhất không khuyên thử lại.
+ */
 export function noticeFor(code: string, reason?: string): string {
   if (code === 'MOVE_REJECTED') {
     switch (reason) {
@@ -65,6 +87,26 @@ export function noticeFor(code: string, reason?: string): string {
   if (code === 'OFFLINE') return 'Mất kết nối. Đang kết nối lại…'
   if (code === 'CLAIM_TOO_EARLY') return 'Chưa đủ 60 giây kể từ khi đối thủ mất kết nối.'
   if (code === 'CLAIM_REJECTED') return 'Không thể nhận thắng lúc này.'
+
+  // ── Nhóm "thao tác không thể thành công nếu chỉ thử lại" ──────────────────
+  if (code === 'ROOM_NOT_FOUND' || code === 'room_not_found') {
+    return 'Không tìm thấy phòng này — mã có thể đã hết hạn. Tạo phòng mới hoặc nhập lại mã.'
+  }
+  if (code === 'NOT_IN_ROOM') return 'Bạn chưa vào phòng nào. Tải lại trang để vào lại bàn.'
+  if (code === 'NOT_AUTHENTICATED' || code === 'missing_player_id') {
+    return 'Phiên chơi đã hết. Tải lại trang để tiếp tục.'
+  }
+  if (code === 'wrong_mode') {
+    return 'Phòng này dùng chế độ chơi khác. Tải lại trang để vào đúng bàn.'
+  }
+  if (code === 'game_not_playing') return 'Ván này chưa bắt đầu hoặc đã kết thúc. Tải lại trang để xem trạng thái mới.'
+  if (code === 'invalid_move' || code === 'invalid_code') return 'Nước đi không hợp lệ.'
+  if (code === 'view_unavailable') {
+    return 'Phòng này đã hết hạn hoặc dữ liệu ván bị lỗi. Tạo phòng mới để chơi tiếp.'
+  }
+  if (code === 'INVALID_JSON' || code === 'INVALID_MESSAGE' || code === 'invalid_json') {
+    return 'Yêu cầu không hợp lệ. Tải lại trang rồi thử lại.'
+  }
   /**
    * Cookie HMAC stateless: sau khi "Xóa dữ liệu của tôi", cookie cũ VẪN qua
    * middleware với đúng playerId cũ ⇒ `ensurePlayer` ném `PlayerDeletedError`

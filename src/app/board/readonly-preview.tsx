@@ -11,7 +11,7 @@
 import { useState } from 'react'
 
 import { Board } from '../../client/board/Board'
-import type { Board as BoardState, Cell, GameState, Move, Player } from '../../shared/types'
+import { gameStatusLabel, type Board as BoardState, type Cell, type GameState, type Move, type Player } from '../../shared/types'
 
 const SIZE = 15
 
@@ -68,7 +68,7 @@ export function ReadonlyPreview() {
         data-testid="readonly-meta"
         style={{ font: '13px/1.5 system-ui, sans-serif', color: '#6b6152', margin: 0 }}
       >
-        State từ server: {state.moves.length} nước · lượt {state.turn === 'black' ? 'Đen' : 'Trắng'} · {state.status}
+        State từ server: {state.moves.length} nước · lượt {state.turn === 'black' ? 'Đen' : 'Trắng'} · {gameStatusLabel(state.status)}
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
         <button type="button" onClick={() => setCount((n) => Math.min(n + 1, SCRIPT.length))}>
