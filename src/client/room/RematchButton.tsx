@@ -32,6 +32,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { apiErrorMessage } from '../../shared/api-error-copy'
 import { startSseWatchdog, type SseWatchdog } from './sse-watchdog'
 
 type Phase = 'idle' | 'busy' | 'done' | 'error'
@@ -189,13 +190,12 @@ export function RematchButton({ code }: RematchButtonProps) {
       }
       if (!response.ok) {
         setPhase('error')
-        setMessage({
-          room_not_found: 'Phòng không còn tồn tại.',
-          not_a_player: 'Bạn không tham gia ván này.',
-          no_finished_game: 'Chưa có ván nào kết thúc trong phòng này.',
-          unsupported_opening: 'Luật này chưa hỗ trợ đấu lại ở v1.',
-          bad_mode: 'Phòng này không hỗ trợ đấu lại.',
-        }[body.error ?? ''] ?? 'Không tạo được ván mới. Thử lại.')
+        // Trước đây file này có bảng nhãn RIÊNG (5 mã), trùng nội dung với
+        // `shared/api-error-copy`. Hai bảng cho cùng một thứ ⇒ thêm mã mới ở
+        // route là một nơi quên. Giờ chỉ còn một nguồn.
+        setMessage(
+          apiErrorMessage(body.error, 'Không tạo được ván mới. Thử lại.'),
+        )
         return
       }
       setPhase('done')

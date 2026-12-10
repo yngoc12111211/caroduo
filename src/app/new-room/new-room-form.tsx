@@ -21,6 +21,7 @@ import {
   type RoomRulesetId,
   type RoomSettings,
 } from '../../shared/room-options'
+import { apiErrorMessage } from '../../shared/api-error-copy'
 import { BOARD_SIZES, type BoardSize } from '../../shared/types'
 
 interface CreatedRoom {
@@ -69,7 +70,13 @@ export function NewRoomForm() {
       const body = (await response.json()) as CreatedRoom & { error?: string; note?: string }
       if (!response.ok) {
         setPhase('error')
-        setMessage(body.note ?? body.error ?? 'Không tạo được phòng. Thử lại nhé.')
+        // `note` là câu server viết sẵn cho người chơi (rate limit có số giây
+        // cụ thể) ⇒ ưu tiên. Không có `note` thì dịch mã lỗi; KHÔNG BAO GIỜ
+        // render `body.error` thô — người chơi sẽ đọc "invalid_settings".
+        setMessage(
+          body.note ??
+            apiErrorMessage(body.error, 'Không tạo được phòng. Thử lại nhé.'),
+        )
         return
       }
       setCreated(body)

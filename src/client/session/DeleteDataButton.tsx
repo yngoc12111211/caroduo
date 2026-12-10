@@ -10,6 +10,8 @@
 
 import { useState } from 'react'
 
+import { apiErrorMessage } from '../../shared/api-error-copy'
+
 type Phase = 'idle' | 'busy' | 'done' | 'error'
 
 export function DeleteDataButton() {
@@ -33,7 +35,9 @@ export function DeleteDataButton() {
       }
       if (!response.ok || body.ok !== true) {
         setPhase('error')
-        setMessage(String(body.error ?? 'Không xóa được. Thử lại sau.'))
+        // Bản cũ là `String(body.error ?? ...)` ⇒ cookie hết hạn thì người
+        // chơi đọc đúng chữ "missing_player_id" trên nút xoá dữ liệu.
+        setMessage(apiErrorMessage(body.error, 'Không xóa được. Thử lại sau.'))
         return
       }
       setPhase('done')
