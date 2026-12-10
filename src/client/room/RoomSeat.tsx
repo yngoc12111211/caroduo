@@ -17,6 +17,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
+import { apiErrorMessage } from '../../shared/api-error-copy'
+
 const buttonStyle: React.CSSProperties = {
   minHeight: 48,
   padding: '12px 18px',
@@ -53,8 +55,19 @@ export function RoomSeat({
     try {
       const response = await fetch(`/api/rooms/${code}/seat`, { method: 'POST' })
       if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as { message?: string }
-        setError(body.message ?? 'Không vào được phòng. Thử lại.')
+        const body = (await response.json().catch(() => ({}))) as {
+          message?: string
+          error?: string
+        }
+        // `room_unavailable` / `seat_failed` có `message` viết sẵn. Nhưng
+        // `missing_player_id` (401) và `invalid_code` (400) KHÔNG có `message`
+        // ⇒ bản cũ rơi vào "Thử lại." dù thử lại không bao giờ thành công
+        // (cookie hết hạn thì phải tải lại trang). Dịch mã trước khi dùng câu
+        // chung.
+        setError(
+          body.message ??
+            apiErrorMessage(body.error, 'Không vào được phòng. Thử lại.'),
+        )
         return false
       }
       router.refresh()

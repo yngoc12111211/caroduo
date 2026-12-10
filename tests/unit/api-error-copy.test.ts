@@ -212,9 +212,31 @@ describe('guard — không .tsx nào render mã lỗi REST thô', () => {
     // chỗ người chơi đọc thấy `missing_player_id`.
     const offenders: string[] = []
     for (const file of files) {
-      for (const arg of setCallArguments(readFileSync(file, 'utf8'))) {
+      const source = readFileSync(file, 'utf8')
+      for (const arg of setCallArguments(source)) {
         if (/\.error\b/.test(arg) && !/apiErrorMessage/.test(arg)) {
           offenders.push(`${path.relative(repoRoot, file)}: ${arg.trim().slice(0, 80)}`)
+        }
+      }
+      /**
+       * Hình dạng thứ hai — `RoomSeat` / `CorrespondenceSeat`:
+       *   setError(body.message ?? 'Không vào được phòng. Thử lại.')
+       *
+       * Chỉ đọc `message` là ĐÚNG cho `room_unavailable` (route viết sẵn câu),
+       * nhưng SAI cho 401 `missing_player_id` / 400 `invalid_code` — hai mã đó
+       * không có `message`, nên người chơi nhận "Thử lại." trong khi cookie
+       * hết hạn thì thử lại bao nhiêu lần cũng không qua.
+       *
+       * CHỈ xét `message` của RESPONSE BODY (`body`/`json`/`data`/`res`).
+       * `QuickPlay` có `err.message` từ `Error` do chính client tạo — chuỗi đó
+       * đã là tiếng Việt và không phải mã lỗi server, nên bỏ qua.
+       */
+      const responseMessage = /\b(?:body|json|data|res|response)\.message\b/
+      for (const arg of setCallArguments(source)) {
+        if (responseMessage.test(arg) && !/\.error\b/.test(arg)) {
+          offenders.push(
+            `${path.relative(repoRoot, file)} (chỉ message): ${arg.trim().slice(0, 60)}`,
+          )
         }
       }
     }
