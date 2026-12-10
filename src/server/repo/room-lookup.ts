@@ -25,6 +25,7 @@ interface GameRow {
   board_size: number
   move_log: string
   status: string
+  is_ai: boolean
 }
 
 function toRoomInfo(row: RoomRow): RoomInfo {
@@ -48,6 +49,7 @@ function toGameInfo(row: GameRow): GameInfo {
     boardSize: row.board_size as BoardSize,
     moveLog: row.move_log,
     status: row.status,
+    isAi: row.is_ai,
   }
 }
 
@@ -77,7 +79,7 @@ export async function findRoomForCode(db: Db, code: string): Promise<RoomInfo | 
 /** Lấy game gắn với phòng. Ưu tiên ván đang chơi, rồi ván gần nhất. */
 export async function findGameForRoom(db: Db, roomId: string): Promise<GameInfo | null> {
   const { rows } = await db.query<GameRow>(
-    `SELECT id, room_id, rule_set, opening_rule, board_size, move_log, status
+    `SELECT id, room_id, rule_set, opening_rule, board_size, move_log, status, is_ai
        FROM games
       WHERE room_id = $1
       ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, started_at DESC

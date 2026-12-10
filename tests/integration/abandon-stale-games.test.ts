@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
 import { createRoom, abandonStaleGames, expireStaleRooms } from '../../src/server/repo/rooms'
+import { joinRoomSeat } from '../../src/server/repo/room-seat'
 import { STALE_AFTER_DAYS } from '../../src/shared/game-list'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
@@ -317,5 +318,66 @@ describe('expireStaleRooms — ván tạo rồi bỏ đi (F-03 AC4)', () => {
     )
     expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(0)
     expect(await roomStatus(roomId)).toBe('playing')
+  })
+
+  it('ván CORRESPONDENCE thiếu người quá 30 phút KHÔNG bị đụng (F-09 AC2/AC3)', async () => {
+    // Hồi quy 2026-12-09: nhánh `stuck` (thêm 2026-12-03) áp ngưỡng 30 phút lên
+    // CẢ ván đánh theo lượt. Người tạo phòng correspondence mở link một mình
+    // (`white_player = NULL`) là hành vi BÌNH THƯỜNG, nên ván bị giết trước khi
+    // bạn của họ kịp mở link — trái F-09 AC2 ("sau 24 giờ vẫn chơi tiếp") và
+    // AC3 (7 ngày), trái D5 của story 5-4.
+    const { roomId, gameId } = await seed({
+      mode: 'correspondence', white: null, ageMs: 5 * 60_000,
+    })
+    await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+      roomId, new Date(NOW.getTime() - 60_000).toISOString(),
+    ])
+
+    expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(0)
+    expect(await gameStatus(gameId)).toBe('playing')
+    expect(await roomStatus(roomId)).toBe('playing')
+
+    // Vẫn vào ngồi được — đây mới là thứ người dùng thật sự cần.
+    const seat = await joinRoomSeat(ctx.db, {
+      code: (await ctx.db.query<{ code: string }>('SELECT code FROM rooms WHERE id = $1', [roomId]))
+        .rows[0]?.code ?? '',
+      mode: 'correspondence',
+      playerId: B,
+      joinerIsBlack: false,
+    })
+    expect(seat?.gameId).toBe(gameId)
+  })
+
+  it('ván CORRESPONDENCE thiếu người quá 24 giờ / 7 ngày vẫn không bị expire', async () => {
+    // AC2 + AC3 tính bằng giờ, không bằng phút — kiểm cả hai mốc.
+    for (const hours of [24, 24 * 7 - 1]) {
+      const { roomId, gameId } = await seed({
+        mode: 'correspondence', white: null, ageMs: 60_000,
+      })
+      await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+        roomId, new Date(NOW.getTime() - 60 * 60_000).toISOString(),
+      ])
+      const later = new Date(NOW.getTime() + hours * 60 * 60_000)
+      expect((await expireStaleRooms(ctx.db, later)).expired).toBe(0)
+      expect(await gameStatus(gameId)).toBe('playing')
+    }
+  })
+
+  it('ván CORRESPONDENCE thiếu người vẫn được abandonStaleGames dọn sau 7 ngày', async () => {
+    // Nửa còn lại của bất biến: KHÔNG expire sớm, nhưng KHÔNG được rò rỉ mã
+    // phòng vĩnh viễn. Nhóm này rơi vào `abandonStaleGames` theo mốc hoạt động
+    // thật (`last_move_at`) + 7 ngày.
+    const { roomId, gameId } = await seed({
+      mode: 'correspondence', white: null, ageMs: STALE,
+    })
+    await ctx.db.query("UPDATE rooms SET expires_at = $2 WHERE id = $1", [
+      roomId, new Date(NOW.getTime() - 60_000).toISOString(),
+    ])
+    expect((await expireStaleRooms(ctx.db, NOW)).expired).toBe(0)
+    expect(await gameStatus(gameId)).toBe('playing')
+
+    expect((await abandonStaleGames(ctx.db, NOW)).abandoned).toBe(1)
+    expect(await gameStatus(gameId)).toBe('abandoned')
+    expect(await roomStatus(roomId)).toBe('finished')
   })
 })

@@ -39,7 +39,10 @@ import { takeQuickPlaySocket } from './quick-play'
  * import server/). Cùng shape với `ServerMessage` trong `server/ws/protocol.ts`.
  */
 type WireMessage =
-  | { readonly type: 'snapshot'; readonly view: { readonly kind: string; readonly state?: GameState } }
+  | {
+      readonly type: 'snapshot'
+      readonly view: { readonly kind: string; readonly state?: GameState; readonly isAi?: boolean }
+    }
   | { readonly type: 'move' }
   | { readonly type: 'game_over' }
   | { readonly type: 'match_timeout' }
@@ -58,6 +61,14 @@ export interface LiveRoomProps {
   readonly playerColor: 'black' | 'white' | null
   /** `true` khi vào từ "Chơi ngay" — nhận lại socket đã matched (P0). */
   readonly reuseQuickPlaySocket?: boolean
+  /**
+   * `RoomView.playing.isAi` từ SSR — server đọc `games.is_ai`.
+   *
+   * Không có giá trị này thì banner "Đang chơi với AI" chỉ hiện SAU khung
+   * `snapshot` đầu tiên, và không bao giờ hiện nếu socket không mở được. Đúng
+   * thông tin đã có sẵn lúc render thì không cần chờ mạng.
+   */
+  readonly initialIsAi?: boolean
 }
 
 const bannerStyle: React.CSSProperties = {
@@ -79,7 +90,13 @@ function wsUrl(): string {
   return `${protocol}//${window.location.host}/ws`
 }
 
-export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket }: LiveRoomProps) {
+export function LiveRoom({
+  code,
+  initialState,
+  playerColor,
+  reuseQuickPlaySocket,
+  initialIsAi,
+}: LiveRoomProps) {
   const [state, dispatch] = useReducer(optimisticReducer, initialState, createOptimisticBoard)
   const [connection, dispatchConnection] = useReducer(
     connectionReducer,
@@ -88,7 +105,7 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
   )
   const [peerCount, setPeerCount] = useState(0)
   const [timedOut, setTimedOut] = useState(false)
-  const [isAi, setIsAi] = useState(false)
+  const [isAi, setIsAi] = useState(initialIsAi === true)
   const [aiThinking, setAiThinking] = useState(false)
   /** 5-2: đối thủ đang rớt — chờ hết grace mới cho "Nhận thắng". */
   const [peerGone, setPeerGone] = useState(false)
@@ -215,11 +232,15 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
         }
         if (message.type === 'matched') {
           setTimedOut(false)
-          setIsAi(false)
+          // KHÔNG set `isAi` ở đây: `matched` không mang thông tin đó. Cờ này
+          // lấy từ `snapshot.view.isAi` (server đọc `games.is_ai`), vì đường
+          // chính `quick-play` → `matched` → `join` không đi qua handler
+          // `play_ai` — nơi duy nhất từng set cờ này trước 2026-12-09.
           return
         }
         if (message.type === 'snapshot') {
           const fresh = message.view.state
+          if (message.view.isAi !== undefined) setIsAi(message.view.isAi)
           if (fresh !== undefined) {
             dispatch({ type: 'reset', serverState: fresh })
             dispatchConnection({ type: 'snapshot', moves: fresh.moves.length })
@@ -353,8 +374,15 @@ export function LiveRoom({ code, initialState, playerColor, reuseQuickPlaySocket
   const playAi = useCallback(() => {
     const socket = socketRef.current
     if (socket === null || socket.readyState !== WebSocket.OPEN) return
-    setIsAi(true)
     setTimedOut(false)
+    /**
+     * KHÔNG set `isAi` tại đây (sửa 2026-12-09).
+     *
+     * Server gửi `snapshot` ngay sau `play_ai` với `view.isAi` đọc từ
+     * `games.is_ai` — đó là nguồn sự thật. Set sớm thì khi request bị từ chối
+     * (rate limit, ghép lỗi) banner "Đang chơi với AI" vẫn hiện trong khi người
+     * chơi đang ở ván cũ: màn hình nói dối.
+     */
     socket.send(JSON.stringify({ type: 'play_ai', ruleSet: 'vn', boardSize: 15 }))
   }, [])
 

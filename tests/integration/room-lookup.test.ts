@@ -47,10 +47,11 @@ async function makeGame(roomId: string, overrides: {
   opening?: string
   status?: string
   size?: 15 | 19
+  isAi?: boolean
 } = {}) {
   await ctx.db.query(
-    `INSERT INTO games (room_id, rule_set, opening_rule, board_size, move_log, status, ended_at)
-     VALUES ($1, $2, $3, $6, $4, $5, CASE WHEN $5 IN ('black_win','white_win','draw') THEN now() ELSE NULL END)`,
+    `INSERT INTO games (room_id, rule_set, opening_rule, board_size, move_log, status, is_ai, ended_at)
+     VALUES ($1, $2, $3, $6, $4, $5, $7, CASE WHEN $5 IN ('black_win','white_win','draw') THEN now() ELSE NULL END)`,
     [
       roomId,
       overrides.ruleSet ?? 'vn',
@@ -58,6 +59,7 @@ async function makeGame(roomId: string, overrides: {
       overrides.moveLog ?? '',
       overrides.status ?? 'playing',
       overrides.size ?? 15,
+      overrides.isAi === true,
     ],
   )
 }
@@ -157,5 +159,32 @@ describe('AC4/AC5 — spectator & board size', () => {
     expect(view.kind).toBe('playing')
     if (view.kind !== 'playing') throw new Error('expected playing')
     expect(view.state.moves).toHaveLength(1)
+  })
+})
+
+/**
+ * Hồi quy 2026-12-09 — `is_ai` phải đọc được từ DB thật tới view.
+ *
+ * `createAiGame` tạo phòng `mode='realtime'` y hệt PvP, nên `is_ai` là tín hiệu
+ * DUY NHẤT. Test thuần (`room-view.test.ts`) chỉ kiểm `viewFor` với object tự
+ * dựng — nó không bắt được lỗi SELECT thiếu cột, đúng lớp lỗi đã xảy ra.
+ */
+describe('ván AI — is_ai từ DB tới view', () => {
+  it('games.is_ai=true ⇒ view.playing.isAi=true', async () => {
+    const room = await makeRoom({ code: 919_191 })
+    await makeGame(room.id, { isAi: true, moveLog: 'H08' })
+    const view = await buildRoomView(ctx.db, '919191')
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.isAi).toBe(true)
+  })
+
+  it('games.is_ai=false ⇒ view.playing.isAi=false', async () => {
+    const room = await makeRoom({ code: 929_292 })
+    await makeGame(room.id, { isAi: false, moveLog: 'H08J08' })
+    const view = await buildRoomView(ctx.db, '929292')
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.isAi).toBe(false)
   })
 })

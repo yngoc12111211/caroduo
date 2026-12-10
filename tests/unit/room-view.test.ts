@@ -35,6 +35,7 @@ function game(overrides: Partial<GameInfo> = {}): GameInfo {
     boardSize: 15,
     moveLog: 'H08J08',
     status: 'playing',
+    isAi: false,
     ...overrides,
   }
 }
@@ -126,6 +127,36 @@ describe('AC4 — spectator', () => {
 
   it('room waiting, chưa có game ⇒ waiting (KHÔNG tự join)', () => {
     expect(viewFor(room(), null)).toEqual({ kind: 'waiting', room: room() })
+  })
+})
+
+/**
+ * Hồi quy 2026-12-09 — `isAi` phải có mặt trong `RoomView.playing`.
+ *
+ * `createAiGame` tạo phòng `mode='realtime'` y hệt phòng PvP ⇒ chỉ còn
+ * `games.is_ai` phân biệt được. Thiếu trường này ở view nội bộ thì
+ * `toWireView` không có gì để chuyển tiếp, client không bao giờ biết đang đấu
+ * với AI (banner story 4-5 D3 + `ai_thinking` thành vô nghĩa).
+ */
+describe('ván AI — isAi trong playing view', () => {
+  it('game.isAi=true ⇒ view.isAi=true', () => {
+    const view = viewFor(room(), game({ isAi: true }))
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.isAi).toBe(true)
+  })
+
+  it('game.isAi=false ⇒ view.isAi=false (PvP không bị gắn nhãn AI)', () => {
+    const view = viewFor(room(), game({ isAi: false }))
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.isAi).toBe(false)
+  })
+
+  it('ván AI đã kết thúc ⇒ finished KHÔNG mang isAi (nhãn do trang lịch sử lo)', () => {
+    const view = viewFor(room({ status: 'finished' }), game({ status: 'black_win', isAi: true }))
+    expect(view.kind).toBe('finished')
+    expect(view).not.toHaveProperty('isAi')
   })
 })
 

@@ -115,6 +115,16 @@ describe('AC1 — play_ai', () => {
       if (m.type !== 'matched' || s.type !== 'snapshot') throw new Error('expected matched/snapshot')
       expect(m.color).toBe('black')
       expect(s.view.kind).toBe('playing')
+      /**
+       * Hồi quy 2026-12-09 — `is_ai` phải đi CẢ ĐƯỜNG tới wire.
+       *
+       * Đọc `is_ai` từ DB (dưới) chỉ chứng minh server ghi đúng; nó KHÔNG chứng
+       * minh client biết. `createAiGame` tạo phòng `mode='realtime'` y hệt PvP
+       * nên nếu `isAi` rơi khỏi `toWireView`, trình duyệt không có cách nào phân
+       * biệt — banner "Đang chơi với AI" và `ai_thinking` thành vô nghĩa.
+       */
+      if (s.view.kind !== 'playing') throw new Error('expected playing view')
+      expect(s.view.isAi).toBe(true)
       const { rows } = await ctx.db.query<{ is_ai: boolean }>(
         'SELECT is_ai FROM games ORDER BY started_at DESC LIMIT 1',
       )

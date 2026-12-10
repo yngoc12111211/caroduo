@@ -232,10 +232,20 @@ export async function abandonEmptyGame(db: Db, gameId: string): Promise<boolean>
  * qua từ lâu — đo trên DB thật: **164 phòng realtime quá hạn 30 phút** vẫn giữ
  * mã vĩnh viễn, cộng 12 phòng correspondence.
  *
- * Ván thiếu người chơi thì không ai có thể đi tiếp: nó "trống" đúng nghĩa như
- * phòng `waiting`, nên áp cùng ngưỡng `expires_at` (30 phút). Ván đánh với AI
- * bị LOẠI (`is_ai = false`) — người chơi có thể quay lại sau nhiều ngày; ván đó
- * do `abandonStaleGames` xử lý theo ngưỡng 7 ngày.
+ * Ván thiếu người chơi REALTIME thì không ai có thể đi tiếp: nó "trống" đúng
+ * nghĩa như phòng `waiting`, nên áp cùng ngưỡng `expires_at` (30 phút). Ván đánh
+ * với AI bị LOẠI (`is_ai = false`) — người chơi có thể quay lại sau nhiều ngày;
+ * ván đó do `abandonStaleGames` xử lý theo ngưỡng 7 ngày.
+ *
+ * ── Sửa 2026-12-09: LOẠI `correspondence` khỏi nhánh này ────────────────────
+ * Nhánh `stuck` được thêm 2026-12-03 (sau khi story 5-4 đã chốt D5) và vô tình
+ * áp ngưỡng 30 phút lên CẢ ván đánh theo lượt. Hệ quả: người tạo phòng
+ * correspondence mở link một mình (⇒ `white_player = NULL`), bạn của họ mở link
+ * sau 40 phút ⇒ ván đã thành `abandoned`/`finished`. Vi phạm trực tiếp F-09 AC2
+ * ("mở lại link sau 24 giờ vẫn chơi tiếp"), AC3 (7 ngày) và D5 của story 5-4
+ * ("chỉ không gọi expire trên room có game"). Nhóm này KHÔNG bị mất dấu: nó
+ * vẫn do `abandonStaleGames` dọn, nhưng theo mốc hoạt động thật là
+ * `COALESCE(last_move_at, started_at)` + 7 ngày (`STALE_AFTER_DAYS`).
  *
  * Đánh dấu `abandoned` trước (không ai thắng — không được cộng leaderboard),
  * rồi đóng phòng để nhả mã.
@@ -251,18 +261,24 @@ export async function expireStaleRooms(db: Db, now: Date): Promise<ExpireResult>
     [now],
   )
 
-  // Ván đã tạo nhưng CHƯA từng có đủ 2 người ⇒ cùng ngưỡng 30 phút.
+  // Ván REALTIME đã tạo nhưng CHƯA từng có đủ 2 người ⇒ cùng ngưỡng 30 phút.
+  // `correspondence` bị loại: ván đánh theo lượt sống nhiều ngày (F-09 AC2/AC3),
+  // và người tạo phòng mở link một mình là hành vi BÌNH THƯỜNG ở chế độ đó
+  // (`white_player = NULL` cho tới khi bạn họ mở link). Nhóm này do
+  // `abandonStaleGames` dọn theo `last_move_at` + 7 ngày.
   const stuck = await db.query<{ id: string }>(
-    `UPDATE games
+    `UPDATE games g
         SET status = 'abandoned', ended_at = now()
-      WHERE status = 'playing'
-        AND is_ai = false
-        AND (black_player IS NULL OR white_player IS NULL)
-        AND room_id IN (
-          SELECT id FROM rooms
-           WHERE status = 'playing' AND expires_at < $1
+      WHERE g.status = 'playing'
+        AND g.is_ai = false
+        AND (g.black_player IS NULL OR g.white_player IS NULL)
+        AND g.room_id IN (
+          SELECT r.id FROM rooms r
+           WHERE r.status = 'playing'
+             AND r.mode <> 'correspondence'
+             AND r.expires_at < $1
         )
-      RETURNING id`,
+      RETURNING g.id`,
     [now],
   )
 

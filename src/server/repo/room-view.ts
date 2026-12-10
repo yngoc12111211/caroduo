@@ -28,11 +28,33 @@ export interface GameInfo {
   readonly boardSize: BoardSize
   readonly moveLog: string
   readonly status: string
+  readonly isAi: boolean
 }
 
 export type RoomView =
   | { readonly kind: 'waiting'; readonly room: RoomInfo }
-  | { readonly kind: 'playing'; readonly room: RoomInfo; readonly state: GameState }
+  | {
+      readonly kind: 'playing'
+      readonly room: RoomInfo
+      readonly state: GameState
+      /**
+       * Đối thủ là AI (`games.is_ai`).
+       *
+       * ── Vì sao phải đi tới client (sửa 2026-12-09) ─────────────────────────
+       * `createAiGame` tạo phòng với `mode: 'realtime'` — GIỐNG HỆT phòng PvP,
+       * nên `mode` không phân biệt được. Không có trường này thì client không
+       * cách nào biết đang đấu với AI: `LiveRoom` chỉ bật được cờ `isAi` từ
+       * handler `play_ai` của chính nó, mà handler đó chỉ chạm tới sau
+       * `match_timeout`. Đường chính — `quick-play` → `matched` → `join` — KHÔNG
+       * BAO GIỜ đi qua đó, nên banner "Đang chơi với AI — AI đang suy nghĩ…"
+       * (story 4-5 D3) không hiện và mọi `ai_thinking` server gửi xuống bị bỏ
+       * đi vô ích.
+       *
+       * `is_ai` là boolean, KHÔNG phải UUID ⇒ không vi phạm bất biến
+       * "`roomId` bị cấm, `gameId` được phép".
+       */
+      readonly isAi: boolean
+    }
   | {
       readonly kind: 'finished'
       readonly room: RoomInfo
@@ -81,7 +103,7 @@ export function viewFor(room: RoomInfo | null, game: GameInfo | null): RoomView 
       const state = toGameState(game)
       if (state === 'unsupported_rule') return { kind: 'unsupported_rule', room }
       if (state === 'corrupt_log') return { kind: 'corrupt_log', room }
-      return { kind: 'playing', room, state }
+      return { kind: 'playing', room, state, isAi: game.isAi }
     }
     // Ván đã kết thúc: vẫn dựng state để client hiện bàn cuối + kết quả.
     // Không có state ⇒ người đi nước quyết định không bao giờ thấy mình thắng.

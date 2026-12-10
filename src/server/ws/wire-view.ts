@@ -44,6 +44,8 @@ export type WireRoomView =
       readonly kind: 'playing'
       readonly room: WireRoomInfo
       readonly state: GameState
+      /** `games.is_ai` — xem `RoomView` trong `repo/room-view.ts`. */
+      readonly isAi: boolean
     }
   | {
       readonly kind: 'finished'
@@ -88,7 +90,7 @@ export function toWireView(view: RoomView): WireRoomView {
     case 'waiting':
       return { kind: 'waiting', room: toWireRoom(view.room) }
     case 'playing':
-      return { kind: 'playing', room: toWireRoom(view.room), state: view.state }
+      return { kind: 'playing', room: toWireRoom(view.room), state: view.state, isAi: view.isAi }
     case 'finished':
       return {
         kind: 'finished',

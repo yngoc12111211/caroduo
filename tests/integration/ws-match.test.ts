@@ -157,6 +157,10 @@ describe('AC1 — ghép 2 client', () => {
       expect(sa.view.kind).toBe('playing')
       expect(sb.view.kind).toBe('playing')
       expect(sa.code).toBe(ma.code)
+      // Ván PvP KHÔNG được gắn nhãn AI (ngược lại với ws-ai: `isAi=true`).
+      if (sa.view.kind !== 'playing' || sb.view.kind !== 'playing') throw new Error('expected playing')
+      expect(sa.view.isAi).toBe(false)
+      expect(sb.view.isAi).toBe(false)
     } finally {
       await close(a)
       await close(b)

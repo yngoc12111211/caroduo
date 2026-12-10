@@ -484,7 +484,7 @@ Hai việc trong cùng job:
 
 | Việc | Đụng gì | Vì sao |
 |---|---|---|
-| `expireStaleRooms` | phòng `waiting` quá `expires_at` và **không có ván nào**; **và** phòng `playing` có ván thiếu người chơi (`is_ai = false`) quá `expires_at` | phòng mở ra rồi bỏ đi — xem dưới |
+| `expireStaleRooms` | phòng `waiting` quá `expires_at` và **không có ván nào**; **và** phòng `playing` chế độ **realtime** có ván thiếu người chơi (`is_ai = false`) quá `expires_at` | phòng mở ra rồi bỏ đi — xem dưới |
 | `abandonStaleGames` | ván `playing` quá 7 ngày không hoạt động **mà không có đường kết thúc** (thiếu người chơi, hoặc ván AI) | 108 ván kẹt đo được trên DB thật 2026-12-03 |
 
 **Vì sao `expireStaleRooms` phải đụng cả phòng `playing`:** `joinRoomSeat` đẩy
@@ -494,20 +494,31 @@ không bao giờ chạm tới nó. Đo trên DB thật: **215 phòng quá `expir
 giữ mã**, trong đó 64 là ván thiếu người chơi. Sau khi bổ sung nhánh này, job dọn
 64 phòng ngay lần chạy đầu (`expired: 64`).
 
-Ba nhóm **cố ý không đụng** ở ngưỡng 30 phút (đo được 151 phòng còn lại, đều
+**Sửa 2026-12-09 — nhánh `stuck` từng giết ván correspondence.** Nhánh thêm
+2026-12-03 áp ngưỡng 30 phút lên **mọi** ván thiếu người, kể cả
+`mode='correspondence'`. Ở chế độ đó người tạo phòng mở link một mình rồi chờ bạn
+là hành vi **bình thường**, nên ván bị đánh `abandoned` trước khi người thứ hai
+kịp mở link — trái F-09 AC2 ("mở lại link sau 24 giờ vẫn chơi tiếp"), AC3 (7
+ngày) và D5 của story 5-4. Nhánh `stuck` nay có thêm `AND r.mode <> 'correspondence'`;
+nhóm đó chuyển sang `abandonStaleGames` (mốc `COALESCE(last_move_at, started_at)`
++ 7 ngày) nên **không rò rỉ mã phòng**. Ba test hồi quy trong
+`tests/integration/abandon-stale-games.test.ts` khoá cả hai chiều (30 phút / 24h /
+7 ngày không expire, nhưng 7 ngày không hoạt động thì vẫn dọn).
+
+Các nhóm **cố ý không đụng** ở ngưỡng 30 phút (đo được 151 phòng còn lại, đều
 đúng thiết kế):
 
 | Nhóm | Số phòng | Ai dọn |
 |---|---|---|
 | ván đủ 2 người đang chơi thật | 66 | không ai — cắt giữa ván là mất dữ liệu người chơi |
 | ván AI thiếu Trắng | 46 | `abandonStaleGames` sau 7 ngày (người chơi có thể quay lại) |
-| correspondence đủ 2 người | 39 | không ai — đánh theo lượt, có thể đi chậm nhiều ngày |
+| correspondence (thiếu người **hoặc** đủ 2 người) | 39 | `abandonStaleGames` sau 7 ngày không hoạt động — đánh theo lượt, có thể đi chậm nhiều ngày |
 
 Idempotent: chạy lại lần hai trả `expired: 0` / `abandoned: 0`. Phòng `playing`
 có đủ 2 người chơi thì **không bao giờ** bị cắt giữa ván, kể cả correspondence
 30 ngày — mốc xét của `abandonStaleGames` là `last_move_at` (vừa đi nước là còn
-sống). Integration test: `tests/integration/abandon-stale-games.test.ts` (19 test,
-gồm cả nhánh chống đóng nhầm ván AI và ván đang chơi).
+sống). Integration test: `tests/integration/abandon-stale-games.test.ts` (22 test,
+gồm cả nhánh chống đóng nhầm ván AI, ván đang chơi, và ván correspondence).
 
 **Kiểm chứng alerts:** chạy tay `node scripts/check-alerts.mjs https://caroduo.com`
 phải in `✓ Không có alert` + exit 0. Để thử đường dẫn alert, tạm đổi

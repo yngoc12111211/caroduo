@@ -283,6 +283,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
               initialState={view.state}
               playerColor={playerColor}
               reuseQuickPlaySocket={reuseQuickPlaySocket}
+              initialIsAi={view.isAi}
             />
           )
         ) : (

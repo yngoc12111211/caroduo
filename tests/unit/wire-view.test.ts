@@ -52,7 +52,8 @@ function jsonOf(value: unknown): string {
 describe('toWireView — không rò UUID phòng', () => {
   const cases: ReadonlyArray<readonly [string, RoomView]> = [
     ['waiting', { kind: 'waiting', room }],
-    ['playing', { kind: 'playing', room, state }],
+    ['playing', { kind: 'playing', room, state, isAi: false }],
+    ['playing với AI', { kind: 'playing', room, state, isAi: true }],
     ['finished có state', { kind: 'finished', room, state, gameStatus: 'black_win' }],
     ['finished không state', { kind: 'finished', room, gameStatus: 'black_win' }],
     ['unsupported_rule', { kind: 'unsupported_rule', room }],
@@ -76,7 +77,7 @@ describe('toWireView — không rò UUID phòng', () => {
   })
 
   it('vẫn giữ đủ trường client cần để vẽ bàn', () => {
-    const wire = toWireView({ kind: 'playing', room, state })
+    const wire = toWireView({ kind: 'playing', room, state, isAi: false })
     expect(wire).toEqual({
       kind: 'playing',
       room: {
@@ -88,7 +89,25 @@ describe('toWireView — không rò UUID phòng', () => {
         status: 'playing',
       },
       state,
+      isAi: false,
     })
+  })
+
+  /**
+   * Hồi quy 2026-12-09 — cờ "đang đấu với AI" phải đi qua wire.
+   *
+   * `createAiGame` tạo phòng `mode: 'realtime'` GIỐNG phòng PvP, nên `mode`
+   * không phân biệt được. Trước bản sửa, `games.is_ai` không có mặt trong
+   * `RoomView` lẫn payload ⇒ client luôn coi đối thủ là người: banner "Đang
+   * chơi với AI" không hiện và mọi `ai_thinking` bị bỏ đi vô ích (story 4-5 D3).
+   * Test này khoá cả HAI chiều: `true` tới client, `false` không bị đảo.
+   */
+  it('isAi đi qua wire đúng giá trị (ván AI ⇒ true, PvP ⇒ false)', () => {
+    const ai = toWireView({ kind: 'playing', room, state, isAi: true })
+    expect(ai).toHaveProperty('isAi', true)
+
+    const pvp = toWireView({ kind: 'playing', room, state, isAi: false })
+    expect(pvp).toHaveProperty('isAi', false)
   })
 
   it('cột THÊM vào RoomInfo sau này không tự lọt ra (danh sách tường minh)', () => {
