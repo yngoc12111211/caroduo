@@ -1,12 +1,15 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-02.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-12.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **109 file / 1336 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
-- Docker `app`/`ws` đã rebuild/recreate với code mới; E2E qua Caddy (`https://localhost`, bỏ qua TLS tự ký): `scripts/e2e-pages.mjs` 30/30, `scripts/health-check.mjs` 4/4, `scripts/check-alerts.mjs` exit 0.
-- E2E qua Cloudflare Quick Tunnel (host công khai): `e2e-pages` 30/30, `e2e-play` 34/34, `e2e-realtime` 23/23, `e2e-share-link` 16/16.
+- `pnpm.cmd verify`: **152 file / 1871 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `pnpm e2e:all --full`: **19/21 suite đạt, 272 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
+- Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
+- Diễn tập backup→restore trong container `db`: dump ~1MB, `pg_restore --list` OK, restore vào DB tạm `caroduo_drill` ⇒ **12/12 bảng khớp số row**, có 1 trigger (I6) + 29 index.
+- `check-alerts` trên DB test báo `wcm_drop` (tuần trước 2705 trận do dữ liệu test, tuần này 301) — **đúng logic NFR-O5**, không phải lỗi code.
+- E2E qua Cloudflare Quick Tunnel (host công khai, đo trước đây): `e2e-pages` 30/30, `e2e-play` 34/34, `e2e-realtime` 23/23, `e2e-share-link` 16/16.
 - Git: `main` đang track `origin/main` tại `git@github.com:yngoc12111211/caroduo.git`; đã push đến HEAD hiện tại.
 
 ### Đã đóng trong phiên 2026-12-02
