@@ -9,6 +9,7 @@
 import { useState } from 'react'
 
 import { Board } from '../board/Board'
+import { apiErrorMessage } from '../../shared/api-error-copy'
 import { positionToNotation, type DailyPuzzleView, type DailyStreakView } from '../../shared/daily-puzzle'
 import type { Position } from '../../shared/types'
 
@@ -29,7 +30,8 @@ const card: React.CSSProperties = {
 
 export function DailyPuzzleCard({ puzzle, solved, streak }: DailyPuzzleCardProps) {
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState(false)
+  /** `null` = không lỗi; chuỗi = câu báo cho người chơi. */
+  const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(solved)
   const [currentStreak, setCurrentStreak] = useState(streak.currentStreak)
   const [bestStreak, setBestStreak] = useState(streak.bestStreak)
@@ -37,20 +39,35 @@ export function DailyPuzzleCard({ puzzle, solved, streak }: DailyPuzzleCardProps
   const submit = async (cell: Position): Promise<void> => {
     if (pending || done) return
     setPending(true)
-    setError(false)
+    setError(null)
     try {
       const response = await fetch('/api/daily/solve', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ move: positionToNotation(cell.row, cell.col) }),
       })
-      if (!response.ok) throw new Error('solve failed')
+      if (!response.ok) {
+        /**
+         * Bản cũ ném lỗi chung rồi luôn hiện câu "thử ô khác" — kể cả
+         * khi 401 `missing_player_id` (cookie hết hạn) hay 400 `invalid_json`.
+         * Người chơi thử ô khác mãi mà không bao giờ thành công.
+         *
+         * `wrong_move` là lỗi DUY NHẤT thật sự nghĩa là "thử ô khác".
+         */
+        const body = (await response.json().catch(() => ({}))) as { error?: string }
+        setError(
+          body.error === 'wrong_move'
+            ? 'Chưa đúng. Thử ô khác.'
+            : apiErrorMessage(body.error, 'Chưa gửi được nước. Thử lại.'),
+        )
+        return
+      }
       const view = (await response.json()) as DailyStreakView
       setDone(true)
       setCurrentStreak(view.currentStreak)
       setBestStreak(view.bestStreak)
     } catch {
-      setError(true)
+      setError('Mất kết nối. Thử lại.')
     } finally {
       setPending(false)
     }
@@ -81,9 +98,9 @@ export function DailyPuzzleCard({ puzzle, solved, streak }: DailyPuzzleCardProps
           />
         </div>
       )}
-      {error && (
+      {error !== null && (
         <p role="status" style={{ margin: 0, color: '#a4262c', font: '500 13px/1.4 system-ui, sans-serif' }}>
-          Chưa đúng. Thử ô khác.
+          {error}
         </p>
       )}
       {!done && (

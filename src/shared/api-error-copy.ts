@@ -57,9 +57,27 @@ const REST_ERROR_LABELS: Record<string, string> = {
   cap: 'Hôm nay bạn đã dùng hết lượt xem quảng cáo. Mai quay lại nhé.',
   missing_session: 'Phiên quảng cáo không hợp lệ. Thử lại.',
   ad_not_verified: 'Chưa xác nhận được quảng cáo. Bạn không bị mất lượt.',
+  invalid_ssv: 'Chưa xác nhận được quảng cáo. Bạn không bị mất lượt.',
+  already_done: 'Phiên quảng cáo này đã dùng rồi.',
+  expired: 'Phiên quảng cáo đã hết hạn. Thử lại.',
+  minor: 'Tài khoản của bạn không dùng tính năng quảng cáo.',
   invalid_token: 'Mã nhận thưởng không hợp lệ.',
   token_invalid_or_used: 'Mã nhận thưởng đã dùng hoặc không hợp lệ.',
   not_found: 'Không tìm thấy dữ liệu này.',
+  wrong_move: 'Chưa đúng. Thử ô khác.',
+  player_missing: 'Phiên chơi đã hết. Tải lại trang để tiếp tục.',
+  player_deleted: 'Mã ẩn danh đã được xoá. Tải lại trang để nhận mã mới.',
+
+  // ── SSV (xác nhận quảng cáo thưởng từ Google) ─────────────────────────────
+  // Người chơi không bao giờ thấy mã này (SSV là server-to-server), nhưng giữ
+  // câu ở đây để nếu một ngày nó lọt ra UI thì là tiếng Việt, không phải id.
+  bad_timestamp: 'Mốc thời gian xác nhận không hợp lệ.',
+  stale: 'Xác nhận quảng cáo quá cũ. Thử lại.',
+  bad_amount: 'Số thưởng không hợp lệ.',
+  missing_sig: 'Thiếu chữ ký xác nhận.',
+  disabled: 'Tính năng này đang tắt.',
+  not_finished: 'Ván chưa kết thúc nên chưa có gợi ý.',
+  no_move: 'Ván này chưa có nước nào để gợi ý.',
 
   // ── Đấu lại ───────────────────────────────────────────────────────────────
   no_finished_game: 'Chưa có ván nào kết thúc trong phòng này.',

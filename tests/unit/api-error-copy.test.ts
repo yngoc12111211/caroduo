@@ -52,6 +52,45 @@ function restErrorCodes(): string[] {
     for (const match of source.matchAll(/error:\s*'([a-z][a-z0-9_]*)'/g)) {
       codes.add(match[1] as string)
     }
+    // Hình dạng dự phòng trong chính biểu thức: `error: checked.error ?? 'invalid_ssv'`.
+    for (const match of source.matchAll(/error:\s*[^,\n]*\?\?\s*'([a-z][a-z0-9_]*)'/g)) {
+      codes.add(match[1] as string)
+    }
+  }
+  return [...codes].sort()
+}
+
+/** Mọi `.ts` dưới `src/server`, đệ quy — nơi repo khai mã lỗi động. */
+function serverFiles(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir)) {
+    const full = path.join(dir, entry)
+    if (statSync(full).isDirectory()) out.push(...serverFiles(full))
+    else if (entry.endsWith('.ts')) out.push(full)
+  }
+  return out
+}
+
+/**
+ * Mã lỗi khai trong `src/server/**` — route trả `{ error: outcome.error }` nên
+ * mã thật nằm ở đây, không phải literal trong route.
+ *
+ * Ví dụ: `ad-sessions.ts` trả `already_done` / `expired` / `minor` / `cap`;
+ * `daily-puzzle.ts` trả `wrong_move` / `player_missing`.
+ */
+function serverErrorCodes(): string[] {
+  const codes = new Set<string>()
+  for (const file of serverFiles(path.join(repoRoot, 'src/server'))) {
+    const source = readFileSync(file, 'utf8')
+    for (const match of source.matchAll(/error:\s*'([a-z][a-z0-9_]*)'/g)) {
+      codes.add(match[1] as string)
+    }
+    // Hình dạng `type SolveErrorCode = 'a' | 'b'`.
+    for (const match of source.matchAll(/export type \w*ErrorCode =\s*([^\n]+)/g)) {
+      for (const lit of (match[1] as string).matchAll(/'([a-z][a-z0-9_]*)'/g)) {
+        codes.add(lit[1] as string)
+      }
+    }
   }
   return [...codes].sort()
 }
@@ -164,6 +203,14 @@ describe('apiErrorMessage — mọi mã lỗi REST đều có câu tiếng Việ
     },
   )
 
+  it.each(serverErrorCodes())(
+    'mã server %s (route trả `{ error: outcome.error }`) ⇒ cũng dịch được',
+    (code) => {
+      const fallback = '__FALLBACK__'
+      expect(apiErrorMessage(code, fallback)).not.toBe(fallback)
+    },
+  )
+
   it('mã lạ ⇒ trả fallback của caller, không trả id thô', () => {
     expect(apiErrorMessage('totally_unknown_code', 'Câu dự phòng.')).toBe('Câu dự phòng.')
   })
@@ -182,6 +229,7 @@ describe('apiErrorMessage — mọi mã lỗi REST đều có câu tiếng Việ
       ...restErrorCodes(),
       ...moveErrorCodes(),
       ...rematchErrorCodes(),
+      ...serverErrorCodes(),
     ])
     const orphans = KNOWN_REST_ERROR_CODES.filter((code) => !fromRoutes.has(code))
     expect(orphans).toEqual([])
