@@ -4,10 +4,17 @@
  *   node scripts/e2e-rate-limit.mjs https://domain
  *
  * Kiểm 3 điều:
- *  1. MỘT người spam 105 request ⇒ bị 429 ở khoảng request 101 (lớp người chơi)
+ *  1. MỘT người spam quá quota ⇒ bị 429 ở khoảng request PLAYER_RATE_LIMIT + 1
  *  2. Người KHÁC (cookie riêng) vẫn vào được bình thường (không bị lây)
  *  3. 429 có `Retry-After` + `Cache-Control: no-store`
+ *
+ * ── Ngưỡng lấy từ CODE, không chép tay ─────────────────────────────────────
+ * Bản trước hard-code 108 request / "95..110" / 20 / 21. Đổi
+ * `PLAYER_RATE_LIMIT` hay `ROOM_RATE_LIMIT` thì script vẫn xanh với con số cũ
+ * — tức là kiểm đúng một phiên bản app đã chết. Nay import từ `dist/`, cùng
+ * cách `e2e-daily.mjs` lấy lời giải. Cần `pnpm build:ws` trước khi chạy.
  */
+import { PLAYER_RATE_LIMIT, ROOM_RATE_LIMIT } from '../dist/shared/rate-limit.js'
 
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 
@@ -37,13 +44,13 @@ async function main() {
   const spammer = await newPlayer()
   const innocent = await newPlayer()
 
-  console.log('1. Một người bắn 108 request liên tiếp')
+  console.log(`1. Một người bắn ${PLAYER_RATE_LIMIT + 8} request liên tiếp`)
   let firstBlockedAt = null
   let retryAfter = null
   let cacheControl = null
   let blocked = 0
 
-  for (let i = 1; i <= 108; i += 1) {
+  for (let i = 1; i <= PLAYER_RATE_LIMIT + 8; i += 1) {
     const res = await fetch(`${BASE}/api/rooms?probe=${i}`, {
       headers: { cookie: spammer.cookie },
       redirect: 'manual',
@@ -60,10 +67,10 @@ async function main() {
 
   check(firstBlockedAt !== null, 'bị chặn sau khi vượt quota', `không bị chặn lần nào`)
   if (firstBlockedAt !== null) {
-    // Cho phép 95..110 vì có request do trình duyệt/proxy phát sinh thêm.
+    // Cho phép ±10 vì có request do trình duyệt/proxy phát sinh thêm.
     check(
-      firstBlockedAt >= 95 && firstBlockedAt <= 110,
-      `chặn đúng khoảng quota (lần đầu ở request ${firstBlockedAt}, kỳ vọng ~101)`,
+      firstBlockedAt >= PLAYER_RATE_LIMIT - 5 && firstBlockedAt <= PLAYER_RATE_LIMIT + 10,
+      `chặn đúng khoảng quota (lần đầu ở request ${firstBlockedAt}, kỳ vọng ~${PLAYER_RATE_LIMIT + 1})`,
     )
     check(/^\d+$/.test(retryAfter ?? ''), '429 có Retry-After số giây', retryAfter ?? '(null)')
     check(
@@ -87,17 +94,18 @@ async function main() {
   const anon = await fetch(`${BASE}/join`, { redirect: 'manual' })
   check(anon.status !== 429, 'khách mới vào lần đầu không bị chặn', String(anon.status))
 
-  console.log('\n4. Quota 20/giờ CHỈ áp cho phòng MỜI BẠN (F-20 AC2)')
+  console.log(`\n4. Quota ${ROOM_RATE_LIMIT}/giờ CHỈ áp cho phòng MỜI BẠN (F-20 AC2)`)
   // Hồi quy 2026-12-04: bản sửa đầu áp ngưỡng 20 cho CẢ "Chơi ngay" và "Chơi
   // với AI". Người chơi thật bấm "Chơi ngay" 25 lần/giờ là bình thường, nên
-  // ngưỡng đó chặn đúng tính năng cốt lõi. Nay `invite` giữ 20, còn `ai`/`match`
-  // dùng chung ngưỡng 120. Dưới đây khoá vế thứ nhất trên stack thật.
+  // ngưỡng đó chặn đúng tính năng cốt lõi. Nay `invite` giữ ROOM_RATE_LIMIT,
+  // còn `ai`/`match` dùng chung ngưỡng 120. Dưới đây khoá vế thứ nhất trên
+  // stack thật.
   const host = await newPlayer()
   const body = JSON.stringify({ mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15 })
   let created = 0
   let blockedAt = null
   let blockedBody = null
-  for (let i = 1; i <= 22; i += 1) {
+  for (let i = 1; i <= ROOM_RATE_LIMIT + 2; i += 1) {
     const res = await fetch(`${BASE}/api/rooms`, {
       method: 'POST',
       headers: { cookie: host.cookie, 'content-type': 'application/json' },
@@ -116,16 +124,16 @@ async function main() {
     check(false, `tạo phòng #${i} trả mã lạ`, String(res.status))
     break
   }
-  check(created === 20, `tạo được đúng 20 phòng mời bạn`, `thực tế ${created}`)
-  check(blockedAt === 21, 'phòng thứ 21 bị chặn', String(blockedAt))
+  check(created === ROOM_RATE_LIMIT, `tạo được đúng ${ROOM_RATE_LIMIT} phòng mời bạn`, `thực tế ${created}`)
+  check(blockedAt === ROOM_RATE_LIMIT + 1, `phòng thứ ${ROOM_RATE_LIMIT + 1} bị chặn`, String(blockedAt))
   check(
     blockedBody?.error === 'room_rate_limited',
     'lỗi đúng mã `room_rate_limited`',
     String(blockedBody?.error),
   )
   check(
-    blockedBody?.limit === 20,
-    'body báo đúng ngưỡng 20 (client hiện thông báo đúng)',
+    blockedBody?.limit === ROOM_RATE_LIMIT,
+    `body báo đúng ngưỡng ${ROOM_RATE_LIMIT} (client hiện thông báo đúng)`,
     String(blockedBody?.limit),
   )
 

@@ -150,8 +150,15 @@ async function main() {
 
   // ── Leaderboard + WCM (bug #1: thắng bằng 5 quân đã có, kiểm cho chắc)
   // Bảng xếp hạng là TRANG SSR (`/leaderboard`), không có endpoint JSON riêng.
-  const lbPage = await fetch(`${BASE}/leaderboard`).then((r) => r.text()).catch(() => '')
-  check(lbPage.length > 0, 'trang leaderboard render được')
+  // Phải kiểm STATUS + nội dung, không chỉ `length > 0`: trang lỗi 500 cũng có
+  // body nên `length > 0` là assert luôn đúng.
+  const lbRes = await fetch(`${BASE}/leaderboard`)
+  const lbPage = await lbRes.text().catch(() => '')
+  check(
+    lbRes.status === 200 && lbPage.includes('Xếp hạng tuần'),
+    'trang leaderboard render đúng (200 + tiêu đề)',
+    `HTTP ${lbRes.status}`,
+  )
 
   // ── Mã phòng được tái sử dụng: xóa row không thể qua API, nên kiểm gián tiếp
   // bằng cách tạo nhiều phòng mới và xác nhận không gặp room_code_exhausted.

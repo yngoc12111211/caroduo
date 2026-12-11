@@ -6,9 +6,19 @@
  * có TTL thì lần thứ 4 sẽ bị 429 vĩnh viễn.
  *
  * Script chờ quá TTL (3 phút + đệm) rồi kiểm suất đã về.
+ *
+ * ── Ngưỡng lấy từ CODE, không chép tay ─────────────────────────────────────
+ * Bản trước hard-code "3 stream". Nếu `MAX_STREAMS_PER_PLAYER` bị nâng lên,
+ * script chỉ giữ 3/5 suất ⇒ lần mở kế tiếp đương nhiên 200 ⇒ in
+ * "abort trả suất ngay" và PASS, dù chưa hề ép được 429. Đó là xanh giả:
+ * assert không bao giờ chạm tới nhánh cần kiểm. Nay import từ `dist/` (cần
+ * `pnpm build:ws` trước) và nếu không giữ đủ trần thì báo SKIP thay vì PASS.
  */
+import { MAX_STREAMS_PER_PLAYER, STREAM_MAX_LIFETIME_MS } from '../dist/server/room-events.js'
+
+const TTL_S = Math.round(STREAM_MAX_LIFETIME_MS / 1000)
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
-const WAIT_S = Number(process.argv[3] ?? 200)
+const WAIT_S = Number(process.argv[3] ?? TTL_S + 20)
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const cookieOf = (res) =>
@@ -43,7 +53,7 @@ async function main() {
 
   // Mở đầy trần rồi bỏ mặc (mô phỏng đóng tab trên proxy không lan abort).
   const held = []
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < MAX_STREAMS_PER_PLAYER; i += 1) {
     const r = await open()
     if (r.status === 200) {
       held.push(r)
@@ -57,6 +67,16 @@ async function main() {
   console.log(`  Đang giữ ${held.length} stream, abort (như đóng tab)…`)
   for (const h of held) h.ctrl.abort()
 
+  // Không giữ đủ trần ⇒ lần mở kế tiếp 200 là HIỂN NHIÊN, không chứng minh
+  // abort được lan truyền. Thà SKIP còn hơn PASS sai (runner hiểu `SKIP`).
+  if (held.length !== MAX_STREAMS_PER_PLAYER) {
+    console.log(
+      `\nSKIP — chỉ giữ được ${held.length}/${MAX_STREAMS_PER_PLAYER} stream ` +
+        '(suất còn bị giữ từ lần chạy trước?) ⇒ không ép được 429, không kết luận TTL',
+    )
+    return
+  }
+
   const full = await open()
   console.log(`  Ngay sau abort: HTTP ${full.status} ${full.status === 429 ? '(suất còn bị giữ — đúng với proxy không lan abort)' : ''}`)
   const wasBlocked = full.status === 429
@@ -69,7 +89,7 @@ async function main() {
     return
   }
 
-  console.log(`\n  Chờ ${WAIT_S}s cho TTL (3 phút)…`)
+  console.log(`\n  Chờ ${WAIT_S}s cho TTL (${TTL_S}s)…`)
   const started = Date.now()
   let recovered = null
   while (Date.now() - started < WAIT_S * 1000) {
@@ -105,9 +125,9 @@ async function main() {
   )
   if (recovered !== null) {
     check(recovered <= WAIT_S, `về trong ${WAIT_S}s`, `${recovered}s`)
-    if (recovered < 150) {
+    if (recovered < TTL_S - 10) {
       console.log(
-        `     (về ở ${recovered}s ⇒ HEARTBEAT phát hiện write hỏng, nhanh hơn TTL 180s)`,
+        `     (về ở ${recovered}s ⇒ HEARTBEAT phát hiện write hỏng, nhanh hơn TTL ${TTL_S}s)`,
       )
     } else {
       console.log(`     (về ở ${recovered}s ⇒ TTL là cơ chế bắt được)`)

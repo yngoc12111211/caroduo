@@ -74,12 +74,22 @@ async function main() {
   console.log(raw)
   console.log('')
 
-  const found = raw.match(UUID) ?? []
+  // UUID có thể tới client ở dạng HOA (DB trả thường, nhưng JSON của proxy/…
+  // không bảo đảm). Regex có cờ `i` nên phải hạ chữ thường cả hai vế; bản cũ
+  // so trực tiếp ⇒ lọt UUID viết hoa và báo "SẠCH" sai.
+  const found = (raw.match(UUID) ?? []).map((s) => s.toLowerCase())
   console.log(`UUID tìm thấy trong snapshot: ${found.length === 0 ? '(không có)' : found.join(', ')}`)
 
+  const idA = String(a.id).toLowerCase()
+  const idB = String(b.id).toLowerCase()
   const leaks = []
-  if (found.includes(a.id)) leaks.push('playerId A')
-  if (found.includes(b.id)) leaks.push('playerId B')
+  if (found.includes(idA)) leaks.push('playerId A')
+  if (found.includes(idB)) leaks.push('playerId B')
+  // Quét TÊN KHOÁ nữa: đổi tên trường (vd `room.id` → `roomId`) vẫn là rò,
+  // trong khi 2 dòng dưới chỉ bắt đúng đường dẫn cũ.
+  if (/"roomId"|"playerId"|"room_id"|"player_id"/.test(raw)) {
+    leaks.push('có khoá roomId/playerId trong snapshot')
+  }
   if (snap?.view?.room?.id !== undefined) leaks.push(`view.room.id = ${snap.view.room.id}`)
   if (snap?.view?.state?.id !== undefined) leaks.push(`view.state.id = ${snap.view.state.id}`)
 

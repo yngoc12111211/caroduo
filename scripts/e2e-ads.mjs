@@ -7,7 +7,13 @@
  * ⚠️ `demo` KHÔNG phải quảng cáo thật — chỉ đổi token do server phát để test
  * luồng reward → hint. Production mặc định `none` ⇒ API trả 403, UI ẩn nút.
  * Chưa có doanh thu; AQ3 vẫn chặn network thực.
+ *
+ * ── Cap lấy từ CODE, không chép tay ────────────────────────────────────────
+ * Bản trước hard-code 3 (cap/ngày). Đổi `AD_DAILY_CAP` thì script đỏ oan (hoặc
+ * tệ hơn: vẫn xanh nếu ai đó sửa số theo cả hai nơi nhưng lệch nghĩa). Import
+ * từ `dist/` — cần `pnpm build:ws` trước khi chạy.
  */
+import { AD_DAILY_CAP } from '../dist/shared/ads.js'
 
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 
@@ -58,7 +64,7 @@ async function main() {
   }
 
   assert(status.status === 200 && status.json?.enabled === true, 'provider demo bật', JSON.stringify(status.json))
-  assert(status.json?.remaining === 3, 'cap 3 reward/ngày', `remaining=${status.json?.remaining}`)
+  assert(status.json?.remaining === AD_DAILY_CAP, `cap ${AD_DAILY_CAP} reward/ngày`, `remaining=${status.json?.remaining}`)
 
   // Tạo ván correspondence + chơi xong (5 Đen D8..H8).
   const room = await call(a, 'POST', '/api/rooms', {
@@ -93,7 +99,7 @@ async function main() {
   // Cấp token (giả lập adapter sau khi ad network xác nhận).
   const rewarded = await call(a, 'POST', '/api/ads/reward')
   assert(rewarded.status === 200 && typeof rewarded.json?.token === 'string', 'server cấp token reward')
-  assert(rewarded.json?.remaining === 2, 'cap giảm còn 2', `remaining=${rewarded.json?.remaining}`)
+  assert(rewarded.json?.remaining === AD_DAILY_CAP - 1, 'cap giảm đúng 1 sau khi nhận token', `remaining=${rewarded.json?.remaining}`)
   const token = rewarded.json.token
 
   // Đổi token lấy hint.
@@ -129,10 +135,10 @@ async function main() {
     }).then(async (r) => ({ status: r.status, json: await r.json() }))),
   )
   const after = await call(b, 'GET', '/api/ads/status')
-  assert(after.json?.remaining === before.json?.remaining - 3,
-    '8 request reward đồng thời ⇒ CHỈ phát 3 (cap)', `${before.json?.remaining} → ${after.json?.remaining}`)
-  assert(raced.filter((r) => r.status === 200).length === 3,
-    '3 request thành công, 5 bị 429', raced.map((r) => r.status).join(','))
+  assert(after.json?.remaining === before.json?.remaining - AD_DAILY_CAP,
+    `8 request reward đồng thời ⇒ CHỈ phát ${AD_DAILY_CAP} (cap)`, `${before.json?.remaining} → ${after.json?.remaining}`)
+  assert(raced.filter((r) => r.status === 200).length === AD_DAILY_CAP,
+    `${AD_DAILY_CAP} request thành công, ${8 - AD_DAILY_CAP} bị 429`, raced.map((r) => r.status).join(','))
 
   console.log(`\n${pass} pass / ${fail} fail`)
   if (fail > 0) process.exit(1)

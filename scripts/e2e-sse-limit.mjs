@@ -4,7 +4,17 @@
  * Đây là chỗ dễ sai nhất: nếu `release` không chạy (VD abort không bắn), người
  * chơi mở/đóng 3 lần là vĩnh viễn không mở lại được — hỏng im lặng, chỉ người
  * dùng đó thấy. Script này mở→đóng 10 vòng và kiểm mỗi vòng vẫn mở được.
+ *
+ * ── Ngưỡng lấy từ CODE, không chép tay ─────────────────────────────────────
+ * Bản trước chỉ khẳng định `opened > 0`. Nếu ai nâng `MAX_STREAMS_PER_PLAYER`
+ * lên 10, script vẫn xanh dù trần đã nới gấp ba — đúng kiểu "assert lỏng hơn
+ * hằng số" đã gặp ở các script khác. Nay import thẳng từ `dist/` (cùng cách
+ * `e2e-daily.mjs` lấy lời giải) và đòi ĐÚNG số kết nối mở được.
+ *
+ * Cần `pnpm build:ws` trước khi chạy (giống mọi script import `dist/`).
  */
+import { MAX_STREAMS_PER_PLAYER } from '../dist/server/room-events.js'
+
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -40,7 +50,7 @@ async function main() {
   console.log('1. Mở tới khi bị chặn')
   const controllers = []
   let opened = 0
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < MAX_STREAMS_PER_PLAYER + 2; i += 1) {
     const ctrl = new AbortController()
     const res = await fetch(`${BASE}/api/rooms/${code}/events`, {
       headers: { cookie },
@@ -62,7 +72,11 @@ async function main() {
       break
     }
   }
-  check(opened > 0, `mở được ${opened} kết nối trước khi chặn`)
+  check(
+    opened === MAX_STREAMS_PER_PLAYER,
+    `mở đúng ${MAX_STREAMS_PER_PLAYER} kết nối trước khi chặn`,
+    `thực tế ${opened}`,
+  )
 
   console.log('\n2. Đóng hết rồi mở lại — suất phải được trả')
   for (const c of controllers) c.abort()

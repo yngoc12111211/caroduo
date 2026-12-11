@@ -594,7 +594,7 @@ miễn (fail closed).
 **Kiểm chứng sau khi deploy:**
 
 ```bash
-node scripts/e2e-rate-limit.mjs https://caroduo.com     # 6 assert
+node scripts/e2e-rate-limit.mjs https://caroduo.com     # 2 lớp: player + quota phòng mời
 node scripts/load-200.mjs https://caroduo.com wss://caroduo.com/ws 200
 ```
 

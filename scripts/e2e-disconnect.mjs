@@ -10,8 +10,14 @@
  *
  * Hồi quy bug thứ 4 (2026-11-29): SSR lấy status từ replay board (chỉ có 1
  * nước ⇒ 'playing') thay vì games.status ⇒ người thắng thấy "Ván đã kết thúc".
+ *
+ * ── Grace lấy từ CODE, không chép tay ──────────────────────────────────────
+ * Bản trước hard-code `60000` và `sleep(61_000)`. Đổi `DISCONNECT_GRACE_MS` thì
+ * script đỏ oan dù server vẫn đúng. Import từ `dist/` — cần `pnpm build:ws`.
  */
 import WebSocket from 'ws'
+
+import { DISCONNECT_GRACE_MS } from '../dist/server/repo/disconnects.js'
 
 const BASE = process.argv[2] ?? 'http://localhost:3000'
 const WS = process.argv[3] ?? 'ws://localhost:3001/ws'
@@ -81,7 +87,7 @@ async function main() {
 
   sb1.ws.close()
   await sleep(700)
-  assert(sa1.messages.some((m) => m.type === 'peer_disconnected' && m.graceMs === 60000), 'A nhận peer_disconnected (grace 60s)')
+  assert(sa1.messages.some((m) => m.type === 'peer_disconnected' && m.graceMs === DISCONNECT_GRACE_MS), 'A nhận peer_disconnected (grace đúng hằng số)')
 
   sa1.ws.send(JSON.stringify({ type: 'claim_win' }))
   await sleep(500)
@@ -124,13 +130,14 @@ async function main() {
   sb2.ws.close()
   await sleep(700)
   assert(sa2.messages.some((m) => m.type === 'peer_disconnected'), 'A nhận peer_disconnected (ván 2)')
-  console.log('... chờ 61s grace ...')
-  await sleep(61_000)
+  console.log(`... chờ ${Math.round(DISCONNECT_GRACE_MS / 1000) + 1}s grace ...`)
+  await sleep(DISCONNECT_GRACE_MS + 1_000)
 
   sa2.ws.send(JSON.stringify({ type: 'claim_win' }))
   await sleep(700)
   const over = sa2.messages.find((m) => m.type === 'game_over')
-  assert(over?.winner === claimedColor && over?.reason === 'disconnect', 'nhận thắng sau 60s', JSON.stringify(over))
+  assert(over?.winner === claimedColor && over?.reason === 'disconnect',
+    `nhận thắng sau ${Math.round(DISCONNECT_GRACE_MS / 1000)}s`, JSON.stringify(over))
 
   // Hồi quy: bàn chỉ có 1 nước nhưng SSR vẫn phải hiện "Đen/Trắng thắng"
   const page2 = await (await fetch(`${BASE}/r/${c2}`, { headers: { cookie: a.cookie } })).text()
