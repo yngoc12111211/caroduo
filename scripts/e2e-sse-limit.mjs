@@ -103,21 +103,28 @@ async function main() {
       break
     }
   }
-  if (reopened.length === opened) {
+  /**
+   * Kết quả bước 2 còn dùng ở bước 3: nếu abort ĐÃ trả suất ngay ở đây thì lần
+   * hết suất sau đó là rò rỉ thật, không được phép viện cớ "proxy không lan
+   * abort". Bản trước assert `reopened.length === 0 || reopened.length < opened`
+   * — luôn đúng với mọi `reopened.length` trong [0, opened] ⇒ một assert không
+   * bao giờ đỏ (xanh giả).
+   */
+  const abortReturnsSlot = reopened.length === opened
+  if (abortReturnsSlot) {
     check(true, `mở lại đủ ${opened}/${opened} suất sau khi đóng`)
   } else {
-    check(
-      reopened.length === 0 || reopened.length < opened,
-      `abort không tới server — suất sẽ được trả bởi TTL, không phải rò rỉ vĩnh viễn`,
-      `${reopened.length}/${opened} mở lại ngay`,
+    console.log(
+      `     (abort không tới server — mở lại ngay ${reopened.length}/${opened}; ` +
+        'suất sẽ được trả bởi TTL/heartbeat, không kết luận ở bước này)',
     )
   }
   for (const c of reopened) c.abort()
   await sleep(800)
 
   console.log('\n3. Lặp 5 vòng mở/đóng — không rò rỉ dần')
-  let leaked = false
   let abortedByProxy = false
+  let failedRound = 0
   for (let round = 1; round <= 5; round += 1) {
     const roundCtrl = []
     for (let i = 0; i < opened; i += 1) {
@@ -128,6 +135,7 @@ async function main() {
       })
       if (res.status !== 200) {
         abortedByProxy = true
+        failedRound = round
         await res.body?.cancel().catch(() => {})
         break
       }
@@ -142,7 +150,17 @@ async function main() {
     await sleep(600)
   }
   if (abortedByProxy) {
-    console.log('     (proxy không lan truyền abort — bỏ qua vòng lặp, không kết luận rò rỉ)')
+    /**
+     * Hết suất giữa vòng lặp có HAI nguyên nhân khác hẳn nhau:
+     *   1. Proxy không lan truyền abort ⇒ suất còn bị giữ ⇒ chờ TTL, không phải bug.
+     *   2. Suất ĐÃ được trả ở bước 2 mà vẫn hết ⇒ rò rỉ thật (mở/đóng rò dần).
+     * Bản trước luôn chọn cách giải thích (1) ⇒ giấu bug (2).
+     */
+    if (abortReturnsSlot) {
+      check(false, 'rò rỉ thật: abort đã trả suất ở bước 2 mà vòng lặp vẫn hết', `vòng ${failedRound}`)
+    } else {
+      console.log('     (proxy không lan truyền abort — bỏ qua vòng lặp, không kết luận rò rỉ)')
+    }
   } else {
     check(true, 'vòng 5 vẫn mở được đủ suất (không rò rỉ)')
   }
