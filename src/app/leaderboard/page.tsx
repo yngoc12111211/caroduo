@@ -10,7 +10,8 @@ import Link from 'next/link'
 import { headers } from 'next/headers'
 
 import { getDb } from '../../server/db/pool'
-import { myRank, weeklyTop, displayNameOf } from '../../server/repo/leaderboard'
+import { DisplayNameForm } from '../../client/player/DisplayNameForm'
+import { myRank, weeklyTop } from '../../server/repo/leaderboard'
 import { getDisplayName } from '../../server/repo/names'
 import { PLAYER_HEADER } from '../../server/session'
 import { ogMetadata } from '../../shared/og-meta'
@@ -85,7 +86,15 @@ function rankRow(
 export default async function LeaderboardPage() {
   let top: Awaited<ReturnType<typeof weeklyTop>> = []
   let mine: Awaited<ReturnType<typeof myRank>> = null
-  let myName: string | null = null
+  /**
+   * Tên THÔ (null = chưa đặt), đưa vào ô nhập của `DisplayNameForm`.
+   *
+   * KHÔNG truyền chuỗi đã qua `displayNameOf` ("Người chơi Ẩn danh") vào ô
+   * nhập: người dùng bấm lưu là tên thật biến thành đúng chữ đó, và không còn
+   * cách quay lại ẩn danh. Trước 2026-12-11 trang này chỉ có biến đã qua
+   * `displayNameOf` và không có ô nhập nào — nên lỗi không lộ ra.
+   */
+  let myRawName: string | null = null
 
   const databaseReady = (process.env.DATABASE_URL ?? '') !== ''
   const requestHeaders = await headers()
@@ -94,7 +103,7 @@ export default async function LeaderboardPage() {
     const db = getDb()
     top = await weeklyTop(db, new Date(), 50, playerId)
     mine = await myRank(db, playerId)
-    myName = displayNameOf(await getDisplayName(db, playerId))
+    myRawName = await getDisplayName(db, playerId)
   }
 
   return (
@@ -119,10 +128,22 @@ export default async function LeaderboardPage() {
               {mine.inTop
                 ? 'Bạn đang trong top 50.'
                 : `Cách top 50: ${mine.gapToTop} trận thắng.`}
-              {' · '}Tên hiển thị: {myName ?? 'Người chơi Ẩn danh'}
             </span>
           </section>
         )}
+
+        {/*
+          F-14 AC5 — đặt tên hiển thị. Trước 2026-12-11 khối này KHÔNG tồn tại:
+          route `PATCH /api/player/name` có, repo có, 13 test tích hợp có, nhưng
+          người chơi không có ô nào để gõ tên. Dòng "Tên hiển thị: Người chơi Ẩn
+          danh" chỉ là chữ đọc, không sửa được.
+        */}
+        <section
+          aria-label="Tên hiển thị"
+          style={{ display: 'grid', gap: 8, padding: 12, borderRadius: 12, border: '1px solid #d7ded8', background: '#fff' }}
+        >
+          <DisplayNameForm initialName={myRawName} />
+        </section>
 
         {top.length > 0 ? (
           <section style={{ display: 'grid', gap: 6 }} aria-label="Top 50 tuần">
