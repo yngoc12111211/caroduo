@@ -53,6 +53,10 @@ async function main() {
   // NFR-C1/C4 + F-13 AC5: trang privacy + nút xoá dữ liệu phải hiện trên trang chủ.
   assert(home.includes('/privacy'), 'trang chủ có link Quyền riêng tư')
   assert(home.includes('Xóa dữ liệu của tôi'), 'trang chủ có nút Xóa dữ liệu của tôi')
+  // Nhạc nền mount ở root layout ⇒ phải có trên trang chủ, mặc định TẮT và
+  // nêu trạng thái bằng chữ + aria-pressed (NFR-A5: không chỉ dùng màu/icon).
+  assert(/Nhạc nền: (<!-- -->)?tắt/.test(home), 'nút nhạc nền mặc định tắt trên trang chủ')
+  assert(home.includes('aria-pressed="false"'), 'nút nhạc nền nêu trạng thái cho screen reader')
 
   // 2. Join bằng mã
   const joinPage = await (await fetch(`${BASE}/join`)).text()
@@ -89,6 +93,7 @@ async function main() {
   assert(privacy.includes('caroduo_pid'), '/privacy nêu rõ cookie ẩn danh')
   assert(privacy.includes('Không bán dữ liệu'), '/privacy cam kết không bán dữ liệu')
   assert(privacy.includes('dưới 18 tuổi'), '/privacy nêu chính sách người chưa thành niên')
+  assert(privacy.includes('caroduo_music'), '/privacy công bố khoá localStorage của nhạc nền')
   assert(!uuidPattern.test(privacy), '/privacy KHÔNG lộ UUID')
 
   // 7. Trang hướng dẫn — SSR đủ nội dung, có số liệu đúng, không lộ UUID.

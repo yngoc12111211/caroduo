@@ -4,8 +4,8 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **152 file / 1871 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
-- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `pnpm e2e:all --full`: **19/21 suite đạt, 272 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
+- `pnpm.cmd verify`: **156 file / 1907 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 275 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
 - Diễn tập backup→restore trong container `db`: dump ~1MB, `pg_restore --list` OK, restore vào DB tạm `caroduo_drill` ⇒ **12/12 bảng khớp số row**, có 1 trigger (I6) + 29 index.
 - `check-alerts` trên DB test báo `wcm_drop` (tuần trước 2705 trận do dữ liệu test, tuần này 301) — **đúng logic NFR-O5**, không phải lỗi code.
@@ -57,6 +57,26 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       trang debug có link từ `/rules` ⇒ `noindex, nofollow`. Cả hai trước đây
       không khai `robots`, nên Google index được một trang rỗng / trang debug
       cạnh tranh với nội dung thật.
+
+### Đã đóng trong phiên 2026-12-12
+
+- [x] **Nhạc nền (yêu cầu mới của chủ sản phẩm).** Sinh bằng Web Audio, không
+      file, không bản quyền, **0 KB asset** (`src/client/music/score.ts` = dữ liệu
+      thuần: D pentatonic, 32 bước × 0.42s ≈ 13.4s loop). Lập lịch kiểu
+      lookahead 400ms/1.5s của `engine.ts` để nhịp không lệch khi tab bị throttle.
+      **Mặc định TẮT** — chỉ `start()` sau cú chạm của người dùng (autoplay
+      policy); lựa chọn nhớ trong `localStorage` khoá `caroduo_music` (không phải
+      credential, không gửi server, đã công bố ở `/privacy`). Mount một lần ở
+      `src/app/layout.tsx` nên có mặt ở mọi trang; tab ẩn ⇒ dừng, hiện lại ⇒ phát
+      tiếp; unmount ⇒ `dispose()` đóng `AudioContext`.
+      Nút có **nhãn chữ** + `aria-pressed` + icon `aria-hidden` (NFR-A5: không
+      chỉ dùng màu/icon để truyền tải trạng thái).
+- [x] **Cú chạm đầu tiên vào chính nút nhạc bị listener "gesture đầu tiên" bắt.**
+      Người quay lại (đã lưu `on`) chạm nút ⇒ `pointerdown` khởi động nhạc, rồi
+      `click` đọc state React còn `false` và `start()` lần nữa / hoặc tắt ngay.
+      Nay listener bỏ qua mọi event có `target.closest('[data-music-toggle]')`,
+      và handler click đọc `getEngine().isPlaying()` (trạng thái THẬT) thay vì
+      state. Test khoá cả hai đầu để không đổi tên một bên.
 
 ---
 

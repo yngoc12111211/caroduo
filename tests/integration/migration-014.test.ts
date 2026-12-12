@@ -13,6 +13,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import path from 'node:path'
 import fs from 'node:fs'
+import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 
 import { migrate } from '../../src/server/db/migrate'
@@ -91,8 +92,10 @@ beforeEach(async () => {
   // Apply tới 013 trước, để dựng dữ liệu "trước migration".
   const all = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()
   const upTo013 = all.filter((f) => f < '014')
-  const tmpDir = path.join(repoRoot, '.tmp-migrations-013')
-  fs.mkdirSync(tmpDir, { recursive: true })
+  // Thư mục tạm trong `os.tmpdir()`, KHÔNG trong repo: tên cố định ở repo root
+  // sẽ (a) để lại rác trong `git status` nếu tiến trình bị kill giữa chừng, và
+  // (b) đụng nhau khi hai lượt test chạy song song.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'caroduo-migrations-013-'))
   for (const f of upTo013) {
     fs.copyFileSync(path.join(MIGRATIONS_DIR, f), path.join(tmpDir, f))
   }

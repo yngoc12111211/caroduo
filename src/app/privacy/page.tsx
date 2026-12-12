@@ -72,7 +72,7 @@ export default function PrivacyPage() {
             Quyền riêng tư
           </h1>
           <p style={{ margin: 0, color: '#5c6b61', font: '400 15px/1.5 system-ui, sans-serif' }}>
-            Cập nhật 30/11/2026 — Không đăng ký. Không bán dữ liệu.
+            Cập nhật 12/12/2026 — Không đăng ký. Không bán dữ liệu.
           </p>
         </header>
 
@@ -94,6 +94,11 @@ export default function PrivacyPage() {
           <p style={noteStyle}>
             Chỉ &ldquo;Đen/Trắng&rdquo;, tên hiển thị và các thông tin bạn tự cung cấp được hiện ra. Mã UUID
             của bạn và của đối thủ không bao giờ bị ghi vào HTML công khai.
+          </p>
+          <p style={pStyle}>
+            Trình duyệt còn lưu một lựa chọn nhỏ trong <code>localStorage</code>: bật hay tắt nhạc nền
+            (khoá <code>caroduo_music</code>). Giá trị này chỉ để nhớ ý thích trên máy bạn — không phải
+            định danh, không gửi lên server, và mất khi bạn xoá dữ liệu trang.
           </p>
         </section>
 

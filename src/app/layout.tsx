@@ -1,6 +1,7 @@
 import type { Viewport } from 'next'
 
 import { ErrorReporter } from '../client/errors/ErrorReporter'
+import { MusicToggle } from '../client/music/MusicToggle'
 import { ogMetadata } from '../shared/og-meta'
 
 // Mỗi trang export metadata riêng — đây là fallback cho route chưa khai báo.
@@ -20,6 +21,7 @@ export default function RootLayout({
       <body>
         <ErrorReporter />
         {children}
+        <MusicToggle />
       </body>
     </html>
   )
