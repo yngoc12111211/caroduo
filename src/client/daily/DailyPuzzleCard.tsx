@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { Board } from '../board/Board'
 import { apiErrorMessage } from '../../shared/api-error-copy'
 import { positionToNotation, type DailyPuzzleView, type DailyStreakView } from '../../shared/daily-puzzle'
+import { PLACEMENT_HINT } from '../../shared/placement-hint'
 import type { Position } from '../../shared/types'
 
 export interface DailyPuzzleCardProps {
@@ -105,7 +106,7 @@ export function DailyPuzzleCard({ puzzle, solved, streak }: DailyPuzzleCardProps
       )}
       {!done && (
         <p style={{ margin: 0, color: '#8a948c', font: '400 12px/1.4 system-ui, sans-serif' }}>
-          Chạm vào ô bạn muốn đi · giải đúng để giữ chuỗi ngày.
+          {PLACEMENT_HINT} Giải đúng để giữ chuỗi ngày.
         </p>
       )}
     </section>

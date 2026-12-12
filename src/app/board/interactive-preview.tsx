@@ -13,6 +13,7 @@ import { Board } from '../../client/board/Board'
 import { ResultDialog } from '../../client/board/ResultDialog'
 import { RewardedHint } from '../../client/ads/RewardedHint'
 import { describeResult, nextFirstPlayer } from '../../shared/result-copy'
+import { GUIDE_LABELS } from '../../shared/guide-numbers'
 
 const SIZE = 15
 
@@ -110,7 +111,7 @@ export function InteractivePreview() {
         data-testid="move-count"
         style={{ font: '13px/1.5 system-ui, sans-serif', color: '#6b6152', margin: 0 }}
       >
-        Đã đặt {moves} nước · lượt {turn === 'black' ? 'Đen' : 'Trắng'} · lượt đầu: {firstPlayer === 'black' ? 'Đen' : 'Trắng'} · chuột: 1 click / cảm ứng: chạm 2 lần trong 1,5s
+        Đã đặt {moves} nước · lượt {turn === 'black' ? 'Đen' : 'Trắng'} · lượt đầu: {firstPlayer === 'black' ? 'Đen' : 'Trắng'} · chuột: 1 click / cảm ứng: chạm 2 lần trong {GUIDE_LABELS.doubleTap}
       </p>
       <p data-testid="seen-count" style={{ font: '13px/1.5 system-ui, sans-serif', color: '#6b6152', margin: '4px 0 0' }}>
         Đã xác nhận kết quả: {seen} lần

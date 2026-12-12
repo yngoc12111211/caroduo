@@ -15,6 +15,7 @@ import { notFound } from 'next/navigation'
 import { headers } from 'next/headers'
 import type { Metadata } from 'next'
 import { ogMetadata } from '../../../shared/og-meta'
+import { PLACEMENT_HINT } from '../../../shared/placement-hint'
 
 import { RewardedHint } from '../../../client/ads/RewardedHint'
 import { Board } from '../../../client/board/Board'
@@ -305,7 +306,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
         */}
         {isPlaying && !isCorrespondence ? (
           <p style={{ margin: 0, color: '#5c6b61', font: '400 13px/1.5 system-ui, sans-serif' }}>
-            Điện thoại: chạm 2 lần vào một ô (lần đầu xem trước, lần hai đặt quân).{' '}
+            {PLACEMENT_HINT}{' '}
             <Link href="/how-to-play" style={{ color: '#1f7a3d', fontWeight: 600 }}>
               Cách chơi
             </Link>

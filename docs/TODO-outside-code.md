@@ -4,8 +4,9 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **158 file / 1981 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- `pnpm.cmd verify`: **159 file / 1989 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
 - Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 274 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
+- Kiểm bằng **trình duyệt thật** (in-app browser, 2026-12-12): 9 trang không có console error, không tràn ngang ở 320/360/390 px (đo trong iframe), Lighthouse `/r/<code>` 1.0/1.0/1.0, nút nhạc nền đổi `aria-pressed` + lưu `localStorage=on`, ván AI qua WS chạy thật (đặt H8 → AI trả H6). Cách chạy: Caddy phụ `:8080` (HTTP, không TLS) vì browser từ chối cert tự ký của `https://localhost`.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
 - Diễn tập backup→restore trong container `db`: dump ~1MB, `pg_restore --list` OK, restore vào DB tạm `caroduo_drill` ⇒ **12/12 bảng khớp số row**, có 1 trigger (I6) + 29 index.
 - `check-alerts` trên DB test báo `wcm_drop` (tuần trước 2705 trận do dữ liệu test, tuần này 301) — **đúng logic NFR-O5**, không phải lỗi code.
@@ -77,6 +78,29 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       Nay listener bỏ qua mọi event có `target.closest('[data-music-toggle]')`,
       và handler click đọc `getEngine().isPlaying()` (trạng thái THẬT) thay vì
       state. Test khoá cả hai đầu để không đổi tên một bên.
+- [x] **Câu nhắc "chạm vào ô" ở trang chủ SAI trên điện thoại** (kiểm bằng
+      trình duyệt thật, 2026-12-12). `DailyPuzzleCard` ghi "Chạm vào ô bạn muốn
+      đi", nhưng `placementReducer` coi `pointerType === 'touch'` là hai bước:
+      chạm 1 chỉ hiện **quân mờ**, chạm 2 trong 1,5 giây mới gửi nước đi. Đo
+      trong trang: một lần chạm ⇒ `aria-label` = "ô H8, trống, quân đen mờ, chạm
+      lần nữa để đặt", **0 request** `/api/daily/solve`. Người chơi chạm một lần,
+      không thấy gì xảy ra, tưởng bàn treo — đúng lúc đang giữ chuỗi ngày.
+      Trang phòng có câu nhắc đúng nhưng **viết tay tại chỗ** ⇒ hai bản sao của
+      cùng một luật, đổi `DOUBLE_TAP_MS` là một bên nói số cũ. Nay cả hai đọc
+      `PLACEMENT_HINT` (`src/shared/placement-hint.ts`); số giây lấy từ
+      `GUIDE_LABELS.doubleTap`, mà số đó đã có test parity với `DOUBLE_TAP_MS`.
+      Số liệu + nhãn tách sang `src/shared/guide-numbers.ts` (file nhỏ) để
+      component client không kéo cả trang hướng dẫn (~7 KB chuỗi) vào bundle;
+      `how-to-play.ts` re-export nên không chỗ nào phải sửa đường import.
+      `tests/unit/placement-hint.test.ts` (10 test) render card thật + kiểm
+      trang phòng dùng hằng; đã mutation-check (đổi "2 lần" → "1 lần" ⇒ 2 test
+      đỏ). `scripts/e2e-pages.mjs` trước đây khoá **nguyên văn câu SAI**
+      ("Chạm vào ô bạn muốn đi") nên xanh dù hành vi sai — nay kiểm câu đúng
+      ("chạm 2 lần vào một ô", 46 assert).
+      Còn **bản sao thứ ba** ở trang xem thử `/board`
+      (`src/app/board/interactive-preview.tsx`: "cảm ứng: chạm 2 lần trong
+      1,5s") — đã đổi sang `GUIDE_LABELS.doubleTap` và thêm test cấm viết tay
+      lại `1,5s` (mutation-check: trả lại "1,5s" ⇒ đỏ).
 - [x] **`pnpm preflight` — kiểm `.env` production trước khi build (nền cho B2).**
       `scripts/preflight-deploy.mjs` + 60 test. Chặn đúng bốn lỗi đã gặp thật:
       `PUBLIC_ORIGIN` còn trỏ tunnel; `NEXT_PUBLIC_SITE_URL` ≠ `https://DOMAIN`;

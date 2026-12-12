@@ -47,7 +47,16 @@ async function main() {
   assert(home.includes('Caro chặn 2 đầu'), 'copy USP luật VN trên trang chủ')
   // P1: card bài ngày được SSR, KHÔNG lộ lời giải/moveLog/UUID ra HTML.
   assert(home.includes('Bài caro hôm nay'), 'trang chủ có card bài ngày')
-  assert(home.includes('Chạm vào ô bạn muốn đi'), 'card bài ngày có bàn tương tác')
+  /**
+   * Câu nhắc phải khớp cách chạm THẬT trên điện thoại.
+   *
+   * Bản cũ khoá đúng chuỗi sai "Chạm vào ô bạn muốn đi": `placementReducer`
+   * đòi chạm lần hai trong 1,5 giây mới gửi nước đi, nên một lần chạm chỉ hiện
+   * quân mờ. E2E xanh vì nó kiểm chính câu sai đó — đúng kiểu assert khoá
+   * nguyên văn thay vì khoá hành vi.
+   */
+  assert(home.includes('chạm 2 lần vào một ô'), 'card bài ngày nhắc chạm 2 lần (đúng trên điện thoại)')
+  assert(home.includes('Giải đúng để giữ chuỗi ngày'), 'card bài ngày vẫn nêu mục tiêu giữ chuỗi')
   assert(!/"solution"|"moveLog"|"move_log"/.test(home), 'không lộ lời giải bài ngày')
   assert(!home.includes(a.id), 'dashboard KHÔNG lộ UUID')
   // NFR-C1/C4 + F-13 AC5: trang privacy + nút xoá dữ liệu phải hiện trên trang chủ.

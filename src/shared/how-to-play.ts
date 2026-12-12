@@ -12,7 +12,15 @@
  *
  * `shared/` KHÔNG import `client/`, `server/` hay `core/` (I1/I2) nên ở đây
  * khai báo literal rồi ràng buộc bằng test, cùng pattern với `rule-sheet.ts`.
+ *
+ * Số liệu + nhãn nằm ở `guide-numbers.ts` (file nhỏ) và được re-export ở đây
+ * để component client dùng được con số mà không kéo cả trang hướng dẫn vào
+ * bundle.
  */
+
+import { GUIDE_LABELS, GUIDE_NUMBERS, secondsLabel } from './guide-numbers'
+
+export { GUIDE_LABELS, GUIDE_NUMBERS, secondsLabel }
 
 export interface GuideStep {
   /** Tiêu đề ngắn — hiện đậm trong danh sách. */
@@ -31,47 +39,6 @@ export interface GuideSection {
   /** Liên kết sang trang khác khi mục này chỉ là tóm tắt. */
   readonly link?: { readonly href: string; readonly label: string }
 }
-
-/**
- * Số liệu người chơi nhìn thấy. Test parity khoá chúng với code thật.
- *
- * Đơn vị: `doubleTapMs` = ms, `matchTimeoutSec`/`disconnectGraceSec` = giây,
- * `abandonMin` = phút, `reconnectAttempts` = số lần.
- */
-export const GUIDE_NUMBERS = {
-  doubleTapMs: 1_500,
-  matchTimeoutSec: 15,
-  disconnectGraceSec: 60,
-  abandonMin: 10,
-  reconnectAttempts: 8,
-} as const
-
-/**
- * Định dạng giây theo tiếng Việt: dấu phẩy thập phân (`1,5 giây`, không phải
- * `1.5 giây`). Tách thành hàm để trang và test dùng CÙNG một chuỗi — không có
- * chỗ nào tự nối số với đơn vị rồi lệch nhau.
- */
-export function secondsLabel(ms: number): string {
-  const seconds = ms / 1000
-  const text = Number.isInteger(seconds)
-    ? String(seconds)
-    : seconds.toFixed(1).replace('.', ',')
-  return `${text} giây`
-}
-
-const DOUBLE_TAP_LABEL = secondsLabel(GUIDE_NUMBERS.doubleTapMs)
-
-/**
- * Nhãn hiển thị của MỌI con số trong hướng dẫn. Trang và test cùng đọc từ đây
- * nên không thể lệch nhau kiểu "trang ghi 1.5 giây, test tìm 1,5 giây".
- */
-export const GUIDE_LABELS = {
-  doubleTap: DOUBLE_TAP_LABEL,
-  matchTimeout: secondsLabel(GUIDE_NUMBERS.matchTimeoutSec * 1000),
-  disconnectGrace: secondsLabel(GUIDE_NUMBERS.disconnectGraceSec * 1000),
-  abandon: `${GUIDE_NUMBERS.abandonMin} phút`,
-  reconnect: `${GUIDE_NUMBERS.reconnectAttempts} lần`,
-} as const
 
 export const GUIDE_SECTIONS: ReadonlyArray<GuideSection> = [
   {
@@ -106,8 +73,8 @@ export const GUIDE_SECTIONS: ReadonlyArray<GuideSection> = [
         body: 'Quân mờ hiện ở ô bạn chạm. Đây chưa phải nước đi, đối thủ chưa thấy gì. Chạm ô khác để đổi ý.',
       },
       {
-        title: `Chạm lần 2 trong ${DOUBLE_TAP_LABEL} — đặt quân`,
-        body: `Chạm lại đúng ô đó. Quá ${DOUBLE_TAP_LABEL} thì quân mờ mất và bạn phải chạm lại từ đầu, để tránh đi nhầm khi vuốt bàn.`,
+        title: `Chạm lần 2 trong ${GUIDE_LABELS.doubleTap} — đặt quân`,
+        body: `Chạm lại đúng ô đó. Quá ${GUIDE_LABELS.doubleTap} thì quân mờ mất và bạn phải chạm lại từ đầu, để tránh đi nhầm khi vuốt bàn.`,
       },
       {
         title: 'Máy tính và bút cảm ứng: một lần là đi',
@@ -250,7 +217,7 @@ export const GUIDE_FAQ: ReadonlyArray<GuideFaq> = [
   },
   {
     question: 'Vì sao chạm một lần mà chưa thấy quân?',
-    answer: `Trên điện thoại cần hai lần chạm cùng một ô trong ${DOUBLE_TAP_LABEL}: lần đầu để xem trước, lần hai để đặt. Đây là cách tránh đi nhầm khi vuốt bàn. Trên máy tính chỉ cần một cú click.`,
+    answer: `Trên điện thoại cần hai lần chạm cùng một ô trong ${GUIDE_LABELS.doubleTap}: lần đầu để xem trước, lần hai để đặt. Đây là cách tránh đi nhầm khi vuốt bàn. Trên máy tính chỉ cần một cú click.`,
   },
   {
     question: 'Tôi có 5 quân liền nhau mà không được tính thắng?',
