@@ -22,12 +22,14 @@
  * trả origin đó thay vì Host của request — vì Host do client gửi và có thể bị
  * sửa. Vì vậy tiêu chí đúng không phải "host == host đang gọi", mà là:
  *   - link phải cùng MỘT host ở cả 3 chỗ (nhất quán)
- *   - link phải mở được: không phải host nội bộ (0.0.0.0/localhost khi gọi từ
- *     domain thật)
+ *   - link phải mở được: không phải host nội bộ KHÔNG BAO GIỜ mở được
+ *     (0.0.0.0, `app`, `ws`); và không phải loopback khi target là domain thật
  *   - nếu server KHÔNG cấu hình PUBLIC_ORIGIN thì mới bắt buộc == Host
  *
  * Chỉ dùng `fetch` của Node 22 — không dependency, không đụng DB.
  */
+
+import { createHostGuard } from './lib/host-guard.mjs'
 
 const BASE = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 
@@ -41,17 +43,7 @@ const assert = (cond, name, detail = '') => {
 }
 
 const HOST = new URL(BASE).host
-
-/** Host rác chứng tỏ link sinh từ bind nội bộ chứ không từ host người chơi thấy. */
-function isJunk(url) {
-  let host
-  try {
-    host = new URL(url).host
-  } catch {
-    return true
-  }
-  return host.startsWith('0.0.0.0') || host === 'localhost' || host.startsWith('[::')
-}
+const { isJunk, targetIsLoopback: TARGET_IS_LOOPBACK } = createHostGuard(HOST)
 
 function cookieHeader(res) {
   return (res.headers.getSetCookie?.() ?? []).map((r) => r.split(';')[0]).join('; ')

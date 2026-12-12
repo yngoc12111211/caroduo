@@ -24,6 +24,8 @@
  * bộ, (3) canonical của mỗi trang là đường dẫn CỦA CHÍNH NÓ.
  */
 
+import { createHostGuard } from './lib/host-guard.mjs'
+
 const BASE = (process.argv[2] ?? 'https://localhost').replace(/\/$/, '')
 
 let pass = 0
@@ -40,15 +42,15 @@ const assert = (cond, name, detail = '') => {
 
 const get = async (p) => (await fetch(`${BASE}${p}`)).text()
 
-/** Host mà người chơi không bao giờ thấy: bind nội bộ của Docker/Next. */
-const isJunk = (url) => {
-  try {
-    const host = new URL(url).host
-    return host.startsWith('0.0.0.0') || host === 'localhost' || host.startsWith('[::')
-  } catch {
-    return true
-  }
-}
+/**
+ * Host mà người chơi không bao giờ thấy: bind nội bộ của Docker/Next.
+ *
+ * Luật phụ thuộc TARGET (xem `scripts/lib/host-guard.mjs`): `0.0.0.0` và tên
+ * service Docker luôn sai; `localhost` chỉ sai khi target là domain thật. Bản
+ * cũ coi `localhost` là rác tuyệt đối ⇒ 8 assert đỏ oan ngay khi `.env` dev
+ * được dọn đúng (bỏ `PUBLIC_ORIGIN` trỏ tunnel chết).
+ */
+const { isJunk } = createHostGuard(new URL(BASE).host)
 
 const pages = [
   ['/rules', '/rules'],

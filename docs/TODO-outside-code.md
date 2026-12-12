@@ -4,8 +4,8 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **156 file / 1907 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
-- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 275 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
+- `pnpm.cmd verify`: **158 file / 1981 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 274 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
 - Diễn tập backup→restore trong container `db`: dump ~1MB, `pg_restore --list` OK, restore vào DB tạm `caroduo_drill` ⇒ **12/12 bảng khớp số row**, có 1 trigger (I6) + 29 index.
 - `check-alerts` trên DB test báo `wcm_drop` (tuần trước 2705 trận do dữ liệu test, tuần này 301) — **đúng logic NFR-O5**, không phải lỗi code.
@@ -77,6 +77,25 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       Nay listener bỏ qua mọi event có `target.closest('[data-music-toggle]')`,
       và handler click đọc `getEngine().isPlaying()` (trạng thái THẬT) thay vì
       state. Test khoá cả hai đầu để không đổi tên một bên.
+- [x] **`pnpm preflight` — kiểm `.env` production trước khi build (nền cho B2).**
+      `scripts/preflight-deploy.mjs` + 60 test. Chặn đúng bốn lỗi đã gặp thật:
+      `PUBLIC_ORIGIN` còn trỏ tunnel; `NEXT_PUBLIC_SITE_URL` ≠ `https://DOMAIN`;
+      password trong `DATABASE_URL` ≠ `POSTGRES_PASSWORD` (app chết dù `db`
+      healthy); `COOKIE_HMAC_SECRET` yếu/placeholder/secret dev. Cảnh báo: `www`
+      có DNS nhưng Caddy chỉ phục vụ apex, thiếu `ALERT_WEBHOOK_URL`, cổng
+      80/443 bị chiếm, đĩa < 5 GB. Kiểm DNS A record (và `--expect-ip` để bắt
+      DNS còn cache IP cũ). Nối vào `docs/deploy.md` §2.3 + checklist deploy.
+- [x] **Dev `.env` đang cài sẵn quả mìn: `PUBLIC_ORIGIN` trỏ tunnel đã chết.**
+      Vì có nó, `e2e-share-link` và `e2e-seo-origin` "xanh" chỉ vì link được
+      sinh ra từ một host công khai (tunnel) — gỡ nó ra (đúng việc phải làm) là
+      **11 assert đỏ oan** (3 + 8): hai script đòi link phải là host công khai
+      kể cả khi target là `https://localhost`. Nay luật "host nội bộ" nằm ở
+      **một module dùng chung** `scripts/lib/host-guard.mjs` (+
+      `tests/unit/host-guard.test.ts`): `0.0.0.0`/`[::]`/`app`/`ws`/`db` luôn
+      sai; `localhost` chỉ sai khi target là domain thật. Một chỗ sửa ⇒ hai
+      script không thể lệch nhau nữa. Đã xoá `PUBLIC_ORIGIN` + biến chết
+      `NEXT_PUBLIC_WS_URL` khỏi `.env` dev và build lại image (origin prerender
+      giờ là `https://localhost`, khớp `.env`).
 
 ---
 
@@ -93,6 +112,7 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
 
 - [ ] **B2**: mua domain, trỏ DNS về server (ví dụ Hetzner CX22 Singapore).
 - [ ] Cấu hình Caddy/domain thật theo `docs/deploy.md` (không chỉ dùng `https://localhost`).
+- [ ] Chạy `node scripts/preflight-deploy.mjs --expect-ip <IP-VPS>` trên VPS: **0 lỗi chặn**. (Script đã có; chỉ chờ domain + VPS thật để chạy.)
 - [ ] Triển khai stack Docker Compose theo `docs/deploy.md` (app/ws/caddy/db; jobs nếu dùng WCM theo lịch).
 - [ ] Xác nhận chạy thực tế: health/metrics/robots, HTTPS hợp lệ, OG crawler dùng domain thật (sau khi có domain).
 

@@ -37,6 +37,17 @@ dig +short www.caroduo.com
 Phải ra đúng IP VPS **trước khi** chạy compose. Nếu chưa, Let's Encrypt sẽ fail
 challenge và Caddy retry vô hạn — đây là lỗi phổ biến nhất khi deploy lần đầu.
 
+⚠️ **`www` là bẫy thứ hai.** `Caddyfile.prod` chỉ phục vụ site address trong
+`{$DOMAIN}`, nên nếu bạn tạo bản ghi `www` mà `DOMAIN=caroduo.com` thì người gõ
+`www.caroduo.com` sẽ **lỗi cert** (không phải redirect). Hai cách xử lý, chọn một:
+
+- **Đơn giản nhất:** không tạo bản ghi `www`. Apex là đường vào duy nhất.
+- **Nếu cần `www`:** khai cả hai tên trong `DOMAIN="caroduo.com www.caroduo.com"`
+  (Caddy xin một cert cho cả hai) và thêm redirect 308 về apex.
+
+`pnpm preflight` cảnh báo đúng trường hợp này (`www` có DNS nhưng không nằm
+trong `DOMAIN`).
+
 ### 1.1. Domain miễn phí — dùng được, nhưng có 3 cái bẫy
 
 Không có TLD `.com`/`.vn` nào miễn phí vĩnh viễn. Cái miễn phí là **subdomain**.
@@ -226,6 +237,32 @@ Kiểm chứng (phải in `Đã xoá N reward session hết hạn.`, exit 0):
 ```bash
 docker compose --profile tools run --rm jobs node scripts/purge-ad-sessions.mjs
 ```
+
+### 2.3. Preflight: kiểm `.env` + DNS trước khi build (bắt buộc)
+
+```bash
+pnpm preflight            # = node scripts/preflight-deploy.mjs
+# trên VPS có domain thật:
+node scripts/preflight-deploy.mjs --expect-ip <IP-VPS>
+```
+
+Phải ra `OK — 0 lỗi chặn`. Script chặn đúng bốn lớp lỗi mà mắt người hay bỏ qua
+— cả bốn đều là lỗi ĐÃ GẶP, không phải giả định:
+
+| Lỗi | Hậu quả nếu để lọt |
+|---|---|
+| `PUBLIC_ORIGIN` còn trỏ tunnel cũ | Mọi link mời bạn bè trỏ host đã chết (bug thật 2026-12-02) |
+| `NEXT_PUBLIC_SITE_URL` ≠ `https://DOMAIN` | Canonical/og:url/sitemap trỏ domain khác — trang vẫn 200, Google index nhầm |
+| password trong `DATABASE_URL` ≠ `POSTGRES_PASSWORD` | App chết `password authentication failed` dù container `db` vẫn `healthy` |
+| `COOKIE_HMAC_SECRET` yếu / placeholder / secret dev trong repo | Ai đọc repo cũng giả được cookie người chơi |
+
+Nó cũng cảnh báo (không chặn): `www` có bản ghi A nhưng Caddyfile.prod chỉ phục
+vụ apex ⇒ gõ `www.` sẽ lỗi cert; thiếu `ALERT_WEBHOOK_URL` (mù giám sát
+NFR-O5); cổng 80/443 đang bị tiến trình khác giữ; đĩa còn dưới 5 GB.
+
+Chạy lại **sau mỗi lần sửa `.env`**. `--skip-dns` để kiểm offline; `--expect-ip`
+bắt DNS phải trỏ đúng VPS mới (DNS còn cache IP cũ ⇒ Let's Encrypt challenge vào
+máy khác, Caddy retry vô hạn).
 
 ---
 
@@ -716,9 +753,11 @@ in `4/4 tầng ok`.
 ## Checklist sau mỗi lần deploy
 
 ```bash
+pnpm preflight                                   # .env + DNS, phải 0 lỗi chặn
 node scripts/health-check.mjs https://caroduo.com
 ```
 
+- [ ] `preflight` OK — 0 lỗi chặn
 - [ ] `4/4 tầng ok`
 - [ ] Mở https://caroduo.com trên điện thoại thật, tạo phòng, chơi 3 nước
 - [ ] `docker compose logs --tail=50 app` không có lỗi lặp lại
