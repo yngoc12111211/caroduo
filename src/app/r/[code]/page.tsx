@@ -30,11 +30,12 @@ import { buildRoomView, findFinishedGamePlayers, findGamePlayers, findLastMoveAt
 import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { originFromHeaders } from '../../../shared/public-origin'
+import { describeResult } from '../../../shared/result-copy'
 import { roomLabel } from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
 import type { RulesetId } from '../../../core/rules/types'
 import type { RoomInfo } from '../../../server/repo/room-view'
-import type { BoardSize } from '../../../shared/types'
+import type { BoardSize, Player } from '../../../shared/types'
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params
@@ -159,9 +160,27 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   }
 
   if (view.kind === 'finished') {
-    const finishedPlayers = await findFinishedGamePlayers(getDb(), view.room.id)
-    const isParticipant = viewerId !== null && finishedPlayers !== null &&
-      (viewerId === finishedPlayers.black || viewerId === finishedPlayers.white)
+    const finished = await findFinishedGamePlayers(getDb(), view.room.id)
+    /**
+     * Màu của NGƯỜI XEM — cần cho F-18 AC1 ("thắng/thua/hòa"), không chỉ
+     * "Đen thắng". Trước đây màn hình kết quả nói "Trắng thắng" với cả người
+     * vừa thua ván AI, vì trang chỉ biết kết quả chứ không biết người xem ngồi
+     * ghế nào. Ván AI không có `white_player` nên chỉ khớp được ghế Đen.
+     */
+    const viewerColor: Player | null =
+      viewerId === null || finished === null
+        ? null
+        : finished.black === viewerId
+          ? 'black'
+          : finished.white === viewerId
+            ? 'white'
+            : null
+    const isParticipant = viewerColor !== null
+    /**
+     * Ván solo (người với AI): nút "Đấu lại" tạo ván AI mới trong cùng phòng và
+     * KHÔNG chờ ai — không mở SSE/không đổi bên (xem `RematchButton`).
+     */
+    const isAiGame = finished?.isAi === true
 
     // Hiện BÀN CUỐI, không chỉ banner: người chơi mở lại link sau khi thắng
     // phải thấy thế cờ kết thúc + ô thắng, thay vì một câu "đã kết thúc".
@@ -178,19 +197,27 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
     // nhưng DB đã ghi black_win/white_win. Dùng state.status ở đây sẽ hiện
     // sai "Ván này đã kết thúc" cho người thắng (phát hiện qua E2E disconnect).
     const resultStatus = view.gameStatus ?? finalState?.status
-    const resultText =
-      resultStatus === 'draw'
-        ? 'Ván này hòa.'
-        : resultStatus === 'black_win'
-          ? 'Đen thắng.'
-          : resultStatus === 'white_win'
-            ? 'Trắng thắng.'
-            : 'Ván này đã kết thúc.'
+    /**
+     * Dùng CHUNG `describeResult` với dialog trong ván: một nguồn copy cho
+     * "Bạn thắng/Bạn thua/Hòa" + lý do. Trước đây trang tự dựng câu
+     * "Đen thắng."/"Trắng thắng." nên người thua không biết mình thua.
+     */
+    const resultCopy =
+      resultStatus === 'black_win' || resultStatus === 'white_win' ||
+      resultStatus === 'draw' || resultStatus === 'abandoned'
+        ? describeResult(resultStatus, viewerColor, view.room.ruleSet === 'vn', finalState?.moves.length ?? 0)
+        : null
+    const nextStep = isParticipant
+      ? 'Bấm “Đấu lại” để chơi ván mới ngay, hoặc xem lại từng nước.'
+      : 'Bạn có thể xem lại từng nước hoặc tạo phòng mới.'
+    const bannerText = resultCopy === null
+      ? `Ván này đã kết thúc. ${nextStep}`
+      : `${resultCopy.title} — ${resultCopy.reason}. ${nextStep}`
     return (
       <main style={mainStyle}>
         <div style={cardStyle}>
-          <Banner text={`${resultText} Bạn có thể xem lại từng nước hoặc tạo phòng mới.`} />
-          {isParticipant ? <RematchButton code={view.room.code} /> : null}
+          <Banner text={bannerText} />
+          {isParticipant ? <RematchButton code={view.room.code} ai={isAiGame} /> : null}
           <RewardedHint code={view.room.code} />
           <Board
             state={finalState}

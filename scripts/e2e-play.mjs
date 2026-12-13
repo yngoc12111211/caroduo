@@ -179,7 +179,7 @@ async function main() {
   assert(rPage.status === 200, '/r/<code> trả 200', `HTTP ${rPage.status}`)
   assert(/Xem lại/i.test(rHtml), '/r/<code> có link xem lại')
   // Sau ván, trang phải hiện BÀN CUỐI + kết quả, không chỉ một banner trống.
-  assert(/Đen thắng|Trắng thắng|hòa/i.test(rHtml), '/r/<code> hiện kết quả ván', rHtml.match(/Đen thắng|Trắng thắng|hòa/i)?.[0] ?? 'không thấy')
+  assert(/Bạn thắng|Bạn thua|Đen thắng|Trắng thắng|hòa/i.test(rHtml), '/r/<code> hiện kết quả ván', rHtml.match(/Bạn thắng|Bạn thua|Đen thắng|Trắng thắng|hòa/i)?.[0] ?? 'không thấy')
   assert(/Bàn cuối phòng/.test(rHtml), '/r/<code> render bàn cuối (không phải banner trơn)')
   assert(!rHtml.includes(a.id) && !rHtml.includes(b.id), 'không lộ UUID người chơi trong HTML')
 

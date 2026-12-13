@@ -110,26 +110,40 @@ export async function findGamePlayers(
 
 /**
  * 2 slot của ván kết thúc gần nhất — F-18 AC2: chỉ participant mới thấy nút
- * "Đấu lại". SELECT-only, trả `null` nếu không có ván PvP đã kết thúc.
+ * "Đấu lại".
+ *
+ * ── Vì sao bao gồm cả ván AI (sửa 2026-12-13) ─────────────────────────────
+ * Trước đây hàm lọc `is_ai = false`, nên màn hình kết quả của ván AI không có
+ * nút "Đấu lại" — người chơi solo chỉ còn "Tạo phòng mới" (form 4 lựa chọn).
+ * Ván AI không có `white_player` (Trắng là máy), nên `isAi` được trả riêng để
+ * trang biết đây là ván solo: nút đổi nhãn và không mở SSE chờ đối thủ.
  */
 export async function findFinishedGamePlayers(
   db: Db,
   roomId: string,
-): Promise<{ readonly black: string | null; readonly white: string | null } | null> {
+): Promise<{
+  readonly black: string | null
+  readonly white: string | null
+  readonly isAi: boolean
+} | null> {
   const { rows } = await db.query<{
     black_player: string | null
     white_player: string | null
+    is_ai: boolean
   }>(
-    `SELECT black_player, white_player FROM games
-      WHERE room_id = $1 AND is_ai = false
+    `SELECT black_player, white_player, is_ai FROM games
+      WHERE room_id = $1
         AND status IN ('black_win', 'white_win', 'draw', 'abandoned')
-        AND black_player IS NOT NULL AND white_player IS NOT NULL
+        AND black_player IS NOT NULL
+        AND (is_ai = true OR white_player IS NOT NULL)
       ORDER BY COALESCE(ended_at, started_at) DESC, started_at DESC
       LIMIT 1`,
     [roomId],
   )
   const row = rows[0]
-  return row === undefined ? null : { black: row.black_player, white: row.white_player }
+  return row === undefined
+    ? null
+    : { black: row.black_player, white: row.white_player, isAi: row.is_ai }
 }
 
 /**

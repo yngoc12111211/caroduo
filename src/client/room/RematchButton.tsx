@@ -39,6 +39,12 @@ type Phase = 'idle' | 'busy' | 'done' | 'error'
 
 export interface RematchButtonProps {
   readonly code: string
+  /**
+   * `true` ⇒ ván solo (người với AI). Không có đối thủ để chờ nên KHÔNG mở
+   * SSE/poll: bấm nút là tạo ván AI mới ngay trong cùng phòng. Nhãn cũng khác
+   * vì không có gì để "đổi bên" (AI luôn Trắng, người luôn Đen).
+   */
+  readonly ai?: boolean
 }
 
 /**
@@ -54,7 +60,7 @@ const SSE_SILENCE_LIMIT_MS = 60_000
 /** Poll chậm khi SSE không dùng được — 2 request/phút, không phải 30. */
 const FALLBACK_POLL_MS = 30_000
 
-export function RematchButton({ code }: RematchButtonProps) {
+export function RematchButton({ code, ai = false }: RematchButtonProps) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState('')
   const mounted = useRef(true)
@@ -62,9 +68,13 @@ export function RematchButton({ code }: RematchButtonProps) {
 
   // Đối thủ bấm "Đấu lại" ⇒ server phát sự kiện qua SSE ⇒ tab này tự tải lại.
   // Đang chờ = 0 request (khác hẳn 30 request/phút của bản poll cũ).
+  //
+  // Ván AI: KHÔNG có đối thủ thứ hai ⇒ không có gì để chờ. Mở SSE ở đây chỉ
+  // chiếm một stream (trần 500 toàn hệ thống) cho một sự kiện không bao giờ tới.
   useEffect(() => {
     mounted.current = true
     reloaded.current = false
+    if (ai) return
 
     const reloadOnce = (): void => {
       if (reloaded.current) return
@@ -176,7 +186,7 @@ export function RematchButton({ code }: RematchButtonProps) {
       source?.removeEventListener('recycle', onRecycle)
       source?.close()
     }
-  }, [code])
+  }, [code, ai])
 
   async function rematch(): Promise<void> {
     if (phase === 'busy' || phase === 'done') return
@@ -199,7 +209,9 @@ export function RematchButton({ code }: RematchButtonProps) {
         return
       }
       setPhase('done')
-      setMessage(body.created === true ? 'Ván mới đã tạo — đổi bên đi trước.' : 'Đang vào ván mới…')
+      setMessage(body.created === true
+        ? (ai ? 'Ván mới đã tạo — bạn vẫn đi Đen.' : 'Ván mới đã tạo — đổi bên đi trước.')
+        : 'Đang vào ván mới…')
       window.location.reload()
     } catch {
       if (!mounted.current) return
@@ -210,6 +222,7 @@ export function RematchButton({ code }: RematchButtonProps) {
 
   const label = phase === 'busy' ? 'Đang tạo ván…'
     : phase === 'done' ? 'Ván mới sẵn sàng'
+    : ai ? 'Đấu lại với AI'
     : 'Đấu lại (đổi bên)'
 
   return (

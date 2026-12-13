@@ -10,13 +10,17 @@
  * - Kế thừa rule_set / opening_rule / board_size TỪ DB; KHÔNG tin client.
  * - Đổi màu: black/white của ván mới = hoán vị của ván trước ⇒ người từng
  *   đi sau (Trắng) giờ đi trước (Đen, R7).
- * - Ván AI KHÔNG đấu lại qua endpoint này (PvP-only, dùng AI_EXCLUDED).
+ * - Ván AI: KHÔNG đổi bên được (AI luôn Trắng, người luôn Đen — 4-5 D2), nên
+ *   đấu lại = một ván AI mới trong cùng phòng, người chơi vẫn đi Đen. Trước
+ *   2026-12-13 nhánh này trả `no_finished_game`, nên sau mỗi ván solo người
+ *   chơi chỉ còn đường "Tạo phòng mới" → form 4 lựa chọn. Đó là đường rơi
+ *   chính của sản phẩm (nút "Đánh với AI" ở trang chủ), nên mất nó là mất
+ *   vòng chơi lại rẻ nhất.
  *
  * I3: SQL chỉ ở `server/repo/`. Mọi thao tác ghi nằm trong 1 transaction.
  */
 
 import type { Db } from '../db/types'
-import { AI_EXCLUDED } from './stats'
 import { findActivePlayer } from './players'
 import { currentRoomIdForCode } from './room-lookup'
 
@@ -47,7 +51,9 @@ export type RematchOutcome =
 interface GameRow {
   readonly id: string
   readonly black: string
-  readonly white: string
+  /** `null` khi là ván AI (Trắng không có player row). */
+  readonly white: string | null
+  readonly is_ai: boolean
 }
 
 /**
@@ -105,13 +111,15 @@ export async function createRematch(
     // Swap2 chưa ship ở v1 — replay dựng sai bàn nếu tạo ván mới.
     if (room.opening_rule !== 'none') return { ok: false, error: 'unsupported_opening' }
 
-    // Ván trước: gần nhất đã kết thúc, có đủ 2 người, PvP.
+    // Ván trước: gần nhất đã kết thúc. Bao gồm cả ván AI (`white_player` NULL)
+    // — xem ghi chú đầu file.
     const finished = await tx.query<GameRow>(
-      `SELECT id, black_player AS black, white_player AS white
+      `SELECT id, black_player AS black, white_player AS white, is_ai
          FROM games
-        WHERE room_id = $1 AND ${AI_EXCLUDED}
+        WHERE room_id = $1
           AND status IN ('black_win', 'white_win', 'draw', 'abandoned')
-          AND black_player IS NOT NULL AND white_player IS NOT NULL
+          AND black_player IS NOT NULL
+          AND (is_ai = true OR white_player IS NOT NULL)
         ORDER BY COALESCE(ended_at, started_at) DESC, started_at DESC
         LIMIT 1`,
       [room.id],
@@ -124,6 +132,10 @@ export async function createRematch(
     // Player đã anonymize (NFR-S6) không được tạo ván mới.
     if (await findActivePlayer(tx, playerId) === null) {
       return { ok: false, error: 'not_a_player' }
+    }
+    // Ván AI chỉ tồn tại ở chế độ đánh ngay; nếu không, view sẽ dựng sai bàn.
+    if (previous.is_ai && room.mode !== 'realtime') {
+      return { ok: false, error: 'bad_mode' }
     }
 
     // Đã có ván đang chơi ⇒ đây là retry / người kia vừa bấm ⇒ trả ván đó.
@@ -148,13 +160,24 @@ export async function createRematch(
     // F-18 AC2: đổi bên — người đi sau ở ván trước thành Đen (đi trước) ở ván mới.
     // Dùng VALUES thay vì INSERT..SELECT: dữ liệu đã đọc từ room (đang bị khóa),
     // không cần query lại rooms trong cùng transaction.
-    const inserted = await tx.query<{ id: string }>(
-      `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
-                          board_size, status, started_at, is_ai)
-       VALUES ($1, $2, $3, $4, $5, $6, 'playing', now(), false)
-       RETURNING id`,
-      [room.id, previous.white, previous.black, room.rule_set, room.opening_rule, room.board_size],
-    )
+    //
+    // Ván AI: không có người ở ghế Trắng để hoán vị. Người chơi luôn Đen (4-5
+    // D2) nên ván mới cũng vậy — `white_player = NULL`, `is_ai = true`.
+    const inserted = previous.is_ai
+      ? await tx.query<{ id: string }>(
+          `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
+                              board_size, status, started_at, is_ai)
+           VALUES ($1, $2, NULL, $3, $4, $5, 'playing', now(), true)
+           RETURNING id`,
+          [room.id, previous.black, room.rule_set, room.opening_rule, room.board_size],
+        )
+      : await tx.query<{ id: string }>(
+          `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
+                              board_size, status, started_at, is_ai)
+           VALUES ($1, $2, $3, $4, $5, $6, 'playing', now(), false)
+           RETURNING id`,
+          [room.id, previous.white, previous.black, room.rule_set, room.opening_rule, room.board_size],
+        )
     const gameId = inserted.rows[0]?.id
     if (gameId === undefined) throw new Error('createRematch: INSERT game trả về 0 row')
 

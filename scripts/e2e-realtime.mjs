@@ -160,8 +160,9 @@ async function main() {
   assert(over?.winner === 'black', 'Đen thắng — ván kết thúc', JSON.stringify(over))
 
   // 6. Sau ván: SSR hiện kết quả + bàn cuối
+  //    Người xem là participant (Đen) ⇒ trang nói theo góc nhìn: "Bạn thắng".
   const endPage = await (await fetch(`${BASE}/r/${code}`, { headers: { cookie: a.cookie } })).text()
-  assert(/Đen thắng/.test(endPage), 'trang phòng hiện kết quả')
+  assert(/Bạn thắng|Đen thắng/.test(endPage), 'trang phòng hiện kết quả')
   assert(/Bàn cuối phòng/.test(endPage), 'trang phòng render bàn cuối')
 
   sa.ws.close()

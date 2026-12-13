@@ -140,7 +140,7 @@ async function main() {
 
   // ── Bug #3: phòng phải ĐÓNG, và trang phải hiện kết quả (không phải "hết hạn")
   const endPage = await roomPage(code, a.cookie)
-  check(/Đen thắng/.test(endPage.html), 'trang phòng hiện "Đen thắng"')
+  check(/Bạn thắng|Đen thắng/.test(endPage.html), 'trang phòng hiện kết quả cho participant')
   check(/Bàn cuối phòng/.test(endPage.html), 'trang phòng render bàn cuối')
   check(
     !/đã hết hạn/.test(endPage.html),

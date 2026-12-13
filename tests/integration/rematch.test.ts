@@ -133,10 +133,77 @@ describe('F-18 AC2 — rematch', () => {
     expect(outcome).toEqual({ ok: false, error: 'not_a_player' })
   })
 
-  it('ván AI / swap2 / phòng không có ván xong ⇒ từ chối', async () => {
-    const ai = await makeRoom({ isAi: true })
-    expect(await createRematch(ctx.db, ai.code, A))
-      .toEqual({ ok: false, error: 'no_finished_game' })
+  it('ván AI: đấu lại tạo ván AI MỚI cùng phòng, người chơi vẫn Đen', async () => {
+    /**
+     * Luồng solo là đường rơi chính ("Đánh với AI" ở trang chủ): sau mỗi ván
+     * người chơi phải bấm lại được ngay. Trước 2026-12-13 nhánh này trả
+     * `no_finished_game` ⇒ chỉ còn "Tạo phòng mới" (form 4 lựa chọn).
+     */
+    const { code, roomId, gameId } = await makeRoom({ isAi: true })
+    const outcome = await createRematch(ctx.db, code, A)
+    expect(outcome.ok).toBe(true)
+    if (!outcome.ok) return
+    expect(outcome.result).toMatchObject({ code, created: true })
+
+    const { rows } = await ctx.db.query<{
+      black: string | null
+      white: string | null
+      is_ai: boolean
+      status: string
+      move_count: number
+      move_log: string
+    }>(
+      `SELECT black_player AS black, white_player AS white, is_ai, status,
+              move_count, move_log FROM games WHERE id = $1`,
+      [outcome.result.gameId],
+    )
+    const next = rows[0]
+    // Không hoán vị được: ghế Trắng là máy, không có player row.
+    expect(next).toMatchObject({
+      black: A, white: null, is_ai: true, status: 'playing',
+      move_count: 0, move_log: '',
+    })
+    expect(outcome.result.gameId).not.toBe(gameId)
+
+    // Phòng phải mở lại: ván cũ kết thúc đã đóng phòng (`finished`).
+    const room = await ctx.db.query<{ status: string }>(
+      'SELECT status FROM rooms WHERE id = $1', [roomId],
+    )
+    expect(room.rows[0]?.status).toBe('playing')
+  })
+
+  it('ván AI: bấm 2 lần chỉ có 1 ván mới (idempotent)', async () => {
+    const { code, roomId } = await makeRoom({ isAi: true })
+    const first = await createRematch(ctx.db, code, A)
+    const second = await createRematch(ctx.db, code, A)
+    expect(first.ok && second.ok).toBe(true)
+    if (!first.ok || !second.ok) return
+    expect(second.result.created).toBe(false)
+    expect(second.result.gameId).toBe(first.result.gameId)
+    const { rows } = await ctx.db.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM games WHERE room_id = $1 AND status = 'playing'",
+      [roomId],
+    )
+    expect(rows[0]?.count).toBe(1)
+  })
+
+  it('ván AI: người khác bấm "Đấu lại" bị từ chối', async () => {
+    const { code, roomId } = await makeRoom({ isAi: true })
+    expect(await createRematch(ctx.db, code, C))
+      .toEqual({ ok: false, error: 'not_a_player' })
+    const { rows } = await ctx.db.query<{ count: number }>(
+      'SELECT count(*)::int AS count FROM games WHERE room_id = $1', [roomId],
+    )
+    expect(rows[0]?.count).toBe(1)
+  })
+
+  it('ván AI trong phòng "đánh theo lượt" bị chặn (mode sai)', async () => {
+    const { code } = await makeRoom({ isAi: true, mode: 'correspondence' })
+    expect(await createRematch(ctx.db, code, A))
+      .toEqual({ ok: false, error: 'bad_mode' })
+  })
+
+  it('swap2 / phòng không có ván xong ⇒ từ chối', async () => {
     const swap = await makeRoom({ opening: 'swap2' })
     expect(await createRematch(ctx.db, swap.code, A))
       .toEqual({ ok: false, error: 'unsupported_opening' })

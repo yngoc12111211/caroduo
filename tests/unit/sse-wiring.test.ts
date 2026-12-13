@@ -97,6 +97,27 @@ describe('watchdog phải có HAI ngưỡng', () => {
   })
 })
 
+describe('ván AI: không mở SSE chờ đối thủ', () => {
+  it('effect trả sớm khi `ai`, TRƯỚC khi tạo EventSource', () => {
+    /**
+     * Ván solo không có đối thủ thứ hai để chờ. Mở một stream SSE trên trần
+     * `MAX_STREAMS_TOTAL=500` cho một sự kiện không bao giờ tới là lãng phí;
+     * tệ hơn, watchdog/poll sẽ chạy mãi trên màn hình kết quả của người chơi
+     * một mình. Vị trí tương đối là điều cần khoá — chỉ "có chuỗi if (ai)"
+     * không chứng minh được nó chạy trước `new EventSource`.
+     */
+    const earlyReturn = button.indexOf('if (ai) return')
+    const firstSource = button.indexOf('new EventSource')
+    expect(earlyReturn).toBeGreaterThan(-1)
+    expect(firstSource).toBeGreaterThan(-1)
+    expect(earlyReturn).toBeLessThan(firstSource)
+  })
+
+  it('nhãn nút nói rõ là đấu lại với AI, không phải "đổi bên"', () => {
+    expect(button).toContain('Đấu lại với AI')
+  })
+})
+
 describe('fallback poll phải chạy NGAY lần đầu', () => {
   it('gọi `poll()` trước `setInterval`, không đợi 30s', () => {
     /**

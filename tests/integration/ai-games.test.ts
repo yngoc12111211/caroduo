@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url'
 
 import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
+import { createRoom } from '../../src/server/repo/rooms'
 import {
   commitAiMove,
   createAiGame,
   isAiGame,
 } from '../../src/server/repo/ai-games'
 import { playerStats } from '../../src/server/repo/matches'
-import { buildRoomView } from '../../src/server/repo/room-lookup'
+import { buildRoomView, findFinishedGamePlayers } from '../../src/server/repo/room-lookup'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -97,6 +98,44 @@ describe('commitAiMove — AC6', () => {
       gameId, col: 0, row: 0, boardSize: 15,
       expectedMoveCount: 0, status: 'playing',
     })).toBe(false)
+  })
+})
+
+describe('findFinishedGamePlayers — F-18 AC2 (ván AI)', () => {
+  it('trả về ghế Đen của ván AI đã kết thúc + cờ isAi', async () => {
+    /**
+     * Màn hình kết quả cần biết người xem có phải participant để hiện nút
+     * "Đấu lại". Trước 2026-12-13 hàm này lọc `is_ai = false`, nên ván solo
+     * (đường rơi chính: "Đánh với AI") không bao giờ có nút đấu lại.
+     */
+    const game = await createAiGame(ctx.db, {
+      humanId: HUMAN, ruleSet: 'vn', boardSize: 15,
+      codeGenerator: () => ++seq % 1_000_000,
+    })
+    await ctx.db.query(
+      "UPDATE games SET status = 'black_win', ended_at = now() WHERE id = $1",
+      [game.gameId],
+    )
+    const view = await buildRoomView(ctx.db, game.code)
+    expect(view.kind).toBe('finished')
+    if (view.kind !== 'finished') return
+    const players = await findFinishedGamePlayers(ctx.db, view.room.id)
+    expect(players).toEqual({ black: HUMAN, white: null, isAi: true })
+  })
+
+  it('ván PvP: trả cả hai ghế + isAi=false', async () => {
+    const room = await createRoom(ctx.db, {
+      mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
+      creatorId: HUMAN, codeGenerator: () => ++seq % 1_000_000,
+    })
+    await ctx.db.query(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, board_size,
+                          status, started_at, ended_at, is_ai)
+       VALUES ($1, $2, $3, 'vn', 15, 'black_win', now(), now(), false)`,
+      [room.id, HUMAN, OTHER],
+    )
+    expect(await findFinishedGamePlayers(ctx.db, room.id))
+      .toEqual({ black: HUMAN, white: OTHER, isAi: false })
   })
 })
 

@@ -4,8 +4,8 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **159 file / 1991 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
-- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 274 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
+- `pnpm.cmd verify`: **159 file / 1999 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 275 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Kiểm bằng **trình duyệt thật** (in-app browser, 2026-12-12): 9 trang không có console error, không tràn ngang ở 320/360/390 px (đo trong iframe), Lighthouse `/r/<code>` 1.0/1.0/1.0, nút nhạc nền đổi `aria-pressed` + lưu `localStorage=on`, ván AI qua WS chạy thật (đặt H8 → AI trả H6). Cách chạy: Caddy phụ `:8080` (HTTP, không TLS) vì browser từ chối cert tự ký của `https://localhost`.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
 - Diễn tập backup→restore trong container `db`: dump ~1MB, `pg_restore --list` OK, restore vào DB tạm `caroduo_drill` ⇒ **12/12 bảng khớp số row**, có 1 trigger (I6) + 29 index.
@@ -120,6 +120,32 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       script không thể lệch nhau nữa. Đã xoá `PUBLIC_ORIGIN` + biến chết
       `NEXT_PUBLIC_WS_URL` khỏi `.env` dev và build lại image (origin prerender
       giờ là `https://localhost`, khớp `.env`).
+
+### Đã đóng trong phiên 2026-12-13
+
+- [x] **Ván AI không có nút "Đấu lại" — mất vòng chơi lại rẻ nhất.** Kiểm bằng
+      trình duyệt thật: chơi xong một ván "Đánh với AI", màn hình kết quả chỉ có
+      "Tạo phòng mới" (form 4 lựa chọn) vì `findFinishedGamePlayers` lọc
+      `is_ai = false`, còn `createRematch` trả `no_finished_game` cho ván AI.
+      Trong khi đó đây là **đường rơi chính** của sản phẩm (nút đầu tiên ở trang
+      chủ). Nay:
+      - `findFinishedGamePlayers` trả cả ván AI + cờ `isAi` (ghế Trắng `null`).
+      - `createRematch` nhánh AI tạo ván AI MỚI trong cùng phòng, người chơi vẫn
+        Đen (AI luôn Trắng — 4-5 D2), giữ nguyên rule/opening/board; vẫn chặn
+        phòng `correspondence` và vẫn idempotent.
+      - `RematchButton` có prop `ai`: **không mở SSE/poll** (không có ai để chờ —
+        đừng chiếm 1 stream trong trần 500), nhãn "Đấu lại với AI".
+      Test: +2 integration `findFinishedGamePlayers` (AI + PvP), +4 integration
+      nhánh rematch AI (tạo mới / idempotent / người khác bị chối / mode sai),
+      +2 unit khoá thứ tự `if (ai) return` trước `new EventSource` + nhãn nút.
+- [x] **Màn hình kết quả nói "Trắng thắng" với người vừa thua.** Trang chỉ đọc
+      `games.status` nên với người chơi Đen thua AI vẫn hiện "Trắng thắng", không
+      trả lời được F-18 AC1 ("thắng/thua/hòa"). Nay trang suy màu của NGƯỜI XEM
+      từ 2 ghế DB (`viewerColor`) rồi dùng chung `describeResult` với dialog
+      trong ván ⇒ "Bạn thua — 5 quân liên tiếp — hai đầu không bị chặn · 12 nước
+      đã đi." Khán giả vẫn thấy "Đen/Trắng thắng".
+      Ba script E2E từng khoá **nguyên văn** "Đen thắng" đã sửa thành
+      `Bạn thắng|Đen thắng` (đây là đổi copy có chủ đích, không phải assert hỏng).
 
 ---
 
