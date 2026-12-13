@@ -31,12 +31,18 @@ export interface ResultCopy {
  *
  * `stoneCount` chỉ dùng để nhận diện bàn đầy; v1 có một lý do hòa duy nhất
  * (R5), nhưng truyền vào để sau này tách "hòa thỏa thuận" mà không đổi chữ ký.
+ *
+ * `endReason` (tuỳ chọn) là `games.end_reason` đọc từ DB: `'five'` | `'draw'` |
+ * `'disconnect'` | `null`. Thắng do đối thủ RỜI VÁN mà vẫn nói "5 quân liên
+ * tiếp" là sai sự thật — F-18 AC1 yêu cầu lý do đúng ("đối thủ bỏ"). Các caller
+ * cũ (dialog trong ván dựng từ replay) không có cột này nên bỏ trống được.
  */
 export function describeResult(
   status: GameStatus,
   viewer: Player | null,
   blocksBothEnds: boolean,
   stoneCount: number,
+  endReason?: string | null,
 ): ResultCopy | null {
   switch (status) {
     case 'playing':
@@ -56,9 +62,17 @@ export function describeResult(
             ? 'Bạn thắng'
             : 'Bạn thua'
 
-      const line = blocksBothEnds
-        ? '5 quân liên tiếp — hai đầu không bị chặn'
-        : '5 quân liên tiếp'
+      const disconnectLine =
+        viewer === null
+          ? 'Một bên đã rời ván'
+          : viewer === winner
+            ? 'Đối thủ đã rời ván'
+            : 'Bạn đã rời ván'
+      const line = endReason === 'disconnect'
+        ? disconnectLine
+        : blocksBothEnds
+          ? '5 quân liên tiếp — hai đầu không bị chặn'
+          : '5 quân liên tiếp'
       const boardNote =
         Number.isInteger(stoneCount) && stoneCount > 0
           ? ` · ${stoneCount} nước đã đi`

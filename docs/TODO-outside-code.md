@@ -1,11 +1,11 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-12.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-13.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **159 file / 1999 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
-- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 275 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
+- `pnpm.cmd verify`: **159 file / 2003 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 276 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Kiểm bằng **trình duyệt thật** (in-app browser, 2026-12-12): 9 trang không có console error, không tràn ngang ở 320/360/390 px (đo trong iframe), Lighthouse `/r/<code>` 1.0/1.0/1.0, nút nhạc nền đổi `aria-pressed` + lưu `localStorage=on`, ván AI qua WS chạy thật (đặt H8 → AI trả H6). Cách chạy: Caddy phụ `:8080` (HTTP, không TLS) vì browser từ chối cert tự ký của `https://localhost`.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
 - Diễn tập backup→restore trong container `db`: dump ~1MB, `pg_restore --list` OK, restore vào DB tạm `caroduo_drill` ⇒ **12/12 bảng khớp số row**, có 1 trigger (I6) + 29 index.
@@ -146,6 +146,15 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       đã đi." Khán giả vẫn thấy "Đen/Trắng thắng".
       Ba script E2E từng khoá **nguyên văn** "Đen thắng" đã sửa thành
       `Bạn thắng|Đen thắng` (đây là đổi copy có chủ đích, không phải assert hỏng).
+- [x] **Thắng do đối thủ rời ván bị ghi lý do "5 quân liên tiếp".** Khi màn
+      hình kết quả bắt đầu dùng `describeResult`, nó chỉ có `games.status` nên
+      một ván thắng do disconnect (1–2 nước) vẫn nói "5 quân liên tiếp — hai đầu
+      không bị chặn". F-18 AC1 yêu cầu lý do gồm cả "đối thủ bỏ". Nay
+      `findFinishedGamePlayers` trả thêm `games.end_reason`, `describeResult`
+      nhận tham số thứ 5 (tuỳ chọn — caller cũ không đổi) và chọn câu theo cả
+      người xem: người thắng "Đối thủ đã rời ván", người thua "Bạn đã rời ván",
+      khán giả "Một bên đã rời ván". `e2e-disconnect` thêm 1 assert khoá đúng
+      câu này trên đường wire (11 assert).
 
 ---
 

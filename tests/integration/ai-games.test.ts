@@ -120,22 +120,24 @@ describe('findFinishedGamePlayers — F-18 AC2 (ván AI)', () => {
     expect(view.kind).toBe('finished')
     if (view.kind !== 'finished') return
     const players = await findFinishedGamePlayers(ctx.db, view.room.id)
-    expect(players).toEqual({ black: HUMAN, white: null, isAi: true })
+    expect(players).toEqual({ black: HUMAN, white: null, isAi: true, endReason: null })
   })
 
-  it('ván PvP: trả cả hai ghế + isAi=false', async () => {
+  it('ván PvP: trả cả hai ghế + isAi=false + end_reason', async () => {
     const room = await createRoom(ctx.db, {
       mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
       creatorId: HUMAN, codeGenerator: () => ++seq % 1_000_000,
     })
     await ctx.db.query(
       `INSERT INTO games (room_id, black_player, white_player, rule_set, board_size,
-                          status, started_at, ended_at, is_ai)
-       VALUES ($1, $2, $3, 'vn', 15, 'black_win', now(), now(), false)`,
+                          status, end_reason, started_at, ended_at, is_ai)
+       VALUES ($1, $2, $3, 'vn', 15, 'black_win', 'disconnect', now(), now(), false)`,
       [room.id, HUMAN, OTHER],
     )
+    // `end_reason` phải tới được trang kết quả, nếu không nó nói "5 quân liên
+    // tiếp" cho một ván thắng do đối thủ rời.
     expect(await findFinishedGamePlayers(ctx.db, room.id))
-      .toEqual({ black: HUMAN, white: OTHER, isAi: false })
+      .toEqual({ black: HUMAN, white: OTHER, isAi: false, endReason: 'disconnect' })
   })
 })
 

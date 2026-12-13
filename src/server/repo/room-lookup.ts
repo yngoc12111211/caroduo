@@ -125,13 +125,16 @@ export async function findFinishedGamePlayers(
   readonly black: string | null
   readonly white: string | null
   readonly isAi: boolean
+  /** `games.end_reason` của ván đó — 'five' | 'draw' | 'disconnect' | null. */
+  readonly endReason: string | null
 } | null> {
   const { rows } = await db.query<{
     black_player: string | null
     white_player: string | null
     is_ai: boolean
+    end_reason: string | null
   }>(
-    `SELECT black_player, white_player, is_ai FROM games
+    `SELECT black_player, white_player, is_ai, end_reason FROM games
       WHERE room_id = $1
         AND status IN ('black_win', 'white_win', 'draw', 'abandoned')
         AND black_player IS NOT NULL
@@ -143,7 +146,12 @@ export async function findFinishedGamePlayers(
   const row = rows[0]
   return row === undefined
     ? null
-    : { black: row.black_player, white: row.white_player, isAi: row.is_ai }
+    : {
+        black: row.black_player,
+        white: row.white_player,
+        isAi: row.is_ai,
+        endReason: row.end_reason,
+      }
 }
 
 /**

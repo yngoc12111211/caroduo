@@ -102,6 +102,33 @@ describe('describeResult — AC1, AC2, AC8', () => {
     })
   })
 
+  describe('endReason — lý do thắng phải khớp end_reason', () => {
+    it('disconnect + người xem thắng ⇒ "Đối thủ đã rời ván", không nói 5 quân', () => {
+      const copy = describeResult('black_win', 'black', true, 8, 'disconnect')
+      expect(copy?.title).toBe('Bạn thắng')
+      expect(copy?.reason).toContain('Đối thủ đã rời ván')
+      expect(copy?.reason).not.toContain('5 quân')
+    })
+
+    it('disconnect + người xem THUA ⇒ "Bạn đã rời ván" (không đổ lỗi đối thủ)', () => {
+      const copy = describeResult('black_win', 'white', false, 8, 'disconnect')
+      expect(copy?.title).toBe('Bạn thua')
+      expect(copy?.reason).toContain('Bạn đã rời ván')
+    })
+
+    it('disconnect + spectator ⇒ "Một bên đã rời ván"', () => {
+      const copy = describeResult('white_win', null, true, 8, 'disconnect')
+      expect(copy?.reason).toContain('Một bên đã rời ván')
+    })
+
+    it('five / null ⇒ giữ lý do 5 quân quen thuộc', () => {
+      expect(describeResult('black_win', 'black', true, 9, 'five')?.reason)
+        .toContain('5 quân liên tiếp — hai đầu không bị chặn')
+      expect(describeResult('black_win', 'black', true, 9, null)?.reason)
+        .toContain('5 quân liên tiếp')
+    })
+  })
+
   it('mọi status đều trả về một trong 4 tone hợp lệ hoặc null', () => {
     for (const status of GAME_STATUSES) {
       const copy = describeResult(status, 'black', true, 5)

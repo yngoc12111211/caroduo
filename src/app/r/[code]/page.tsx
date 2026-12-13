@@ -205,7 +205,15 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
     const resultCopy =
       resultStatus === 'black_win' || resultStatus === 'white_win' ||
       resultStatus === 'draw' || resultStatus === 'abandoned'
-        ? describeResult(resultStatus, viewerColor, view.room.ruleSet === 'vn', finalState?.moves.length ?? 0)
+        ? describeResult(
+            resultStatus,
+            viewerColor,
+            view.room.ruleSet === 'vn',
+            finalState?.moves.length ?? 0,
+            // Lý do thật từ DB: thắng do đối thủ rời ván KHÔNG được nói
+            // "5 quân liên tiếp" (F-18 AC1: lý do gồm cả "đối thủ bỏ").
+            finished?.endReason ?? null,
+          )
         : null
     const nextStep = isParticipant
       ? 'Bấm “Đấu lại” để chơi ván mới ngay, hoặc xem lại từng nước.'

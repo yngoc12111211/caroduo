@@ -142,6 +142,9 @@ async function main() {
   // Hồi quy: bàn chỉ có 1 nước nhưng SSR vẫn phải hiện "Đen/Trắng thắng"
   const page2 = await (await fetch(`${BASE}/r/${c2}`, { headers: { cookie: a.cookie } })).text()
   assert(/Bạn thắng|Đen thắng|Trắng thắng/.test(page2), 'SSR hiện đúng kết quả (games.status, không replay board)')
+  // Lý do phải đọc `games.end_reason`, không được suy từ bàn cờ: ván này chỉ có
+  // 1 nước, nói "5 quân liên tiếp" là sai (F-18 AC1: lý do gồm cả "đối thủ bỏ").
+  assert(/Đối thủ đã rời ván/.test(page2), 'lý do là "Đối thủ đã rời ván" (end_reason=disconnect)')
   assert(!page2.includes(a.id) && !page2.includes(b.id), 'không lộ UUID')
 
   sa2.ws.close()
