@@ -37,6 +37,14 @@ class FakeSocket {
   }
 
   send(payload: string): void {
+    /**
+     * Browser THẬT ném `InvalidStateError` khi `send()` lúc CONNECTING (còn
+     * CLOSING/CLOSED thì lặng lẽ bỏ qua). Fake cũ nhận mọi lúc nên che mất lỗi
+     * "socket chưa mở ⇒ send ném ⇒ nuốt luôn reject" (xem quick-play.ts).
+     */
+    if (this.readyState === 0) {
+      throw new Error("InvalidStateError: Failed to execute 'send' on 'WebSocket': Still in CONNECTING state.")
+    }
     this.sent.push(payload)
   }
 
@@ -191,6 +199,28 @@ describe('quickPlay', () => {
     expect(socket?.closed).toBe(true)
     // Server đã gỡ khỏi queue rồi, không được gửi match_cancel thừa.
     expect(socket?.sent.some((raw) => JSON.parse(raw).type === 'match_cancel')).toBe(false)
+    vi.useRealTimers()
+  })
+
+  /**
+   * ── Timer 20s không cứu được đúng lúc cần nhất (sửa 2026-12-13) ───────────
+   * Timer trong launcher là đường thoát cuối khi server im lặng. Nó chỉ hữu
+   * ích khi socket CHƯA mở (proxy không nâng cấp `/ws`, `ws` container chết,
+   * tường lửa chặn): browser ném `InvalidStateError` ở `send()` lúc CONNECTING,
+   * exception đó nuốt luôn `reject()` ⇒ nút kẹt "Đang tìm đối thủ…" vĩnh viễn,
+   * đã thấy thật trong trình duyệt.
+   */
+  it('socket kẹt CONNECTING ⇒ timer 20s vẫn reject + đóng, KHÔNG ném', async () => {
+    vi.useFakeTimers()
+    const promise = qp.quickPlay('match')
+    // Cố tình KHÔNG gọi socket.open(): giống proxy không nâng cấp được.
+    const socket = FakeSocket.instances[0]
+    const assertion = expect(promise).rejects.toThrow('Không tìm thấy đối thủ')
+    // Trước khi sửa: ném ra khỏi callback ⇒ `assertion` treo tới timeout test.
+    vi.advanceTimersByTime(20_000)
+    await assertion
+    expect(socket?.closed).toBe(true)
+    expect(socket?.sent).toEqual([])
     vi.useRealTimers()
   })
 

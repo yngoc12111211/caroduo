@@ -159,7 +159,18 @@ export function quickPlay(mode: QuickPlayMode): Promise<QuickPlayResult> {
       const failed = pending
       pending = null
       detach(entry)
-      socket.send(JSON.stringify({ type: 'match_cancel' }))
+      /**
+       * Timer này là **đường thoát cuối** — chỉ chạy khi server im lặng (F-10
+       * AC3). Nó càng quan trọng đúng lúc socket CHƯA mở: proxy không nâng cấp
+       * được `/ws`, tường lửa chặn, hoặc container `ws` chết trong khi `app`
+       * vẫn sống. Browser ném `InvalidStateError` khi `send()` lúc CONNECTING;
+       * exception đó nuốt luôn `reject()` phía dưới ⇒ nút kẹt "Đang tìm đối
+       * thủ…" vĩnh viễn, không có lối thoát nào ngoài F5 (đã thấy thật trong
+       * trình duyệt 2026-12-13).
+       */
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'match_cancel' }))
+      }
       socket.close()
       failed?.reject(new Error(
         mode === 'match'

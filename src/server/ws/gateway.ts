@@ -17,7 +17,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 
 import { getDb } from '../db/pool'
 import type { Db } from '../db/types'
-import { buildRoomView, findRoomForCode } from '../repo/room-lookup'
+import { buildRoomView, findGamePlayers, findRoomForCode } from '../repo/room-lookup'
 import {
   commitMove,
   findPlayingGameForRoom,
@@ -235,6 +235,48 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   const lastSeen = new Map<WebSocket, number>()
   /** T3/PRD R5 — 1 kết nối WS / playerId. Connection mới thay thế cũ. */
   const playerSockets = new Map<string, WebSocket>()
+  /**
+   * `gameId` → những playerId ĐÃ đóng socket của mình trong ván này (tiến trình
+   * hiện tại).
+   *
+   * ── Vì sao cần (sửa 2026-12-13) ───────────────────────────────────────────
+   * `games.disconnected_player` là MỘT ô: cả hai cùng đóng tab thì người đóng
+   * sau không ghi được. Người đóng TRƯỚC quay lại ⇒ `clearDisconnected` xoá nốt
+   * ô duy nhất ⇒ DB sạch trong khi đối thủ đã biến mất: không "Nhận thắng",
+   * không WCM/leaderboard, `sweepAbandonedGames` không đụng (`disconnected_at`
+   * NULL) ⇒ ván treo `playing` tới `expireStaleRooms` (7 ngày).
+   *
+   * ── Vì sao KHÔNG chỉ dựa `playerSockets.has(peer) === false` ──────────────
+   * Sau restart gateway, KHÔNG ai có socket ⇒ "không có socket" chỉ chứng minh
+   * họ CHƯA kết nối lại, không chứng minh họ đã rời ván (tests/integration/
+   * ws-restart.test.ts AC5). Chỉ đánh dấu khi ta ĐÃ THẤY socket của họ đóng
+   * trong chính tiến trình này ⇒ bằng chứng thật, không suy đoán.
+   */
+  const gonePlayers = new Map<string, Set<string>>()
+  /** Trần RAM: ván bị bỏ đi không bao giờ được dọn bởi chính nó. */
+  const MAX_TRACKED_GONE_GAMES = 500
+
+  /** Ghi nhận "player này đã rời ván" trong tiến trình hiện tại (bounded). */
+  function markGone(gameId: string, playerId: string): void {
+    let players = gonePlayers.get(gameId)
+    if (players === undefined) {
+      if (gonePlayers.size >= MAX_TRACKED_GONE_GAMES) {
+        const oldest = gonePlayers.keys().next().value
+        if (oldest !== undefined) gonePlayers.delete(oldest)
+      }
+      players = new Set()
+      gonePlayers.set(gameId, players)
+    }
+    players.add(playerId)
+  }
+
+  /** Người này quay lại ⇒ bằng chứng "đã rời" của họ hết giá trị. */
+  function clearGone(gameId: string, playerId: string): void {
+    const players = gonePlayers.get(gameId)
+    if (players === undefined) return
+    players.delete(playerId)
+    if (players.size === 0) gonePlayers.delete(gameId)
+  }
 
   /** Gửi `peer_disconnected` tới mọi người trong phòng trừ người vừa rớt. */
   function notifyPeerDisconnected(code: string): void {
@@ -1246,6 +1288,41 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             gameIds.set(message.code, gameId)
             // 5-2 — chính người này quay lại ⇒ xoá dấu rớt của họ.
             await clearDisconnected(deps.db, gameId, playerId)
+            /**
+             * ── Đối thủ ĐÃ rời ván mà chưa ai đánh dấu rớt ─────────────────
+             * `games.disconnected_player` chỉ giữ ĐƯỢC MỘT người. Khi cả hai
+             * cùng đóng tab, người đóng sau không được ghi (ô đã bị người trước
+             * chiếm); nếu người đóng TRƯỚC là người quay lại, `clearDisconnected`
+             * xoá nốt dấu duy nhất ⇒ DB sạch trong khi đối thủ đã biến mất.
+             * Hệ quả đo được trong trình duyệt: mở lại `/r/<mã>` sau khi đối
+             * thủ bỏ đi chỉ thấy ván "đang chơi" — không có "Nhận thắng",
+             * không WCM/leaderboard, sweep 10 phút cũng không đụng vì
+             * `disconnected_at` NULL ⇒ ván treo tới `expireStaleRooms` (7 ngày).
+             *
+             * Chỉ đánh dấu khi `gonePlayers` đã thấy socket của đối thủ đóng
+             * trong tiến trình này. Không dùng "không có socket" làm bằng chứng:
+             * sau restart gateway chưa ai kết nối, đánh dấu khi đó là OAN
+             * (ws-restart.test.ts AC5). Đối thủ quay lại sẽ tự xoá dấu bằng
+             * `clearDisconnected`. Ván AI có `white_player = NULL` ⇒ `peerId`
+             * null; correspondence không có khái niệm rớt mạng ⇒ bỏ qua.
+             */
+            if (view.room.mode !== 'correspondence') {
+              const seats = await findGamePlayers(deps.db, view.room.id)
+              const peerId = seats === null
+                ? null
+                : seats.black === playerId
+                  ? seats.white
+                  : seats.white === playerId
+                    ? seats.black
+                    : null
+              const peerGone = peerId !== null && gonePlayers.get(gameId)?.has(peerId) === true
+              clearGone(gameId, playerId)
+              if (peerGone && peerId !== null) {
+                await markDisconnected(deps.db, gameId, peerId)
+              }
+            } else {
+              clearGone(gameId, playerId)
+            }
             // 5-3 D2/D3 — đối thủ vẫn đang rớt ⇒ báo với grace CÒN LẠI,
             // không reset về 60s (sau restart gateway không có event close nào).
             const state = await getDisconnectState(deps.db, gameId)
@@ -1323,6 +1400,13 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
 
       const roomCode = registry.findCode(socket)
       if (roomCode !== null && registry.detach(roomCode, playerId, socket)) {
+        /**
+         * Đọc `gameIds` TRƯỚC khi dọn cache: người rời CUỐI CÙNG làm phòng rỗng,
+         * và `forgetGameIdIfRoomEmpty` xoá entry ngay dưới đây. Đọc sau thì đúng
+         * người đó không bao giờ được đánh dấu rớt (đã sửa 2026-12-13 cùng nhánh
+         * `join` đánh dấu lại đối thủ vắng mặt).
+         */
+        const gameIdAtClose = gameIds.get(roomCode) ?? null
         // Người chơi rời phòng ⇒ nếu phòng KHÔNG còn ai, cache `gameIds` của mã
         // đó là rác vĩnh viễn (Map theo mã phòng, không bao giờ tự xoá). Phòng
         // còn người thì KHÔNG được xoá — họ vẫn cần `gameId` để đi nước.
@@ -1331,8 +1415,15 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
         // để tránh stale socket/count, nhưng KHÔNG mark disconnected/peer_left
         // vì phiên mới còn sống — client mới sẽ join lại.
         if (!isReplaced) {
-          const gameId = gameIds.get(roomCode) ?? null
+          const gameId = gameIdAtClose
           if (gameId !== null) {
+            /**
+             * Ghi vào `gonePlayers` TRƯỚC (đồng bộ): `markDisconnected` bên dưới
+             * trả `false` khi ô `disconnected_player` đã bị người khác chiếm —
+             * đúng ca "cả hai cùng đóng tab". Không ghi thì người quay lại sau
+             * không có bằng chứng nào để đánh dấu đối thủ (xem `gonePlayers`).
+             */
+            markGone(gameId, playerId)
             // 5-4 D4 — correspondence cho phép đóng tab giữa ván; KHÔNG mark rớt.
             void findRoomForCode(deps.db, roomCode)
               .then((room) => {

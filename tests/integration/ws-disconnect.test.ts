@@ -321,3 +321,62 @@ describe('AC3 — đối thủ quay lại', () => {
     }
   })
 })
+
+/**
+ * ── Cả hai đóng tab (sửa 2026-12-13) ────────────────────────────────────────
+ * `games.disconnected_player` chỉ giữ được MỘT người, nên khi cả hai rời phòng
+ * người đóng SAU không được ghi. Nếu người đóng TRƯỚC quay lại, `clearDisconnected`
+ * xoá nốt dấu duy nhất ⇒ DB sạch trong khi đối thủ đã biến mất: không
+ * "Nhận thắng", không WCM/leaderboard, sweep 10 phút không đụng
+ * (`disconnected_at` NULL) ⇒ ván treo `playing` tới hạn 7 ngày.
+ *
+ * Đã thấy thật trong trình duyệt: mở lại `/r/<mã>` sau khi đối thủ bỏ đi chỉ
+ * hiện ván "đang chơi". Test khoá: người quay lại phải nhận `peer_disconnected`
+ * và claim được sau grace.
+ */
+describe('AC1b — cả hai rời phòng rồi một người quay lại', () => {
+  it('đối thủ vắng mặt vẫn được đánh dấu ⇒ người quay lại claim được', async () => {
+    const a = await connect(A)
+    const b = await connect(B)
+    try {
+      await join(a)
+      await join(b)
+
+      // A rời trước (phòng còn B) ⇒ A bị đánh dấu.
+      const aGone = waitFor(b, 'peer_disconnected')
+      await close(a)
+      await aGone
+
+      // B rời sau ⇒ phòng RỖNG. Ô `disconnected_player` đã bị A chiếm.
+      await close(b)
+
+      // A quay lại: dấu của chính A bị xoá, nhưng B vẫn vắng ⇒ phải đánh dấu B.
+      const back = await connect(A)
+      try {
+        const disconnected = waitFor(back, 'peer_disconnected')
+        await join(back)
+        const message = await disconnected
+        // Grace CÒN LẠI (5-3 D3), không phải grace đầy: B rớt trước đó một nhịp
+        // nên giá trị nhận được nhỏ hơn hoặc bằng GRACE_MS.
+        expect(message.graceMs).toBeGreaterThan(0)
+        expect(message.graceMs).toBeLessThanOrEqual(GRACE_MS)
+
+        const state = await ctx.db.query<{ disconnected_player: string | null }>(
+          'SELECT disconnected_player FROM games LIMIT 1',
+        )
+        expect(state.rows[0]?.disconnected_player).toBe(B)
+
+        // Và claim được thật sau grace — không chỉ có banner.
+        await backdate(GRACE_MS + 500)
+        const over = waitFor(back, 'game_over')
+        send(back, { type: 'claim_win' })
+        expect((await over).winner).toBe('black')
+      } finally {
+        await close(back)
+      }
+    } finally {
+      await close(a)
+      await close(b)
+    }
+  })
+})
