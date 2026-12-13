@@ -155,6 +155,27 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       người xem: người thắng "Đối thủ đã rời ván", người thua "Bạn đã rời ván",
       khán giả "Một bên đã rời ván". `e2e-disconnect` thêm 1 assert khoá đúng
       câu này trên đường wire (11 assert).
+- [x] **Nút "Đang tìm đối thủ…" kẹt vĩnh viễn khi socket còn CONNECTING.**
+      `quick-play.ts` gọi `socket.send('match_cancel')` sau 20s mà không kiểm
+      `readyState`; trình duyệt thật ném `InvalidStateError` **đồng bộ** ⇒ nó
+      nuốt luôn `reject()` trong `try` ⇒ UI không bao giờ thoát. Nay chỉ `send()`
+      khi `OPEN`; fake socket trong unit test cũng ném lỗi khi CONNECTING (fake cũ
+      nhận mọi lúc nên CHE bug). Kiểm lại bằng trình duyệt: hết 20s UI tự về
+      "Không tìm thấy đối thủ…", 0 lỗi console.
+- [x] **Cả hai cùng đóng tab ⇒ người quay lại KHÔNG "Nhận thắng" được, ván treo.**
+      `games.disconnected_player` là MỘT ô: người đóng sau không ghi được; nếu
+      người đóng TRƯỚC quay lại, `clearDisconnected` xoá nốt ô duy nhất ⇒ DB
+      sạch trong khi đối thủ đã biến mất (không WCM/leaderboard, sweep 10 phút
+      không đụng vì `disconnected_at` NULL, ván treo tới `expireStaleRooms` 7
+      ngày). Nay gateway giữ `gonePlayers` (gameId → playerId đã đóng socket
+      trong tiến trình này, trần 500) và đánh dấu lại đối thủ lúc `join`. Cố ý
+      KHÔNG dùng "không có socket" làm bằng chứng — sau restart gateway chưa ai
+      kết nối, làm vậy sẽ đánh dấu oan (ws-restart AC5 đỏ khi thử cách đó).
+      Kiểm bằng trình duyệt: 2 người ghép trận, cả hai đóng, mở lại `/r/<mã>` ⇒
+      banner "Đối thủ mất kết nối" → sau 60s "Nhận thắng" → kết quả
+      "Bạn thắng — Đối thủ đã rời ván", `games.status=white_win`,
+      `end_reason=disconnect`, `ledger_recorded_at` đã ghi. Test: +1 integration
+      AC1b (mutation-check: bỏ nhánh đánh dấu là đỏ).
 
 ---
 
