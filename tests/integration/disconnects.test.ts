@@ -185,6 +185,31 @@ describe('sweepAbandonedGames — AC4', () => {
     expect(outcomes).toEqual([{ gameId, winner: 'white' }])
   })
 
+  /**
+   * Hồi quy 2026-12-15: phòng `109386` trên DB thật có `white_player NULL`,
+   * `move_count=0` (người tạo mở link một mình rồi đóng tab) vẫn bị sweep xử
+   * `white_win` + `end_reason=disconnect` ⇒ người chơi nhận một ván THUA cho
+   * ván chưa từng có đối thủ, leaderboard/WCM bị cộng oan.
+   */
+  it('ván chỉ có MỘT ghế: người duy nhất rớt quá 10 phút ⇒ KHÔNG xử thắng cho ghế trống', async () => {
+    const { rows } = await ctx.db.query<{ id: string }>(
+      `INSERT INTO games (black_player, white_player, rule_set, board_size, status, started_at)
+       VALUES ($1, NULL, 'vn', 15, 'playing', now()) RETURNING id`,
+      [A],
+    )
+    const soloId = rows[0]?.id
+    if (soloId === undefined) throw new Error('seed solo game failed')
+
+    expect(await markDisconnected(ctx.db, soloId, A)).toBe(true)
+    await backdateDisconnect(soloId, DISCONNECT_ABANDON_MS + 60_000)
+
+    expect(await sweepAbandonedGames(ctx.db)).toEqual([])
+    const after = await ctx.db.query<{ status: string; end_reason: string | null }>(
+      'SELECT status, end_reason FROM games WHERE id = $1', [soloId],
+    )
+    expect(after.rows[0]).toEqual({ status: 'playing', end_reason: null })
+  })
+
   it('không đụng ván AI', async () => {
     const aiGame = await seedGame({ isAi: true })
     // Ghi trực tiếp vì markDisconnected từ chối ván AI.

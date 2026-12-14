@@ -1,10 +1,10 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-13.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-15.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **159 file / 2003 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- `pnpm.cmd verify`: **160 file / 2014 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
 - Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 276 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Kiểm bằng **trình duyệt thật** (in-app browser, 2026-12-12): 9 trang không có console error, không tràn ngang ở 320/360/390 px (đo trong iframe), Lighthouse `/r/<code>` 1.0/1.0/1.0, nút nhạc nền đổi `aria-pressed` + lưu `localStorage=on`, ván AI qua WS chạy thật (đặt H8 → AI trả H6). Cách chạy: Caddy phụ `:8080` (HTTP, không TLS) vì browser từ chối cert tự ký của `https://localhost`.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
@@ -209,6 +209,47 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       - Kết thúc ván PvP ghi đủ: `games(status, end_reason=five, ledger)`,
         `leaderboard_weekly` (1 thắng/1 ván cho người thắng), `wcm_daily` +1,
         `rooms.status=finished`.
+
+### Đã đóng trong phiên 2026-12-15
+
+- [x] **Ván mới có MỘT người bị xử thắng cho ghế TRỐNG (người chơi nhận một
+      ván THUA oan).** Đo trên DB thật bằng trình duyệt: tạo phòng realtime, mở
+      link một mình (chưa ai join), rồi đóng tab ⇒ 10 phút sau ván thành
+      `white_win` + `end_reason=disconnect` trong khi `white_player IS NULL` và
+      `move_count=0`. Hệ quả: `/history` ghi "Thua", `leaderboard_weekly` của
+      người chơi bị cộng 1 ván (thua), `wcm_daily` +1 — tất cả cho một ván chưa
+      từng có đối thủ. Nguyên nhân: `sweepAbandonedGames` chỉ lọc
+      `disconnected_at`, rồi tính "người còn lại thắng" kể cả khi ghế kia rỗng.
+      Nay sweep chỉ đụng ván **đủ 2 ghế** (`black_player`/`white_player` NOT
+      NULL, guard cả SELECT và UPDATE); ván thiếu ghế thuộc nhóm "kẹt" do
+      `abandonStaleGames` dọn sau 7 ngày (`abandoned` — không ai thắng), đúng
+      chủ đích đã ghi trong `rooms.ts`.
+      Test: +1 integration "ván chỉ có MỘT ghế … KHÔNG xử thắng cho ghế trống"
+      (mutation-check: gỡ cả 2 guard là đỏ). Kiểm lại trên image mới: backdate
+      `disconnected_at` 12 phút ⇒ sweep để nguyên `playing` (2 ván 1 ghế); ván
+      đủ 2 ghế cùng điều kiện vẫn được xử `white_win`/`disconnect` + ghi sổ.
+      E2E sau rebuild: `disconnect` 11/11, `rematch-sse` 10/10.
+- [x] **Kiểm lại bằng trình duyệt: tab KHÔNG bấm gì cũng tự vào ván mới sau khi
+      đối thủ bấm "Đấu lại".** Dùng client WS thô (người B) đi nốt ván, rồi B
+      gọi `POST /api/rooms/<mã>/rematch` — tab trình duyệt đang đứng ở màn hình
+      kết quả tự chuyển sang ván mới qua SSE `room_changed` (đảo sang Trắng,
+      bàn trống, không F5), DB có ván mới với 2 ghế hoán đổi. Đây là nhánh
+      "người KHÔNG bấm nút" — trước đó mới chỉ kiểm tab bấm nút.
+- [x] **Kiểm lại `/replay` + `/history` khi phòng có nhiều ván (Đấu lại).**
+      `/replay/<mã>` trần vẫn mở đúng ván đã kết thúc (không 404 vì ván mới
+      đang `playing`); link trong `/history` mang `?g=N` đúng thứ tự ván, mỗi
+      ván một dòng "Xem lại từng nước".
+- Ghi chú dữ liệu test: hai phòng 1 ghế dùng để tái hiện lỗi đã được đánh dấu
+  `abandoned` + đóng phòng để dashboard không còn hiện "đang dở".
+- [ ] (Ghi nhận, **chưa sửa** — cần quyết định sản phẩm) Thắng do đối thủ rời
+      ván KHÔNG bị `flagSuspiciousWinStreak` soi (cố ý: chỉ soi
+      `end_reason='five'`). Hai cookie cố tình "tạo phòng → rời tab → chờ 60s →
+      nhận thắng" nên cộng dồn được thắng trên `leaderboard_weekly` (trần 20
+      phòng/giờ/ID ⇒ tối đa ~20 thắng/giờ, mỗi ván 0 nước). Ba hướng:
+      (a) không tính thắng disconnect vào leaderboard khi `move_count = 0`,
+      (b) vẫn tính nhưng gắn cờ suspicious cho chuỗi thắng disconnect,
+      (c) giữ nguyên + review tay. Chưa đổi vì F-08 AC4 quy định người còn lại
+      được thắng khi đối thủ vắng > 10 phút.
 
 ---
 

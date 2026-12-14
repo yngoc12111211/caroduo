@@ -152,6 +152,16 @@ export interface SweepOutcome {
  *
  * Chạy định kỳ trong gateway (D4). KHÔNG đụng ván AI (không có socket để rớt)
  * và ván đã kết thúc.
+ *
+ * ── Vì sao phải có ĐỦ 2 ghế (sửa 2026-12-15) ───────────────────────────────
+ * Bản cũ chỉ lọc `disconnected_at`, nên một ván mới có MỘT người (người tạo
+ * phòng mở link một mình, `white_player IS NULL`) cũng bị "xử thắng cho người
+ * còn lại" — tức là thắng cho ghế TRỐNG. Đo trên DB thật: phòng `109386`,
+ * `move_count=0`, `white_player NULL` ⇒ `white_win` + `end_reason=disconnect`,
+ * `ledger_recorded_at` được ghi, người chơi thấy "Thua" trong `/history` và
+ * `leaderboard_weekly` của họ bị cộng 1 ván thua cho một ván chưa từng có đối
+ * thủ. Ván thiếu ghế thuộc nhóm "kẹt" do `abandonStaleGames` dọn (7 ngày,
+ * `abandoned` — không ai thắng), KHÔNG phải nhóm disconnect.
  */
 export async function sweepAbandonedGames(
   db: Db,
@@ -169,6 +179,8 @@ export async function sweepAbandonedGames(
        FROM games
       WHERE status = 'playing'
         AND is_ai = false
+        AND black_player IS NOT NULL
+        AND white_player IS NOT NULL
         AND disconnected_at IS NOT NULL
         AND disconnected_at <= $1`,
     [cutoff.toISOString()],
@@ -176,13 +188,16 @@ export async function sweepAbandonedGames(
 
   const outcomes: SweepOutcome[] = []
   for (const row of rows) {
-    // Người còn lại = người KHÔNG bị đánh dấu rớt.
+    // Người còn lại = người KHÔNG bị đánh dấu rớt. Hai ghế đều có thật (guard
+    // ở SELECT), nên `winner` luôn là một người chơi thật.
     const winner = row.disconnected_player === row.black_player ? 'white' : 'black'
     const status = winner === 'black' ? 'black_win' : 'white_win'
     const updated = await db.query<{ id: string }>(
       `UPDATE games
           SET status = $2, ended_at = now(), end_reason = 'disconnect'
         WHERE id = $1 AND status = 'playing'
+          AND black_player IS NOT NULL
+          AND white_player IS NOT NULL
         RETURNING id`,
       [row.id, status],
     )
