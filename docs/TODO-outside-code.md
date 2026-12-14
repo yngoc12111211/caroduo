@@ -288,6 +288,17 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       Test mới `tests/unit/mobile-overflow.test.ts` (3 case, khoá đúng thuộc
       tính CSS đã sửa; mutation-check: gỡ `minWidth`/`flexWrap` riêng từng cái
       ⇒ đỏ). Đo lại sau rebuild: **10/10 trang × 3 bề rộng đều `overflow = 0`**.
+- [x] **Trang 404 toàn cục vẫn là tiếng Anh "This page could not be found."**
+      `/r/<mã sai>` đã có 404 tiếng Việt từ F-04 AC3, nhưng `/replay/<mã sai>`
+      (link xem lại ván đã bị xoá) và mọi URL không khớp route rơi về trang mặc
+      định của Next — không tiếng Việt, không một link nào để bấm tiếp. Nay có
+      `src/app/not-found.tsx`: "Không tìm thấy trang" + 4 đường về (trang chủ,
+      nhập mã, tạo phòng, cách chơi), mỗi link cao 44px, tiêu đề tab 404 riêng,
+      Next tự chèn `robots noindex`. `r/[code]/not-found.tsx` vẫn thắng cho mã
+      phòng sai (gần segment hơn). Test: 4 case unit render markup thật + 10
+      assert E2E mới trong `e2e-pages` cho `/replay/000000` và `/khong-ton-tai`
+      (status 404, tiếng Việt, không còn câu mặc định, có link, noindex) ⇒ 56
+      assert. Đo lại trong iframe: 0 tràn ngang ở 320/360/390.
 - Ghi chú dữ liệu test: hai phòng 1 ghế dùng để tái hiện lỗi đã được đánh dấu
   `abandoned` + đóng phòng để dashboard không còn hiện "đang dở". Phòng
   `841503` (ván AI đã kết thúc + ván AI đang chơi) và tên hiển thị test dài 24

@@ -84,6 +84,19 @@ async function main() {
   assert(notFound.status === 404, 'mã không tồn tại ⇒ 404')
   assert(nfHtml.includes('/join'), 'trang lỗi có link về /join')
 
+  // 3b. /replay mã sai + URL lạ ⇒ 404 TOÀN CỤC tiếng Việt có đường về.
+  // Trước 2026-12-15 hai nhánh này rơi về trang mặc định của Next
+  // ("This page could not be found.") — không tiếng Việt, không link nào.
+  for (const path of ['/replay/000000', '/khong-ton-tai']) {
+    const res = await fetch(`${BASE}${path}`)
+    const body = await res.text()
+    assert(res.status === 404, `${path} ⇒ 404`, String(res.status))
+    assert(body.includes('Không tìm thấy trang'), `${path} 404 tiếng Việt`)
+    assert(!/could not be found/i.test(body), `${path} không còn câu mặc định của Next`)
+    assert(body.includes('/new-room'), `${path} 404 có link tạo phòng`)
+    assert(/name="robots" content="noindex"/.test(body), `${path} 404 có robots noindex`)
+  }
+
   // 4. Leaderboard tuần
   const lb = await (await fetch(`${BASE}/leaderboard`, { headers: { cookie: a.cookie } })).text()
   assert(lb.includes('Xếp hạng tuần'), 'leaderboard render')
