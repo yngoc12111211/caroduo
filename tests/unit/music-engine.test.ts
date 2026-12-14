@@ -11,26 +11,33 @@
 
 import { describe, it, expect } from 'vitest'
 
-import { createMusicEngine } from '../../src/client/music/engine'
+import { createMusicEngine, VOICE_TIMBRE } from '../../src/client/music/engine'
+import { STEP_SECONDS, midiToHz, phraseNotes } from '../../src/client/music/score'
 
 class FakeParam {
   value = 0
   readonly scheduled: Array<[string, number]> = []
+  /** Bản ghi đầy đủ (kèm mốc thời gian) cho test envelope. */
+  readonly events: Array<{ kind: string; value: number; time: number | null }> = []
 
-  setValueAtTime(value: number): void {
+  setValueAtTime(value: number, time?: number): void {
     this.scheduled.push(['set', value])
+    this.events.push({ kind: 'set', value, time: time ?? null })
   }
 
-  linearRampToValueAtTime(value: number): void {
+  linearRampToValueAtTime(value: number, time?: number): void {
     this.scheduled.push(['linear', value])
+    this.events.push({ kind: 'linear', value, time: time ?? null })
   }
 
-  exponentialRampToValueAtTime(value: number): void {
+  exponentialRampToValueAtTime(value: number, time?: number): void {
     this.scheduled.push(['exp', value])
+    this.events.push({ kind: 'exp', value, time: time ?? null })
   }
 
   cancelScheduledValues(): void {
     this.scheduled.length = 0
+    this.events.length = 0
   }
 }
 
@@ -67,15 +74,21 @@ class FakeGain extends FakeNode {
   readonly gain = new FakeParam()
 }
 
+class FakePanner extends FakeNode {
+  readonly pan = new FakeParam()
+}
+
 class FakeContext {
   currentTime = 0
   readonly destination = new FakeNode()
   readonly oscillators: FakeOscillator[] = []
   readonly gains: FakeGain[] = []
+  readonly panners: FakePanner[] = []
   resumeCount = 0
   suspendCount = 0
   closeCount = 0
   resumeThrows = false
+  pannerThrows = false
 
   createOscillator(): FakeOscillator {
     const oscillator = new FakeOscillator()
@@ -87,6 +100,13 @@ class FakeContext {
     const gain = new FakeGain()
     this.gains.push(gain)
     return gain
+  }
+
+  createStereoPanner(): FakePanner {
+    if (this.pannerThrows) throw new Error('NotSupportedError')
+    const panner = new FakePanner()
+    this.panners.push(panner)
+    return panner
   }
 
   resume(): Promise<void> {
@@ -161,6 +181,24 @@ function harness(make?: () => FakeContext | null): Harness {
   }
 }
 
+/** Chạy đồng hồ giả từng 400ms như ticker thật — đủ để lập lịch trọn một vòng. */
+function runSeconds(h: Harness, seconds: number): void {
+  for (let ms = 0; ms <= seconds * 1000; ms += 400) {
+    h.ctx.currentTime = ms / 1000
+    h.runTick()
+  }
+}
+
+/** Oscillator của nốt `midi` bắt đầu tại `at` (quãng 4 bè không chồng nhau). */
+function oscAt(h: Harness, midi: number, at: number): FakeOscillator {
+  const hz = midiToHz(midi)
+  const found = h.ctx.oscillators.find(
+    (o) => o.frequency.events[0]?.value === hz && o.startedAt[0] === at,
+  )
+  if (found === undefined) throw new Error(`không thấy oscillator midi ${midi} tại ${at}`)
+  return found
+}
+
 describe('music engine', () => {
   it('start dựng master gain, nối vào destination và phát nốt ngay', () => {
     const h = harness()
@@ -195,14 +233,16 @@ describe('music engine', () => {
     }
   })
 
-  it('onended giải phóng cả oscillator lẫn envelope', () => {
+  it('onended giải phóng cả oscillator, envelope lẫn panner', () => {
     const h = harness()
     h.engine.start()
     const osc = h.ctx.oscillators[0]
     const envelope = osc?.connected[0]
+    const panner = envelope?.connected[0]
     osc?.onended?.()
     expect(osc?.disconnected).toBe(true)
     expect(envelope?.disconnected).toBe(true)
+    expect(panner?.disconnected).toBe(true)
   })
 
   it('start lần 2 không nhân đôi scheduler/context', () => {
@@ -304,5 +344,98 @@ describe('music engine', () => {
     expect(() => h.engine.start()).not.toThrow()
     expect(h.engine.start()).toBe(false)
     expect(h.engine.isPlaying()).toBe(false)
+  })
+
+  it('timbre đúng theo bè (bass/pad/bell sine, lead triangle) suốt cả vòng', () => {
+    const h = harness()
+    h.engine.start()
+    runSeconds(h, 30)
+
+    const byHz = new Map(phraseNotes().map((n) => [midiToHz(n.midi), n]))
+    const voicesSeen = new Set<string>()
+    for (const osc of h.ctx.oscillators) {
+      const hz = osc.frequency.events[0]?.value
+      const note = hz === undefined ? undefined : byHz.get(hz)
+      expect(note).toBeDefined()
+      if (note === undefined) continue
+      voicesSeen.add(note.voice)
+      expect(osc.type).toBe(VOICE_TIMBRE[note.voice].wave)
+    }
+    expect([...voicesSeen].sort()).toEqual(['bass', 'bell', 'lead', 'pad'])
+  })
+
+  it('mỗi nốt đi qua panner riêng (đúng vị trí stereo) rồi mới vào master', () => {
+    const h = harness()
+    h.engine.start()
+    runSeconds(h, 30)
+
+    const byHz = new Map(phraseNotes().map((n) => [midiToHz(n.midi), n]))
+    expect(h.ctx.panners).toHaveLength(h.ctx.oscillators.length)
+    for (const osc of h.ctx.oscillators) {
+      const hz = osc.frequency.events[0]?.value
+      const note = hz === undefined ? undefined : byHz.get(hz)
+      if (note === undefined) throw new Error('oscillator lạ')
+      const envelope = osc.connected[0]
+      const panner = envelope?.connected[0] as FakePanner | undefined
+      expect(panner).toBeDefined()
+      expect(h.ctx.panners).toContain(panner)
+      expect(panner?.connected[0]).toBe(h.ctx.gains[0])
+      expect(panner?.pan.events).toEqual([
+        { kind: 'set', value: VOICE_TIMBRE[note.voice].pan, time: osc.startedAt[0] },
+      ])
+    }
+  })
+
+  it('thiếu createStereoPanner ⇒ phát mono (envelope nối thẳng master), không throw', () => {
+    const ctx = new FakeContext()
+    ;(ctx as unknown as { createStereoPanner?: unknown }).createStereoPanner = undefined
+    const h = harness(() => ctx)
+    expect(() => h.engine.start()).not.toThrow()
+    expect(h.engine.isPlaying()).toBe(true)
+    const envelope = h.ctx.oscillators[0]?.connected[0]
+    expect(envelope?.connected[0]).toBe(h.ctx.gains[0])
+  })
+
+  it('createStereoPanner ném lỗi ⇒ rơi về mono, nhạc vẫn chạy', () => {
+    const ctx = new FakeContext()
+    ctx.pannerThrows = true
+    const h = harness(() => ctx)
+    expect(() => h.engine.start()).not.toThrow()
+    expect(h.engine.isPlaying()).toBe(true)
+    const envelope = h.ctx.oscillators[0]?.connected[0]
+    expect(envelope?.connected[0]).toBe(h.ctx.gains[0])
+  })
+
+  it('pad giữ âm tới cuối ô rồi mới nhả; lead tắt dần ngay sau attack ngắn', () => {
+    const h = harness()
+    h.engine.start()
+    const start = h.ctx.oscillators[0]?.startedAt[0] ?? 0
+
+    const padNote = phraseNotes().find((n) => n.voice === 'pad' && n.step === 0)
+    const leadNote = phraseNotes().find((n) => n.voice === 'lead' && n.step === 0)
+    if (padNote === undefined || leadNote === undefined) throw new Error('thiếu nốt bước 0')
+
+    const padOsc = oscAt(h, padNote.midi, start)
+    const padEnv = padOsc.connected[0] as FakeGain | undefined
+    if (padEnv === undefined) throw new Error('thiếu envelope pad')
+    const padDuration = padNote.steps * STEP_SECONDS
+    const padPeak = padEnv.gain.events.filter((e) => e.kind === 'linear')
+    expect(padPeak[0]?.time).toBeCloseTo(start + VOICE_TIMBRE.pad.attack, 6)
+    const padHold = padEnv.gain.events.filter((e) => e.kind === 'set' && e.value === padNote.gain)
+    expect(padHold).toHaveLength(1)
+    expect(padHold[0]?.time).toBeCloseTo(start + padDuration - VOICE_TIMBRE.pad.release, 6)
+    const padOff = padEnv.gain.events.filter((e) => e.kind === 'exp')
+    expect(padOff[0]?.time).toBeCloseTo(start + padDuration, 6)
+
+    const leadOsc = oscAt(h, leadNote.midi, start)
+    const leadEnv = leadOsc.connected[0] as FakeGain | undefined
+    if (leadEnv === undefined) throw new Error('thiếu envelope lead')
+    const leadPeak = leadEnv.gain.events.filter((e) => e.kind === 'linear')
+    expect(leadPeak[0]?.time).toBeCloseTo(start + VOICE_TIMBRE.lead.attack, 6)
+    expect(VOICE_TIMBRE.lead.attack).toBeLessThan(VOICE_TIMBRE.pad.attack)
+    // Pluck: không có mốc "giữ âm" — tắt dần liền từ đỉnh.
+    expect(
+      leadEnv.gain.events.filter((e) => e.kind === 'set' && e.value === leadNote.gain),
+    ).toHaveLength(0)
   })
 })

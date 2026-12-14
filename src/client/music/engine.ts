@@ -17,10 +17,42 @@
  * `onended`. Không có node nào sống mãi ngoài master gain.
  */
 
-import { PHRASE_STEPS, STEP_SECONDS, midiToHz, notesAtStep, type ScoreNote } from './score'
+import {
+  PHRASE_STEPS,
+  STEP_SECONDS,
+  midiToHz,
+  notesAtStep,
+  type ScoreNote,
+  type ScoreVoice,
+} from './score'
 
 /** Biên độ tổng. Nhạc nền phải nghe được nhưng không lấn tiếng phòng chat. */
-export const MASTER_GAIN = 0.14
+export const MASTER_GAIN = 0.16
+
+/** Cách phát một bè — dữ liệu thuần để test được từng tham số. */
+export interface VoiceTimbre {
+  /** Dạng sóng: sine mềm (bass/pad/bell), triangle có hơi ấm (lead). */
+  readonly wave: OscillatorType
+  /** Thời gian lên đỉnh, giây. Pad cần dài để "phồng" chứ không gõ. */
+  readonly attack: number
+  /** Vị trí stereo (-1 trái … +1 phải). Bass giữ giữa để không lệch pha. */
+  readonly pan: number
+  /** `pluck`: tắt dần suốt nốt. `sustain`: giữ rồi nhả ở cuối. */
+  readonly shape: 'pluck' | 'sustain'
+  /** Độ dài đoạn nhả cuối nốt (chỉ dùng cho `sustain`), giây. */
+  readonly release: number
+}
+
+/**
+ * Timbre từng bè. Tách khỏi `playNote` để test khoá được "bass không gõ,
+ * pad không tắt phụt, lead không đục" mà không cần nghe bằng tai.
+ */
+export const VOICE_TIMBRE: Record<ScoreVoice, VoiceTimbre> = {
+  bass: { wave: 'sine', attack: 0.05, pan: 0, shape: 'sustain', release: 0.45 },
+  pad: { wave: 'sine', attack: 0.45, pan: -0.28, shape: 'sustain', release: 0.7 },
+  lead: { wave: 'triangle', attack: 0.015, pan: 0.12, shape: 'pluck', release: 0 },
+  bell: { wave: 'sine', attack: 0.004, pan: 0.32, shape: 'pluck', release: 0 },
+}
 
 const TICK_MS = 400
 const LOOKAHEAD_SECONDS = 1.5
@@ -73,6 +105,20 @@ function ignoreRejection(result: Promise<void> | undefined): void {
   result.then(undefined, () => undefined)
 }
 
+/**
+ * Panner là tuỳ chọn: Safari/WebView cũ có thể thiếu `createStereoPanner`, và
+ * một số môi trường (audio bị chặn) ném lỗi khi tạo. Thiếu panner thì phát
+ * mono — nhạc vẫn chạy, chỉ mất chút không gian.
+ */
+function createPanner(context: AudioContext): StereoPannerNode | null {
+  if (typeof context.createStereoPanner !== 'function') return null
+  try {
+    return context.createStereoPanner()
+  } catch {
+    return null
+  }
+}
+
 export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine {
   const createContext = options.createContext ?? defaultCreateContext
   const startInterval =
@@ -92,25 +138,40 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
 
   const playNote = (note: ScoreNote, at: number): void => {
     if (context === null || master === null) return
+    const timbre = VOICE_TIMBRE[note.voice]
     const oscillator = context.createOscillator()
     const envelope = context.createGain()
 
-    // Sine cho bass (mềm, không "ù"), triangle cho giai điệu (có hơi ấm).
-    oscillator.type = note.voice === 'bass' ? 'sine' : 'triangle'
+    oscillator.type = timbre.wave
     oscillator.frequency.setValueAtTime(midiToHz(note.midi), at)
 
     const duration = note.steps * STEP_SECONDS
-    const attack = Math.min(0.03, duration / 4)
+    const attack = Math.min(timbre.attack, duration / 4)
     // Bắt đầu từ 0.0001 rồi ramp: tránh tiếng "tách" do biên độ nhảy bậc.
     envelope.gain.setValueAtTime(SILENCE, at)
     envelope.gain.linearRampToValueAtTime(note.gain, at + attack)
+    if (timbre.shape === 'sustain') {
+      // Giữ nguyên độ to tới sát cuối nốt rồi mới nhả — pad/bass không bị
+      // "tắt phụt" giữa ô hợp âm.
+      const releaseAt = Math.max(at + attack + 0.01, at + duration - timbre.release)
+      envelope.gain.setValueAtTime(note.gain, releaseAt)
+    }
     envelope.gain.exponentialRampToValueAtTime(SILENCE, at + duration)
 
+    const panner = createPanner(context)
+    if (panner === null) {
+      envelope.connect(master)
+    } else {
+      panner.pan.setValueAtTime(timbre.pan, at)
+      envelope.connect(panner)
+      panner.connect(master)
+    }
+
     oscillator.connect(envelope)
-    envelope.connect(master)
     oscillator.onended = () => {
       oscillator.disconnect()
       envelope.disconnect()
+      panner?.disconnect()
     }
     oscillator.start(at)
     oscillator.stop(at + duration + 0.05)

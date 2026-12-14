@@ -2,8 +2,9 @@
  * "Bản nhạc" nhạc nền — kiểm dữ liệu, không kiểm âm thanh.
  *
  * Lỗi cần chặn: nốt ngoài quãng nghe được, nốt âm, loop quá ngắn (nghe lặp
- * chói tai), bước đầu im lặng (bấm bật mà 2 giây không có gì), hoặc quá nhiều
- * nốt chồng nhau ⇒ clipping dù master gain nhỏ.
+ * chói tai), bước đầu im lặng (bấm bật mà 2 giây không có gì), quá nhiều
+ * nốt chồng nhau ⇒ clipping dù master gain nhỏ, hai bè lẫn quãng nhau, hoặc
+ * câu B bị chép y câu A (vòng lặp vẫn ngắn như cũ).
  */
 
 import { describe, it, expect } from 'vitest'
@@ -17,8 +18,9 @@ import {
 } from '../../src/client/music/score'
 
 describe('score — dữ liệu bản nhạc', () => {
-  it('vòng dài hơn 10 giây (lặp ngắn quá sẽ nghe chói)', () => {
+  it('vòng dài hơn 10 giây và đủ dài để không lộ vòng lặp (≥ 24s)', () => {
     expect(PHRASE_STEPS * STEP_SECONDS).toBeGreaterThan(10)
+    expect(PHRASE_STEPS * STEP_SECONDS).toBeGreaterThanOrEqual(24)
   })
 
   it('có nốt ngay bước 0 — bấm bật là nghe thấy, không chờ', () => {
@@ -37,20 +39,61 @@ describe('score — dữ liệu bản nhạc', () => {
       expect(note.gain).toBeLessThanOrEqual(0.6)
       expect(note.midi).toBeGreaterThanOrEqual(24)
       expect(note.midi).toBeLessThanOrEqual(96)
-      expect(note.voice === 'lead' || note.voice === 'bass').toBe(true)
+      expect(['lead', 'bass', 'pad', 'bell']).toContain(note.voice)
     }
   })
 
-  it('bass ở quãng trầm, giai điệu ở quãng giữa — không lẫn vai', () => {
+  it('đủ 4 bè: bass, pad, lead, bell', () => {
+    for (const voice of ['bass', 'pad', 'lead', 'bell'] as const) {
+      expect(phraseNotes().some((n) => n.voice === voice)).toBe(true)
+    }
+  })
+
+  it('mỗi bè giữ đúng quãng của mình — không lẫn vai, không chồng quãng', () => {
     for (const note of phraseNotes()) {
-      if (note.voice === 'bass') expect(note.midi).toBeLessThan(50)
-      else expect(note.midi).toBeGreaterThanOrEqual(60)
+      switch (note.voice) {
+        case 'bass':
+          expect(note.midi).toBeLessThan(50)
+          break
+        case 'pad':
+          expect(note.midi).toBeGreaterThanOrEqual(50)
+          expect(note.midi).toBeLessThanOrEqual(69)
+          break
+        case 'lead':
+          expect(note.midi).toBeGreaterThanOrEqual(71)
+          expect(note.midi).toBeLessThanOrEqual(78)
+          break
+        case 'bell':
+          expect(note.midi).toBeGreaterThanOrEqual(81)
+          expect(note.midi).toBeLessThanOrEqual(88)
+          break
+      }
     }
-    expect(phraseNotes().some((n) => n.voice === 'bass')).toBe(true)
-    expect(phraseNotes().some((n) => n.voice === 'lead')).toBe(true)
   })
 
-  it('không chồng tiếng quá dày (tổng biên độ mọi nốt đang kêu < 1.2, master chỉ 0.14)', () => {
+  it('mỗi ô 8 bước có đúng 3 nốt pad (một hợp âm) — nền hoà âm luôn đủ', () => {
+    const pad = phraseNotes().filter((n) => n.voice === 'pad')
+    for (let bar = 0; bar < PHRASE_STEPS / 8; bar += 1) {
+      const inBar = pad.filter((n) => n.step === bar * 8)
+      expect(inBar).toHaveLength(3)
+      for (const note of inBar) expect(note.steps).toBe(8)
+    }
+    expect(pad).toHaveLength((PHRASE_STEPS / 8) * 3)
+  })
+
+  it('câu A và câu B khác nhau (không chép nguyên để đội thời lượng)', () => {
+    const half = PHRASE_STEPS / 2
+    const leadOf = (from: number, to: number): string[] =>
+      phraseNotes()
+        .filter((n) => n.voice === 'lead' && n.step >= from && n.step < to)
+        .sort((a, b) => a.step - b.step)
+        .map((n) => `${n.step - from}:${n.midi}:${n.steps}`)
+    expect(leadOf(0, half).length).toBeGreaterThan(0)
+    expect(leadOf(half, PHRASE_STEPS).length).toBeGreaterThan(0)
+    expect(leadOf(0, half)).not.toEqual(leadOf(half, PHRASE_STEPS))
+  })
+
+  it('không chồng tiếng quá dày (tổng biên độ mọi nốt đang kêu < 1.2, master chỉ 0.16)', () => {
     const total = new Array<number>(PHRASE_STEPS).fill(0)
     for (const note of phraseNotes()) {
       for (let i = 0; i < note.steps; i += 1) {
