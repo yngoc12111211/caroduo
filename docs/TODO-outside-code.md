@@ -259,8 +259,39 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       chuỗi envelope→panner→master + giá trị pan, thiếu/`createStereoPanner`
       ném lỗi ⇒ mono, pad giữ âm tới cuối ô / lead tắt dần sau attack ngắn).
       Vẫn **mặc định TẮT**, 0 KB asset, không gọi network.
+- [x] **Kiểm bằng trình duyệt: luồng "Đánh với AI" chạy trọn vòng, kể cả đấu
+      lại.** Trước đó DB không có ván AI nào đã kết thúc nên màn hình kết quả
+      của ván AI chưa từng được nhìn thấy. Đã chơi thật (phím Enter trên ô bàn)
+      tới `white_win`/`end_reason=five`, rồi:
+      - Màn hình kết quả nói theo góc nhìn người xem: "Bạn thua — 5 quân liên
+        tiếp — hai đầu không bị chặn · 14 nước đã đi", nút **"Đấu lại với AI"**.
+      - Bấm nút ⇒ ván AI MỚI trong CÙNG phòng `/r/841503` (DB: 2 ván cùng mã,
+        ván mới `black_player` = người chơi, `white_player NULL`), bàn trống,
+        không F5, không SSE vô ích.
+      - `/history` gắn nhãn "vs AI · không tính xếp hạng"; link replay mang
+        `?g=1` đúng ván cũ. `/replay/841503?g=1` mở đúng "Trắng thắng · 14 nước".
+      - Ván AI KHÔNG cộng `leaderboard_weekly` (vẫn 4 thắng/5 ván) và KHÔNG
+        cộng `wcm_daily` — số WCM 32 khớp đúng số ván PvP đã kết thúc trong
+        ngày, `wcm-job` recompute ra cùng 32 (idempotent).
+      - `RewardedHint` ẩn đúng khi `ADS_PROVIDER=none` (`/api/ads/status` trả
+        `enabled:false`): không có chữ "quảng cáo" trong HTML phòng lẫn trang chủ.
+- [x] **Hai chỗ tràn ngang trên điện thoại 320px (đo bằng iframe thật).**
+      Quét 10 trang ở 320/360/390px:
+      - `/leaderboard`: người chơi đặt tên 24 ký tự ⇒ **cả trang rộng 393px**
+        (tiêu đề và mọi khối đều 393px). Nguyên nhân kinh điển: flex item mặc
+        định `min-width: auto` nên không co dưới min-content, mà tên lại
+        `white-space: nowrap`. Nay `minWidth: 0` ở dòng + ở span tên, tên dài
+        ellipsis (`#1 xxxxx… (bạn)`), phần "N thắng / M ván" giữ nguyên.
+      - `/replay/<mã>`: tràn 5px vì hàng 5 nút điều khiển (mỗi nút `minWidth`
+        48) cộng nút "Phát lại" dài hơn nội dung 273px. Nay `flexWrap: 'wrap'`
+        — xuống dòng thay vì bóp nút, vùng chạm vẫn ≥ 48px (NFR-A2).
+      Test mới `tests/unit/mobile-overflow.test.ts` (3 case, khoá đúng thuộc
+      tính CSS đã sửa; mutation-check: gỡ `minWidth`/`flexWrap` riêng từng cái
+      ⇒ đỏ). Đo lại sau rebuild: **10/10 trang × 3 bề rộng đều `overflow = 0`**.
 - Ghi chú dữ liệu test: hai phòng 1 ghế dùng để tái hiện lỗi đã được đánh dấu
-  `abandoned` + đóng phòng để dashboard không còn hiện "đang dở".
+  `abandoned` + đóng phòng để dashboard không còn hiện "đang dở". Phòng
+  `841503` (ván AI đã kết thúc + ván AI đang chơi) và tên hiển thị test dài 24
+  ký tự được giữ lại để lần sau còn chỗ kiểm ellipsis/`/history`.
 - [ ] (Ghi nhận, **chưa sửa** — cần quyết định sản phẩm) Thắng do đối thủ rời
       ván KHÔNG bị `flagSuspiciousWinStreak` soi (cố ý: chỉ soi
       `end_reason='five'`). Hai cookie cố tình "tạo phòng → rời tab → chờ 60s →

@@ -40,6 +40,16 @@ const rowStyle: React.CSSProperties = {
   borderRadius: 10,
   border: '1px solid #d7ded8',
   background: '#fff',
+  /**
+   * `minWidth: 0` — bắt buộc trên mobile (sửa 2026-12-15).
+   *
+   * Grid/flex item mặc định `min-width: auto` ⇒ không co nhỏ hơn min-content.
+   * Tên hiển thị cho phép tới 24 ký tự, `white-space: nowrap` ⇒ min-content
+   * của dòng ≈ 370px. Trang `/leaderboard` vì thế rộng 393px trên màn 320px:
+   * người chơi đặt tên dài làm CẢ trang (kể cả tiêu đề) trượt ngang. Cho phép
+   * co + ellipsis thì bề rộng dòng chỉ còn phụ thuộc phần "N thắng / M ván".
+   */
+  minWidth: 0,
 }
 
 const backLink: React.CSSProperties = {
@@ -59,7 +69,7 @@ function rankRow(
         background: entry.isYou ? '#eef7f0' : '#fff',
       }}
     >
-      <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0 }}>
+      <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0, flex: '1 1 auto' }}>
         <strong style={{ font: '700 14px/1.3 system-ui, sans-serif', color: '#1b2a22', width: 28 }}>
           #{entry.rank}
         </strong>
@@ -70,6 +80,10 @@ function rankRow(
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
+            // Cùng lý do `minWidth` ở `rowStyle`: text `nowrap` phải co được
+            // thì mới ellipsis thay vì đẩy cả trang rộng ra.
+            minWidth: 0,
+            flex: '1 1 auto',
           }}
         >
           {entry.displayName}

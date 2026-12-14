@@ -151,7 +151,12 @@ export function ReplayViewer({ data, startMove }: ReplayViewerProps) {
         style={{ width: '100%' }}
       />
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      {/*
+        5 nút × minWidth 48 + 4 khoảng 8 = 272px, cộng nút "Phát lại" dài hơn
+        ⇒ ở màn 320px (nội dung còn ~273px) hàng nút đẩy trang trượt ngang 5px.
+        Cho xuống dòng thay vì bóp nút: vùng chạm giữ ≥ 48px (NFR-A2).
+      */}
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           type="button"
           style={buttonStyle}
