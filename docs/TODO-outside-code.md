@@ -177,6 +177,39 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       `end_reason=disconnect`, `ledger_recorded_at` đã ghi. Test: +1 integration
       AC1b (mutation-check: bỏ nhánh đánh dấu là đỏ).
 
+### Đã đóng trong phiên 2026-12-14
+
+- [x] **Câu trạng thái ghế in HAI lần trong phòng đánh theo lượt.** Kiểm bằng
+      trình duyệt thật trên `/r/<mã>` (phòng `correspondence`, bàn 19): câu
+      "Đánh theo lượt — bạn là Đen. Đi xong có thể đóng tab." hiện hai lần liền
+      nhau, cả hai đều `role="status"` ⇒ trình đọc màn hình đọc hai lần.
+      Nguyên nhân: `app/r/[code]/page.tsx` và `CorrespondenceRoom` **mỗi bên tự
+      viết** câu này (cùng lỗi "hai đường vào, chỉ một đường được sửa"). Nay câu
+      gom về MỘT nguồn `src/shared/seat-status-copy.ts` (`seatStatusLine`) do
+      trang sở hữu; phòng theo lượt không vẽ lại (kể cả câu khán giả — trang đã
+      có). Test: 6 case cho `seatStatusLine` + 2 case SSR khoá "phòng không lặp
+      câu của trang" (mutation-check: chèn lại banner là đỏ).
+- [x] **Kiểm lại bằng trình duyệt + REST những đường chưa từng chạy trọn vẹn:**
+      - Tạo phòng qua `/new-room`: chọn `correspondence` + Free-style + bàn 19 ⇒
+        DB `rooms(mode=correspondence, rule_set=freestyle, board_size=19)`, bàn
+        render 361 ô. (Nút "Tạo phòng" chạy đúng khi bấm bằng chuột/phím thật;
+        lần trước kết luận "không tạo được" là do click tổng hợp `MouseEvent`.)
+      - F-09: người thứ hai vào bằng ghế Trắng, đi nước ⇒ người đầu thấy
+        "Đối thủ đã đi 3 giờ trước." (backdate `games.last_move_at`), lưu nước
+        báo "Đã lưu — đối thủ sẽ thấy nước này khi mở lại."
+      - F-18 AC1/AC2 (PvP): bấm "Đấu lại (đổi bên)" ⇒ ván mới trong cùng phòng,
+        **đổi màu thật** (DB ván mới đảo `black_player`/`white_player`), trang tự
+        chuyển sang "Bạn là Trắng trong ván này" mà không F5 (SSE
+        `room_changed`), không còn bàn cũ.
+      - Luật: `standard` (đúng 5) — Đen xếp 6 quân liền (đi chừa lỗ để nước thứ
+        6 mới tạo overline) vẫn `playing`, rồi xếp đúng 5 ở hàng khác ⇒
+        `black_win`; `freestyle` bàn 19 — 5 quân liền ⇒ `black_win`.
+      - F-09 AC5/F-18: HTML SSR của **cả hai** người chơi nói theo góc nhìn của
+        họ ("Bạn thắng" / "Bạn thua — 5 quân liên tiếp · 9 nước đã đi").
+      - Kết thúc ván PvP ghi đủ: `games(status, end_reason=five, ledger)`,
+        `leaderboard_weekly` (1 thắng/1 ván cho người thắng), `wcm_daily` +1,
+        `rooms.status=finished`.
+
 ---
 
 ## 1) Git / Remote (bắt buộc nếu muốn backup/publish)

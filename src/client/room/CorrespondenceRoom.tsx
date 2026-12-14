@@ -213,15 +213,6 @@ export function CorrespondenceRoom({
 
   return (
     <>
-      {playerColor === null ? (
-        <div style={warnStyle} role="status">
-          Bạn xem với tư cách khán giả — chỉ 2 người trong ván mới đi được.
-        </div>
-      ) : (
-        <div style={bannerStyle} role="status">
-          Đánh theo lượt — bạn là {playerColor === 'black' ? 'Đen' : 'Trắng'}. Đi xong có thể đóng tab.
-        </div>
-      )}
       <p
         title={absoluteTitle}
         style={{ margin: 0, color: '#5c6b61', font: '400 13px/1.5 system-ui, sans-serif' }}

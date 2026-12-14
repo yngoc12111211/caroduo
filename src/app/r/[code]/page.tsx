@@ -16,6 +16,7 @@ import { headers } from 'next/headers'
 import type { Metadata } from 'next'
 import { ogMetadata } from '../../../shared/og-meta'
 import { PLACEMENT_HINT } from '../../../shared/placement-hint'
+import { seatStatusLine } from '../../../shared/seat-status-copy'
 
 import { RewardedHint } from '../../../client/ads/RewardedHint'
 import { Board } from '../../../client/board/Board'
@@ -294,15 +295,12 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             font: '500 14px/1.5 system-ui, sans-serif',
           }}
         >
-          {isPlaying
-            ? playerColor === null
-              ? seat.openSlot
-                ? 'Có một ghế trống — đang vào ván…'
-                : 'Đang có ván — bạn xem với tư cách khán giả, không chen vào được.'
-              : isCorrespondence
-                ? `Đánh theo lượt — bạn là ${playerColor === 'black' ? 'Đen' : 'Trắng'}. Đi xong có thể đóng tab.`
-                : `Bạn là ${playerColor === 'black' ? 'Đen' : 'Trắng'} trong ván này. Chạm để đi.`
-            : 'Đang chờ đối thủ… Chia sẻ mã hoặc link này để mời bạn bè.'}
+          {seatStatusLine({
+            isPlaying,
+            isCorrespondence,
+            playerColor,
+            openSlot: seat.openSlot,
+          })}
         </p>
 
         {isPlaying ? (
