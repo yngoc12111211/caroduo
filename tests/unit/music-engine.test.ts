@@ -11,8 +11,17 @@
 
 import { describe, it, expect } from 'vitest'
 
-import { createMusicEngine, VOICE_TIMBRE } from '../../src/client/music/engine'
+import {
+  createMusicEngine,
+  DRUM_LENGTH_SECONDS,
+  KICK_DROP_SECONDS,
+  KICK_END_HZ,
+  KICK_START_HZ,
+  VOICE_TIMBRE,
+} from '../../src/client/music/engine'
 import { STEP_SECONDS, midiToHz, phraseNotes } from '../../src/client/music/score'
+import { LOFI_SWING_SECONDS, LOFI_STEP_SECONDS } from '../../src/client/music/lofi'
+import type { MusicStyle } from '../../src/client/music/track'
 
 class FakeParam {
   value = 0
@@ -78,17 +87,54 @@ class FakePanner extends FakeNode {
   readonly pan = new FakeParam()
 }
 
+class FakeBuffer {
+  readonly samples: Float32Array
+
+  constructor(length: number) {
+    this.samples = new Float32Array(length)
+  }
+
+  getChannelData(): Float32Array {
+    return this.samples
+  }
+}
+
+class FakeBufferSource extends FakeNode {
+  buffer: FakeBuffer | null = null
+  onended: (() => void) | null = null
+  readonly startedAt: number[] = []
+  readonly stoppedAt: number[] = []
+
+  start(at: number): void {
+    this.startedAt.push(at)
+  }
+
+  stop(at: number): void {
+    this.stoppedAt.push(at)
+  }
+}
+
+class FakeFilter extends FakeNode {
+  type = 'lowpass'
+  readonly frequency = new FakeParam()
+}
+
 class FakeContext {
   currentTime = 0
+  sampleRate = 48000
   readonly destination = new FakeNode()
   readonly oscillators: FakeOscillator[] = []
   readonly gains: FakeGain[] = []
   readonly panners: FakePanner[] = []
+  readonly buffers: FakeBuffer[] = []
+  readonly sources: FakeBufferSource[] = []
+  readonly filters: FakeFilter[] = []
   resumeCount = 0
   suspendCount = 0
   closeCount = 0
   resumeThrows = false
   pannerThrows = false
+  bufferThrows = false
 
   createOscillator(): FakeOscillator {
     const oscillator = new FakeOscillator()
@@ -107,6 +153,25 @@ class FakeContext {
     const panner = new FakePanner()
     this.panners.push(panner)
     return panner
+  }
+
+  createBuffer(_channels: number, length: number): FakeBuffer {
+    if (this.bufferThrows) throw new Error('NotSupportedError')
+    const buffer = new FakeBuffer(length)
+    this.buffers.push(buffer)
+    return buffer
+  }
+
+  createBufferSource(): FakeBufferSource {
+    const source = new FakeBufferSource()
+    this.sources.push(source)
+    return source
+  }
+
+  createBiquadFilter(): FakeFilter {
+    const filter = new FakeFilter()
+    this.filters.push(filter)
+    return filter
   }
 
   resume(): Promise<void> {
@@ -135,9 +200,22 @@ interface Harness {
   createCount(): number
 }
 
-function harness(make?: () => FakeContext | null): Harness {
-  const ctx = new FakeContext()
-  const factory = make ?? (() => ctx)
+function harness(make?: () => FakeContext | null, style?: MusicStyle): Harness {
+  let created = false
+  let active: FakeContext | null = null
+  /**
+   * Context do engine dùng. Tạo NGAY (và nhớ lại) thay vì để `h.ctx` là một
+   * context khác không ai phát — nếu không, test về panner/trống sẽ assert
+   * trên object rỗng và xanh giả.
+   */
+  const factory = (): FakeContext | null => {
+    if (!created) {
+      created = true
+      active = make === undefined ? new FakeContext() : make()
+    }
+    return active
+  }
+  const ctx = factory() ?? new FakeContext()
   let tick: (() => void) | null = null
   let suspend: (() => void) | null = null
   const cleared: number[] = []
@@ -163,6 +241,7 @@ function harness(make?: () => FakeContext | null): Harness {
     clearTimeout: (id) => {
       cleared.push(id)
     },
+    style,
   })
 
   return {
@@ -439,3 +518,158 @@ describe('music engine', () => {
     ).toHaveLength(0)
   })
 })
+
+/** Oscillator kick: cao độ rơi nên chỉ nhận diện được bằng giá trị đầu. */
+function kickAt(h: Harness, at: number): FakeOscillator {
+  const found = h.ctx.oscillators.find(
+    (o) => o.frequency.events[0]?.value === KICK_START_HZ && o.startedAt[0] === at,
+  )
+  if (found === undefined) throw new Error(`không thấy kick tại ${at}`)
+  return found
+}
+
+describe('music engine — bản lo-fi (trống + swing)', () => {
+  // Lookahead 1.5s từ mốc 0.12 ⇒ các bước 0..3 của ô đầu được đặt ngay:
+  // 0.12 kick, 0.52 hat(+swing), 0.92 snare, 1.32 kick+hat(+swing).
+  const STEP_AT = (index: number): number => 0.12 + index * LOFI_STEP_SECONDS
+
+  it('kick ngay bước 0: sine rơi 130 → 45Hz, tự stop sau độ dài âm', () => {
+    const h = harness(undefined, 'lofi')
+    expect(h.engine.start()).toBe(true)
+
+    const kick = kickAt(h, 0.12)
+    expect(kick.type).toBe('sine')
+    expect(kick.frequency.events).toEqual([
+      { kind: 'set', value: KICK_START_HZ, time: 0.12 },
+      { kind: 'exp', value: KICK_END_HZ, time: 0.12 + KICK_DROP_SECONDS },
+    ])
+    expect(kick.stoppedAt[0]).toBeCloseTo(0.12 + DRUM_LENGTH_SECONDS.kick + 0.02, 6)
+
+    const envelope = kick.connected[0] as FakeGain
+    expect(envelope.connected[0]).toBe(h.ctx.gains[0])
+    expect(envelope.gain.events.filter((e) => e.kind === 'exp')[0]?.value).toBe(0.0001)
+  })
+
+  it('snare/hat dùng nhiễu, lọc bandpass/highpass; buffer chỉ tạo MỘT lần', () => {
+    const h = harness(undefined, 'lofi')
+    h.engine.start()
+
+    expect(h.ctx.buffers).toHaveLength(1)
+    expect(h.ctx.buffers[0]?.samples.length).toBe(Math.floor(48000 * 0.4))
+
+    // sources[0] = hat bước 1, [1] = snare bước 2, [2] = hat bước 3.
+    const hat = h.ctx.sources[0]
+    const snare = h.ctx.sources[1]
+    if (hat === undefined || snare === undefined) throw new Error('thiếu snare/hat')
+
+    expect(hat.buffer).toBe(h.ctx.buffers[0])
+    expect(snare.buffer).toBe(h.ctx.buffers[0])
+
+    const hatFilter = hat.connected[0] as FakeFilter
+    const snareFilter = snare.connected[0] as FakeFilter
+    expect(hatFilter.type).toBe('highpass')
+    expect(hatFilter.frequency.events[0]?.value).toBe(7000)
+    expect(snareFilter.type).toBe('bandpass')
+    expect(snareFilter.frequency.events[0]?.value).toBe(1800)
+
+    // Nhiễu đi qua lọc rồi envelope rồi master.
+    const hatFilterConnected = hatFilter.connected[0] as FakeGain
+    expect(hatFilterConnected.connected[0]).toBe(h.ctx.gains[0])
+    expect((snareFilter.connected[0] as FakeGain).connected[0]).toBe(h.ctx.gains[0])
+
+    // Chạy thêm 3 giây: hàng chục hit nữa nhưng vẫn chỉ một buffer.
+    runSeconds(h, 3)
+    expect(h.ctx.sources.length).toBeGreaterThan(2)
+    expect(h.ctx.buffers).toHaveLength(1)
+  })
+
+  it('hit ở bước LẺ bị đẩy muộn đúng bằng swing; snare phách chẵn không lệch', () => {
+    const h = harness(undefined, 'lofi')
+    h.engine.start()
+
+    const hat = h.ctx.sources[0]
+    const snare = h.ctx.sources[1]
+    expect(hat?.startedAt[0]).toBeCloseTo(STEP_AT(1) + LOFI_SWING_SECONDS, 6)
+    expect(snare?.startedAt[0]).toBeCloseTo(STEP_AT(2), 6)
+
+    // Kick ở bước 3 cũng lẻ ⇒ phải bị đẩy muộn y như hat.
+    const expectedKick = STEP_AT(3) + LOFI_SWING_SECONDS
+    const bar3Kick = h.ctx.oscillators.find(
+      (o) =>
+        o.frequency.events[0]?.value === KICK_START_HZ &&
+        Math.abs((o.startedAt[0] ?? -1) - expectedKick) < 1e-9,
+    )
+    expect(bar3Kick).toBeDefined()
+    expect(bar3Kick?.startedAt[0]).toBeCloseTo(expectedKick, 6)
+    expect(LOFI_SWING_SECONDS).toBeGreaterThan(0)
+    expect(LOFI_SWING_SECONDS).toBeLessThan(LOFI_STEP_SECONDS)
+  })
+
+  it('onended của hit giải phóng source, envelope lẫn filter', () => {
+    const h = harness(undefined, 'lofi')
+    h.engine.start()
+    const source = h.ctx.sources[0]
+    const filter = source?.connected[0]
+    const envelope = filter?.connected[0]
+    source?.onended?.()
+    expect(source?.disconnected).toBe(true)
+    expect(filter?.disconnected).toBe(true)
+    expect(envelope?.disconnected).toBe(true)
+  })
+
+  it('thiếu createBufferSource ⇒ bỏ snare/hat, kick + giai điệu vẫn kêu', () => {
+    const ctx = new FakeContext()
+    ;(ctx as unknown as { createBufferSource?: unknown }).createBufferSource = undefined
+    const h = harness(() => ctx, 'lofi')
+    expect(() => h.engine.start()).not.toThrow()
+    expect(h.engine.isPlaying()).toBe(true)
+    expect(h.ctx.sources).toHaveLength(0)
+    expect(h.ctx.oscillators.some((o) => o.frequency.events[0]?.value === KICK_START_HZ)).toBe(true)
+  })
+
+  it('createBuffer ném lỗi ⇒ bỏ snare/hat, không throw', () => {
+    const ctx = new FakeContext()
+    ctx.bufferThrows = true
+    const h = harness(() => ctx, 'lofi')
+    expect(() => h.engine.start()).not.toThrow()
+    expect(h.engine.isPlaying()).toBe(true)
+    expect(h.ctx.sources).toHaveLength(0)
+    expect(h.ctx.buffers).toHaveLength(0)
+    expect(h.ctx.oscillators.some((o) => o.frequency.events[0]?.value === KICK_START_HZ)).toBe(true)
+  })
+
+  it('thiếu createBiquadFilter ⇒ hit nối thẳng envelope → master', () => {
+    const ctx = new FakeContext()
+    ;(ctx as unknown as { createBiquadFilter?: unknown }).createBiquadFilter = undefined
+    const h = harness(() => ctx, 'lofi')
+    h.engine.start()
+    const source = h.ctx.sources[0]
+    const envelope = source?.connected[0] as FakeGain | undefined
+    expect(h.ctx.filters).toHaveLength(0)
+    expect(envelope).toBeDefined()
+    expect(envelope?.connected[0]).toBe(h.ctx.gains[0])
+  })
+
+  it('setStyle trước khi start ⇒ mở đầu bằng bản mới', () => {
+    const h = harness(undefined, 'chill')
+    h.engine.setStyle('lofi')
+    expect(h.createCount()).toBe(0)
+    h.engine.start()
+    expect(h.ctx.oscillators.some((o) => o.frequency.events[0]?.value === KICK_START_HZ)).toBe(true)
+  })
+
+  it('setStyle khi đang phát ⇒ phát lại từ đầu bản mới; cùng kiểu thì không làm gì', () => {
+    const h = harness(undefined, 'chill')
+    h.engine.start()
+    expect(h.ctx.oscillators.some((o) => o.frequency.events[0]?.value === KICK_START_HZ)).toBe(false)
+
+    h.engine.setStyle('lofi')
+    expect(h.ctx.resumeCount).toBe(2)
+    expect(h.engine.isPlaying()).toBe(true)
+    expect(kickAt(h, 0.12)).toBeDefined()
+
+    h.engine.setStyle('lofi')
+    expect(h.ctx.resumeCount).toBe(2)
+  })
+})
+

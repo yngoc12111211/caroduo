@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * Nút bật/tắt nhạc nền — mount một lần trong `layout.tsx` nên có mặt ở mọi trang.
+ * Nút bật/tắt nhạc nền + chọn kiểu nhạc — mount một lần trong `layout.tsx` nên
+ * có mặt ở mọi trang.
  *
  * ── Vì sao mặc định TẮT ────────────────────────────────────────────────────
  * Tự phát nhạc khi mở link là thứ khiến người chơi đóng tab ngay (nhất là khi
@@ -9,25 +10,79 @@
  * lựa chọn được nhớ cho lần sau — nhưng lần sau vẫn phải chờ một thao tác
  * (autoplay policy của trình duyệt, xem `engine.ts`).
  *
+ * ── Vì sao có nút "Kiểu nhạc" riêng ───────────────────────────────────────
+ * Hai bản (Chill / Lo-fi) khác nhau về *cảm giác*, không phải hay/dở. Bắt
+ * người chơi chọn trước khi nghe là vô nghĩa — nên nút kiểu chỉ hiện khi nhạc
+ * đang bật, bấm là đổi ngay tại chỗ (engine tự phát lại từ đầu bản mới). Kiểu
+ * đã chọn được nhớ riêng, tắt nhạc rồi bật lại vẫn đúng bản đó.
+ *
  * ── Vì sao không dùng `<audio>` + file ────────────────────────────────────
- * Xem `score.ts`: 0 KB asset, không bản quyền. Toàn bộ phần này KHÔNG gọi
- * network — không có `fetch`, không gửi gì lên server.
+ * Xem `score.ts` / `lofi.ts`: 0 KB asset, không bản quyền. Toàn bộ phần này
+ * KHÔNG gọi network — không có `fetch`, không gửi gì lên server.
  */
 
+import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { createMusicEngine, type MusicEngine } from './engine'
-import { readMusicPreference, writeMusicPreference } from './preference'
+import {
+  readMusicPreference,
+  readMusicStyle,
+  writeMusicPreference,
+  writeMusicStyle,
+} from './preference'
+import { DEFAULT_MUSIC_STYLE, nextStyle, styleLabel, type MusicStyle } from './track'
 
-const buttonStyle: React.CSSProperties = {
+/**
+ * Trang ĐANG CHƠI (`/r/<mã>`) là trang duy nhất mà một phần tử `fixed` ở góc
+ * dưới-phải sẽ đè lên bàn cờ: đo trên 320×640 thấy nút nhạc che 24 ô (bàn rộng
+ * gần hết màn hình). Không ai bấm được ô bị che. Vì vậy trên trang chơi, nút
+ * nhạc xuống luồng trang (dưới nội dung) thay vì nổi.
+ */
+export function isGamePage(pathname: string | null): boolean {
+  return pathname !== null && pathname.startsWith('/r/')
+}
+
+/** NFR-A2: vùng chạm ≥ 44px. Nút nổi ở góc dưới-phải cho trang không chơi. */
+const floatingStackStyle: React.CSSProperties = {
   position: 'fixed',
   right: 12,
   bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
   zIndex: 60,
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'flex-end',
+  alignItems: 'center',
+  gap: 6,
+  maxWidth: 'calc(100vw - 24px)',
+}
+
+/** Trên trang chơi: nằm trong luồng, không đè bàn cờ. */
+const inlineStackStyle: React.CSSProperties = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'center',
+  alignItems: 'center',
+  gap: 6,
+  padding: '8px 16px 24px',
+  background: '#f5f3ec',
+}
+
+/**
+ * Kiểu khung nút theo trang — tách hàm để test được quyết định "nổi hay không"
+ * mà không cần router thật. Nhầm thành `fixed` trên `/r/<mã>` ⇒ nút che ô cờ
+ * (đo trên 320px: 24 ô không chạm được).
+ */
+export function stackStyleFor(pathname: string | null): React.CSSProperties {
+  return isGamePage(pathname) ? inlineStackStyle : floatingStackStyle
+}
+
+const buttonStyle: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
   gap: 6,
-  padding: '8px 12px',
+  minHeight: 44,
+  padding: '10px 14px',
   borderRadius: 999,
   border: '1px solid #c8d2cb',
   background: 'rgba(255, 255, 255, 0.94)',
@@ -38,7 +93,9 @@ const buttonStyle: React.CSSProperties = {
 }
 
 export function MusicToggle() {
+  const pathname = usePathname()
   const [playing, setPlaying] = useState(false)
+  const [style, setStyle] = useState<MusicStyle>(DEFAULT_MUSIC_STYLE)
   /** Ý định của người dùng, tách khỏi trạng thái "đang kêu" (tab ẩn ⇒ tạm dừng). */
   const intentRef = useRef<'on' | 'off'>('off')
   const engineRef = useRef<MusicEngine | null>(null)
@@ -51,6 +108,12 @@ export function MusicToggle() {
   // Khôi phục lựa chọn cũ. KHÔNG tự phát: chỉ gắn một listener "thao tác đầu
   // tiên" — trình duyệt chỉ cho phép tạo tiếng sau gesture của người dùng.
   useEffect(() => {
+    // Kiểu nhạc phải vào engine TRƯỚC lần `start()` đầu tiên, nếu không người
+    // chọn Lo-fi sẽ nghe Chill cho tới khi bấm đổi.
+    const savedStyle = readMusicStyle()
+    setStyle(savedStyle)
+    getEngine().setStyle(savedStyle)
+
     if (readMusicPreference() !== 'on') return
     intentRef.current = 'on'
 
@@ -109,17 +172,43 @@ export function MusicToggle() {
     setPlaying(started)
   }
 
+  const toggleStyle = (): void => {
+    const next = nextStyle(style)
+    setStyle(next)
+    writeMusicStyle(next)
+    const engine = getEngine()
+    // `setStyle` tự phát lại nếu đang kêu — không cần stop/start ở đây, và
+    // không tạo thêm một chỗ gọi `start()` ngoài gesture handler.
+    engine.setStyle(next)
+    setPlaying(engine.isPlaying())
+  }
+
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-pressed={playing}
-      title="Nhạc nền"
-      data-music-toggle=""
-      style={buttonStyle}
-    >
-      <span aria-hidden="true">{playing ? '🔊' : '🔈'}</span>
-      <span>Nhạc nền: {playing ? 'bật' : 'tắt'}</span>
-    </button>
+    <div style={stackStyleFor(pathname)}>
+      {playing && (
+        <button
+          type="button"
+          onClick={toggleStyle}
+          title="Đổi kiểu nhạc (Chill / Lo-fi)"
+          aria-label={`Kiểu nhạc: ${styleLabel(style)}. Bấm để đổi.`}
+          data-music-toggle=""
+          style={buttonStyle}
+        >
+          <span aria-hidden="true">🎵</span>
+          <span>{styleLabel(style)}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={toggle}
+        aria-pressed={playing}
+        title="Nhạc nền"
+        data-music-toggle=""
+        style={buttonStyle}
+      >
+        <span aria-hidden="true">{playing ? '🔊' : '🔈'}</span>
+        <span>Nhạc nền: {playing ? 'bật' : 'tắt'}</span>
+      </button>
+    </div>
   )
 }

@@ -11,7 +11,15 @@
  * storage ném lỗi ngay khi đọc — nhạc không được phép làm hỏng trang.
  */
 
+import { DEFAULT_MUSIC_STYLE, isMusicStyle, type MusicStyle } from './track'
+
 export const MUSIC_PREFERENCE_KEY = 'caroduo_music'
+
+/**
+ * Khoá nhớ KIỂU nhạc (Chill / Lo-fi). Tách khỏi khoá bật/tắt để người tắt
+ * nhạc vẫn giữ được bản mình chọn cho lần sau.
+ */
+export const MUSIC_STYLE_KEY = 'caroduo_music_style'
 
 export type MusicPreference = 'on' | 'off'
 
@@ -50,5 +58,30 @@ export function writeMusicPreference(
     storage.setItem(MUSIC_PREFERENCE_KEY, value)
   } catch {
     // Hết quota / chế độ riêng tư ⇒ chỉ là không nhớ được lựa chọn.
+  }
+}
+
+/** Kiểu nhạc đã chọn; rác/không có storage ⇒ mặc định (Chill). */
+export function readMusicStyle(
+  storage: PreferenceStorage | null = defaultStorage(),
+): MusicStyle {
+  if (storage === null) return DEFAULT_MUSIC_STYLE
+  try {
+    const value = storage.getItem(MUSIC_STYLE_KEY)
+    return isMusicStyle(value) ? value : DEFAULT_MUSIC_STYLE
+  } catch {
+    return DEFAULT_MUSIC_STYLE
+  }
+}
+
+export function writeMusicStyle(
+  style: MusicStyle,
+  storage: PreferenceStorage | null = defaultStorage(),
+): void {
+  if (storage === null) return
+  try {
+    storage.setItem(MUSIC_STYLE_KEY, style)
+  } catch {
+    // Như trên: không nhớ được kiểu nhạc không phải lỗi của người chơi.
   }
 }

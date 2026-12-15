@@ -97,7 +97,8 @@ export default function PrivacyPage() {
           </p>
           <p style={pStyle}>
             Trình duyệt còn lưu một lựa chọn nhỏ trong <code>localStorage</code>: bật hay tắt nhạc nền
-            (khoá <code>caroduo_music</code>). Giá trị này chỉ để nhớ ý thích trên máy bạn — không phải
+            (khoá <code>caroduo_music</code>) và kiểu nhạc đã chọn — Chill hay Lo-fi
+            (khoá <code>caroduo_music_style</code>). Giá trị này chỉ để nhớ ý thích trên máy bạn - không phải
             định danh, không gửi lên server, và mất khi bạn xoá dữ liệu trang.
           </p>
         </section>

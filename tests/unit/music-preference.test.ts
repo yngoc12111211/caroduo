@@ -10,8 +10,11 @@ import { describe, it, expect } from 'vitest'
 
 import {
   MUSIC_PREFERENCE_KEY,
+  MUSIC_STYLE_KEY,
   readMusicPreference,
+  readMusicStyle,
   writeMusicPreference,
+  writeMusicStyle,
   type PreferenceStorage,
 } from '../../src/client/music/preference'
 
@@ -71,5 +74,45 @@ describe('music preference', () => {
   it('khoá không phải credential: không chứa pid/player/cookie', () => {
     expect(MUSIC_PREFERENCE_KEY).toBe('caroduo_music')
     expect(MUSIC_PREFERENCE_KEY).not.toMatch(/pid|player|cookie|token/i)
+  })
+})
+
+describe('music style preference', () => {
+  it('chưa có lựa chọn ⇒ mặc định Chill', () => {
+    expect(readMusicStyle(memoryStorage())).toBe('chill')
+    expect(readMusicStyle(null)).toBe('chill')
+  })
+
+  it('đọc đúng "lofi"/"chill"; giá trị lạ ⇒ Chill', () => {
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'lofi' }))).toBe('lofi')
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'chill' }))).toBe('chill')
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'jazz' }))).toBe('chill')
+    // Rác JSON hay chuỗi rỗng cũng không được làm engine nhận style lạ.
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: '' }))).toBe('chill')
+  })
+
+  it('ghi rồi đọc lại đúng kiểu; storage hỏng thì im lặng', () => {
+    const store = memoryStorage()
+    writeMusicStyle('lofi', store)
+    expect(store.data.get(MUSIC_STYLE_KEY)).toBe('lofi')
+    expect(readMusicStyle(store)).toBe('lofi')
+
+    const hostile: PreferenceStorage = {
+      getItem: () => {
+        throw new Error('SecurityError')
+      },
+      setItem: () => {
+        throw new Error('QuotaExceededError')
+      },
+    }
+    expect(readMusicStyle(hostile)).toBe('chill')
+    expect(() => writeMusicStyle('lofi', hostile)).not.toThrow()
+    expect(() => writeMusicStyle('lofi', null)).not.toThrow()
+  })
+
+  it('khoá kiểu nhạc tách khỏi khoá bật/tắt và cũng không phải credential', () => {
+    expect(MUSIC_STYLE_KEY).toBe('caroduo_music_style')
+    expect(MUSIC_STYLE_KEY).not.toBe(MUSIC_PREFERENCE_KEY)
+    expect(MUSIC_STYLE_KEY).not.toMatch(/pid|player|cookie|token/i)
   })
 })

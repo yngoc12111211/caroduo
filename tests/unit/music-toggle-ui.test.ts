@@ -19,8 +19,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import RootLayout from '../../src/app/layout'
-import { MusicToggle } from '../../src/client/music/MusicToggle'
-import { MUSIC_PREFERENCE_KEY } from '../../src/client/music/preference'
+import { MusicToggle, isGamePage, stackStyleFor } from '../../src/client/music/MusicToggle'
+import { MUSIC_PREFERENCE_KEY, MUSIC_STYLE_KEY } from '../../src/client/music/preference'
+import { nextStyle, styleLabel } from '../../src/client/music/track'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -94,11 +95,94 @@ describe('Nhạc nền — quyền riêng tư', () => {
   it('trang /privacy công bố khoá localStorage đúng như code dùng', () => {
     const privacy = readFileSync(path.join(repoRoot, 'src/app/privacy/page.tsx'), 'utf8')
     expect(privacy).toContain(MUSIC_PREFERENCE_KEY)
+    expect(privacy).toContain(MUSIC_STYLE_KEY)
     expect(privacy).toContain('localStorage')
   })
 
   it('khoá nhạc không phải credential: không dùng cho session/identity', () => {
     const session = readFileSync(path.join(repoRoot, 'src/server/session.ts'), 'utf8')
     expect(session).not.toContain(MUSIC_PREFERENCE_KEY)
+    expect(session).not.toContain(MUSIC_STYLE_KEY)
+  })
+})
+
+describe('MusicToggle — chọn kiểu nhạc (Chill / Lo-fi)', () => {
+  const toggle = readFileSync(path.join(musicDir, 'MusicToggle.tsx'), 'utf8')
+
+  it('nút kiểu chỉ hiện khi nhạc đang bật (SSR mặc định tắt ⇒ không có nhãn)', () => {
+    const html = renderToStaticMarkup(createElement(MusicToggle))
+    // Nhãn "Kiểu nhạc" chỉ render khi đang kêu: người chưa bật nhạc không thấy
+    // thêm một nút vô nghĩa che bàn cờ trên màn hình 320px.
+    expect(html).not.toContain('Kiểu nhạc:')
+    expect(toggle).toContain('{playing && (')
+  })
+
+  it('bấm kiểu ⇒ đổi vòng qua nextStyle + nhớ lựa chọn + engine tự phát lại', () => {
+    // Không gọi `start()` ở đây: engine.setStyle tự khởi động lại. Nếu ai thêm
+    // stop/start tay, người chơi nghe thấy khoảng lặng giữa hai bản.
+    expect(toggle).toContain('nextStyle(style)')
+    expect(toggle).toContain('writeMusicStyle(next)')
+    expect(toggle).toContain('engine.setStyle(next)')
+  })
+
+  it('khôi phục kiểu đã chọn TRƯỚC lần start đầu tiên', () => {
+    // Nếu đọc localStorage sau khi start, người chọn Lo-fi nghe Chill ở note
+    // đầu rồi mới đổi — đúng cái "nhạc tự đổi" gây khó chịu.
+    const readAt = toggle.indexOf('readMusicStyle()')
+    const engineSet = toggle.indexOf('getEngine().setStyle(savedStyle)')
+    const prefAt = toggle.indexOf('readMusicPreference()')
+    expect(readAt).toBeGreaterThan(-1)
+    expect(engineSet).toBeGreaterThan(readAt)
+    expect(prefAt).toBeGreaterThan(engineSet)
+  })
+
+  it('cả HAI nút đều mang dấu data-music-toggle (cú chạm không bị "gesture đầu tiên" bắt)', () => {
+    expect(toggle.match(/data-music-toggle=""/g) ?? []).toHaveLength(2)
+    expect(toggle.match(/closest\('\[data-music-toggle\]'\)/g) ?? []).toHaveLength(1)
+  })
+
+  it('nhãn kiểu dùng styleLabel, có aria-label nói rõ bấm để đổi (NFR-A5: không chỉ màu)', () => {
+    expect(toggle).toContain('styleLabel(style)')
+    expect(toggle).toContain('Bấm để đổi.')
+    expect(styleLabel(nextStyle('chill'))).toBe('Lo-fi')
+  })
+
+  it('vùng chạm của nút nhạc ≥ 44px (NFR-A2)', () => {
+    expect(toggle).toContain('minHeight: 44')
+    // Nút trước đây cao ~31px — dưới ngưỡng chạm trên điện thoại.
+    expect(toggle).not.toMatch(/padding: ['"]8px 12px['"]/)
+  })
+})
+
+describe('MusicToggle — không đè bàn cờ trên trang chơi', () => {
+  it('isGamePage nhận đúng /r/<mã> (kể cả query) và không nhận /replay', () => {
+    expect(isGamePage('/r/118872')).toBe(true)
+    expect(isGamePage('/r/118872?qp=1')).toBe(true)
+    // /replay là bàn chỉ-đọc: không có nước đi nào để bấm, nút nổi không hại.
+    expect(isGamePage('/replay/118872')).toBe(false)
+    expect(isGamePage('/')).toBe(false)
+    expect(isGamePage('/leaderboard')).toBe(false)
+    expect(isGamePage(null)).toBe(false)
+  })
+
+  it('trang chơi KHÔNG dùng position:fixed; trang khác thì nổi góc dưới-phải', () => {
+    // Đo thật trên 320×640: nút nổi che 24 ô của bàn 15×15 và không chạm được.
+    // Đây là bất biến "nút phụ không được chặn nước đi", không phải thẩm mỹ.
+    const game = stackStyleFor('/r/118872')
+    expect(game.position).toBeUndefined()
+    expect(game.padding).toBeTruthy()
+
+    const home = stackStyleFor('/')
+    expect(home.position).toBe('fixed')
+    expect(home.right).toBe(12)
+    expect(stackStyleFor('/leaderboard').position).toBe('fixed')
+  })
+
+  it('component dùng stackStyleFor (không tự quyết định kiểu tại chỗ)', () => {
+    const toggle = readFileSync(path.join(musicDir, 'MusicToggle.tsx'), 'utf8')
+    expect(toggle).toContain('style={stackStyleFor(pathname)}')
+    expect(toggle).toContain('usePathname()')
+    // Không được còn một khung fixed viết thẳng trong JSX.
+    expect(toggle).not.toMatch(/style=\{\{\s*position:\s*'fixed'/)
   })
 })

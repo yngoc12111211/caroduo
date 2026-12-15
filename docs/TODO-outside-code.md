@@ -362,6 +362,61 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       - `/history` người chơi mới ⇒ "Chưa có ván nào kết thúc."
       - Đo 13 URL × 320/390 (kể cả `/board`, 19×19 `/r/900129`, 404, replay):
         **0 tràn ngang** ở mọi trang.
+- [x] **Thêm bản nhạc "Lo-fi / chill ambient" (yêu cầu của chủ sản phẩm).**
+      Bản Chill cũ không có nhịp nên dễ trôi; người quen "lo-fi để tập trung"
+      muốn có beat. Nay có HAI bản, chọn ngay trên nút nhạc:
+      - **Chill** (bản cũ, không đổi một nốt): D pentatonic, 4 bè, 26.9s.
+      - **Lo-fi**: 75 BPM (bước 0.4s), vòng 96 bước ≈ 38.4s, hợp âm 7 màu
+        jazz (Dmaj7→Bm7→Gmaj7→A7, nửa sau Em7→A7→Gmaj7→A7→Dmaj7), bass
+        "boom-bap" lệch nhịp, TRỐNG thật: kick (sine rơi 130→45Hz), snare
+        (nhiễu bandpass 1.8kHz) phách 2 & 6, hat (nhiễu highpass 7kHz) bước
+        lẻ. Hit ở bước lẻ bị đẩy muộn 0.06s ⇒ swing.
+      - Trống dùng MỘT `AudioBuffer` nhiễu cho cả context (không cấp phát mỗi
+        hit). Thiếu `createBuffer`/`createBufferSource`/`createBiquadFilter`
+        ⇒ bỏ phần phụ đó, nhạc vẫn chạy — không bao giờ để thiếu API Web Audio
+        làm sập trang chủ.
+      - UI: nút "🎵 Chill/Lo-fi" chỉ hiện khi nhạc ĐANG bật, cả hai nút cao
+        ≥ 44px (NFR-A2), nhãn chữ + `aria-label` nên không dựa vào màu
+        (NFR-A5). Kiểu nhớ riêng ở `localStorage[caroduo_music_style]` và được
+        nạp vào engine TRƯỚC lần `start()` đầu — nếu không người chọn Lo-fi sẽ
+        nghe Chill trước. Nhãn nút kiểu chỉ ghi "Chill"/"Lo-fi" (không lặp chữ
+        "Kiểu nhạc") vì `aria-label` đã nói đủ; hai nút xếp NGANG, tự xuống
+        dòng khi hẹp.
+      - Cấu trúc: `track.ts` = danh mục + timbre (`VOICE_TIMBRE`), `lofi.ts` =
+        dữ liệu bản lo-fi, `engine.ts` chỉ còn "cách phát". Thêm bản thứ ba
+        không phải sửa engine.
+      Test: 12 case dữ liệu lo-fi (vòng ≥ 24s, quãng 4 bè, 4 nốt pad/ô, câu A
+      ≠ B, kick/snare/hat đúng ô, kick > snare > hat về biên độ) + 9 case engine
+      (kick rơi cao độ, snare/hat qua lọc, buffer tạo một lần, swing chỉ ở bước
+      lẻ, `onended` dọn node, 3 nhánh thiếu API, `setStyle` trước/khi đang
+      phát) + preference/UI. Mutation-check: bỏ swing ⇒ đỏ; `trackFor` trả
+      Chill ⇒ đỏ 11 case.
+- [x] **Lỗi thật (bắt bằng trình duyệt): nút nhạc nổi CHE 24 Ô CỜ trên điện
+      thoại.** Nút nhạc đặt `position: fixed` góc dưới-phải; đo trên 320×640 ở
+      `/r/118872` thì nút (cao 44px) nằm trùm lên 24 ô của bàn 15×15 — những ô
+      đó KHÔNG chạm được, mà đó lại là nửa dưới bàn, chỗ hay phải đi. Nay
+      `MusicToggle` đọc `usePathname()`: trang `/r/<mã>` render nút trong luồng
+      trang (dưới bàn cờ, `justify-content: center`), mọi trang khác vẫn nổi ở
+      góc. Quyết định tách thành `isGamePage()` + `stackStyleFor()` để test được
+      mà không cần router; HTML SSR cũng đã đúng (kiểm bằng `fetch`: `/` có
+      `position:fixed`, `/r/118872` có `padding:8px 16px 24px`), không có lỗi
+      hydration trong console. Đo lại: `coveredCells = 0`, `overflowX = 0`.
+      Test: `isGamePage` nhận `/r/<mã>` (+ query) và loại `/replay/<mã>`;
+      `stackStyleFor('/r/…').position` là `undefined` còn trang khác là
+      `'fixed'`; guard "component dùng `stackStyleFor`". Mutation-check: cho
+      `isGamePage` trả `false` ⇒ đỏ 2 case.
+      Sau khi sửa: đo lại 20 lần tải qua 9 trang ⇒ 0 lỗi console, 0 tràn
+      ngang; `/r/<mã>` có `coveredCells = 0`. (Có một lần thấy React #418
+      "hydration" trên `/leaderboard` ngay sau lúc thay container; thử lại
+      10–12 lần trên CẢ bản trước và bản sau khi sửa đều không tái hiện ⇒ coi
+      là HTML cũ của lần deploy trước bị hydrate bằng JS mới, không phải lỗi
+      của đợt này. Nếu người dùng gặp lại: ghi URL + thời điểm.)
+      **Chưa ai xác nhận nghe thật**: công cụ browser không phát ra âm thanh
+      (không có loa trong phiên), nên mọi thứ phía trên chỉ chứng minh "đúng
+      dữ liệu + đúng luồng phát + không lỗi console". Cảm nhận "hay/dở", độ to
+      và việc bản lo-fi có bị rè trên loa điện thoại hay không phải do người
+      nghe thử: bật nhạc ở trang bất kỳ → bấm nút "🎵 Chill" để sang "Lo-fi" →
+      nghe ~40 giây (một vòng).
 - Ghi chú dữ liệu test: hai phòng 1 ghế dùng để tái hiện lỗi đã được đánh dấu
   `abandoned` + đóng phòng để dashboard không còn hiện "đang dở". Phòng
   `841503` (ván AI đã kết thúc + ván AI đang chơi) và tên hiển thị test dài 24
