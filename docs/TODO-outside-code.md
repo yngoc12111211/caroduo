@@ -347,6 +347,21 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       (mutation-check: bỏ `|| seat.openSlot` ⇒ đỏ) + 3 assert E2E mới trong
       `e2e-share-link` (nhận ghế xong vẫn thấy link, trang ở nhánh đang chơi)
       ⇒ 20 pass. Đo 320/360/390: 0 tràn ngang ở `/r/<mã>` và `/new-room`.
+- [x] **Kiểm thêm bằng trình duyệt, các nhánh ít chạm — không thấy lỗi:**
+      - `/join`: nhập 5 số ⇒ lỗi tại chỗ "Nhập đủ 6 chữ số…" + `aria-invalid`,
+        không điều hướng; mã đủ 6 số nhưng không tồn tại ⇒ 404 "Không tìm thấy
+        phòng" + 2 lối về.
+      - Bài caro hôm nay: chọn đúng đầu đường chéo (H4) ⇒ "Đã giải hôm nay…",
+        chuỗi 1 → 2 ngày; ô bàn bôi đen/Enter được, thông báo đúng.
+      - `/leaderboard`: đổi tên "Bé Na" → RSC `router.refresh()` cập nhật dòng
+        "#1 Bé Na (bạn)" trong ~1,2s (có request `?_rsc=`), không cần F5; đổi
+        lại tên 24 ký tự để giữ dữ liệu test ellipsis.
+      - "Đánh với AI" từ trang chủ ⇒ `/r/<mã>?qp=1`, banner "Đang chơi với AI"
+        ngay từ SSR (`initialIsAi`), không hiện link mời (ván AI không có ghế).
+      - Phòng `expired` ⇒ banner "Phòng này đã hết hạn…" + nút tạo phòng mới.
+      - `/history` người chơi mới ⇒ "Chưa có ván nào kết thúc."
+      - Đo 13 URL × 320/390 (kể cả `/board`, 19×19 `/r/900129`, 404, replay):
+        **0 tràn ngang** ở mọi trang.
 - Ghi chú dữ liệu test: hai phòng 1 ghế dùng để tái hiện lỗi đã được đánh dấu
   `abandoned` + đóng phòng để dashboard không còn hiện "đang dở". Phòng
   `841503` (ván AI đã kết thúc + ván AI đang chơi) và tên hiển thị test dài 24
