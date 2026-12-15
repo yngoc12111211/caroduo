@@ -31,7 +31,7 @@ import { buildRoomView, findFinishedGamePlayers, findGamePlayers, findLastMoveAt
 import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { originFromHeaders } from '../../../shared/public-origin'
-import { describeResult } from '../../../shared/result-copy'
+import { describeResult, resultAnnouncement } from '../../../shared/result-copy'
 import { roomLabel } from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
 import type { RulesetId } from '../../../core/rules/types'
@@ -232,6 +232,10 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             state={finalState}
             interactive={false}
             highlight={highlight}
+            // Không để `Board` tự suy: bàn replay của ván thắng do đối thủ rời
+            // vẫn mang `status='playing'` ⇒ nó sẽ đọc "Đến lượt X" ngay dưới
+            // banner kết quả (xem `resultAnnouncement`).
+            announcement={resultAnnouncement(resultCopy)}
             label={`Bàn cuối phòng ${view.room.code}`}
           />
           <Link

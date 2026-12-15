@@ -64,11 +64,13 @@ describe('AC1 — moveTimeLabel', () => {
       .toBe('Đối thủ đã đi 2 giờ trước.')
   })
 
-  it('khán giả (viewer=null) ⇒ luôn "Đối thủ" — KHÔNG lộ tên', () => {
+  it('khán giả (viewer=null) ⇒ đọc TÊN MÀU, không có "Đối thủ" (khán giả không chơi)', () => {
     expect(moveTimeLabel('black', null, NOW - 60_000, NOW))
-      .toBe('Đối thủ đã đi 1 phút trước.')
+      .toBe('Đen đã đi 1 phút trước.')
     expect(moveTimeLabel('white', null, NOW - 60_000, NOW))
-      .toBe('Đối thủ đã đi 1 phút trước.')
+      .toBe('Trắng đã đi 1 phút trước.')
+    // Không lộ tên/UUID, chỉ màu — quy ước cũ vẫn giữ.
+    expect(moveTimeLabel('black', null, NOW - 60_000, NOW)).not.toMatch(/[0-9a-f]{8}-/i)
   })
 
   it('chưa có nước ⇒ "Chưa có nước đi nào." — không kể cả spectator', () => {

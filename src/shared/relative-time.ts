@@ -43,6 +43,12 @@ export function relativeTimeOrEmpty(
  * `lastPlayer` là người đi nước cuối (lấy từ `state.moves[last]?.player`).
  * `viewer` là màu của người xem (`null` = khán giả). Khác nhau ⇒ "Đối thủ",
  * bằng nhau ⇒ "Bạn". Không nhận UUID, không lộ danh tính (NFR-S2).
+ *
+ * ── Khán giả đọc TÊN MÀU, không đọc "Đối thủ" (sửa 2026-12-15) ─────────────
+ * Đo bằng trình duyệt trên phòng đánh theo lượt của người khác: khán giả thấy
+ * "Đối thủ đã đi 4 giờ trước." — khán giả không có đối thủ nào, câu đó vô
+ * nghĩa. Nay khán giả thấy "Đen đã đi 4 giờ trước.", khớp với câu "Đến lượt
+ * Đen" ngay dưới. Vẫn chỉ là màu ⇒ không lộ danh tính.
  */
 export function moveTimeLabel(
   lastPlayer: Player | undefined,
@@ -53,7 +59,14 @@ export function moveTimeLabel(
   if (lastMoveAtMs === null || lastPlayer === undefined) return 'Chưa có nước đi nào.'
   const relative = relativeTimeVi(lastMoveAtMs, nowMs)
   if (relative === '') return ''
-  const who = lastPlayer === viewer ? 'Bạn' : 'Đối thủ'
+  const who =
+    viewer === null
+      ? lastPlayer === 'black'
+        ? 'Đen'
+        : 'Trắng'
+      : lastPlayer === viewer
+        ? 'Bạn'
+        : 'Đối thủ'
   return `${who} đã đi ${relative}.`
 }
 

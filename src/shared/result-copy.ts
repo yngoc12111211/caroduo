@@ -95,10 +95,14 @@ export function describeResult(
     case 'abandoned':
       // Không tự gán thắng cho viewer: PRD journey 4 để server quyết sau khi
       // người chơi chọn "nhận thắng" hay "tiếp tục chờ". Copy trung tính.
+      //
+      // Khán giả KHÔNG có đối thủ (sửa 2026-12-15): "Đối thủ đã rời ván" đọc
+      // như thể khán giả đang chơi. Dùng câu trung tính như nhánh
+      // `disconnectLine` ở trên.
       return {
         tone: viewer === null ? 'neutral' : 'loss',
         title: viewer === null ? 'Ván kết thúc' : 'Ván đã kết thúc',
-        reason: 'Đối thủ đã rời ván',
+        reason: viewer === null ? 'Một bên đã rời ván' : 'Đối thủ đã rời ván',
       }
   }
 }
@@ -106,4 +110,18 @@ export function describeResult(
 /** Bên đi trước ở ván mới — luôn đổi bên (F-18 AC2). */
 export function nextFirstPlayer(current: Player): Player {
   return otherPlayer(current)
+}
+
+/**
+ * Câu cho vùng `aria-live` của bàn ở màn hình KẾT QUẢ.
+ *
+ * ── Vì sao cần (sửa 2026-12-15) ─────────────────────────────────────────────
+ * Trang kết quả truyền `state` (bàn cuối) xuống `Board`. Khi ván kết thúc do
+ * đối thủ rời ván, `replay()` dựng bàn vẫn ở trạng thái `playing` (đúng: chỉ
+ * DB biết kết quả) ⇒ `Board` tự suy thông báo "Đến lượt Trắng" và đọc câu đó
+ * cho trình đọc màn hình NGAY DƯỚI banner "Bạn thắng". Người dùng screen reader
+ * nghe hai câu mâu thuẫn nhau. Caller phải tự nói kết quả, đừng để bàn suy.
+ */
+export function resultAnnouncement(copy: ResultCopy | null): string {
+  return copy === null ? 'Ván này đã kết thúc.' : `${copy.title} — ${copy.reason}.`
 }

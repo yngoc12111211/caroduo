@@ -59,7 +59,7 @@ async function seedOneMove() {
 }
 
 describe('AC3 — nhãn SSR đúng cho từng người xem', () => {
-  it('A (creator, Đen) đi nước ⇒ A thấy "Bạn", B thấy "Đối thủ", spectator thấy "Đối thủ"', async () => {
+  it('A (creator, Đen) đi nước ⇒ A thấy "Bạn", B thấy "Đối thủ", khán giả thấy "Đen"', async () => {
     const room = await seedOneMove()
     const view = await buildRoomView(ctx.db, room.code)
     expect(view.kind).toBe('playing')
@@ -82,7 +82,7 @@ describe('AC3 — nhãn SSR đúng cho từng người xem', () => {
 
     expect(labelA).toBe('Bạn đã đi 14 giờ trước.')
     expect(labelB).toBe('Đối thủ đã đi 14 giờ trước.')
-    expect(labelViewer).toBe('Đối thủ đã đi 14 giờ trước.')
+    expect(labelViewer).toBe('Đen đã đi 14 giờ trước.')
   })
 
   it('SSRKHÔNG lộ UUID trong dữ liệu truyền xuống nhãn', async () => {

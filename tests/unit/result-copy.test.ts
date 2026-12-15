@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest'
 
-import { describeResult, nextFirstPlayer } from '../../src/shared/result-copy'
+import { describeResult, nextFirstPlayer, resultAnnouncement } from '../../src/shared/result-copy'
 import { GAME_STATUSES, PLAYERS } from '../../src/shared/types'
 import type { GameStatus, Player } from '../../src/shared/types'
 
@@ -96,9 +96,10 @@ describe('describeResult — AC1, AC2, AC8', () => {
       expect(copy?.reason).toBe('Đối thủ đã rời ván')
     })
 
-    it('spectator ⇒ neutral', () => {
+    it('spectator ⇒ neutral + câu trung tính (không có "Đối thủ" của khán giả)', () => {
       const copy = describeResult('abandoned', null, true, 10)
       expect(copy?.tone).toBe('neutral')
+      expect(copy?.reason).toBe('Một bên đã rời ván')
     })
   })
 
@@ -126,6 +127,26 @@ describe('describeResult — AC1, AC2, AC8', () => {
         .toContain('5 quân liên tiếp — hai đầu không bị chặn')
       expect(describeResult('black_win', 'black', true, 9, null)?.reason)
         .toContain('5 quân liên tiếp')
+    })
+  })
+
+  describe('resultAnnouncement — bàn cuối KHÔNG đọc "Đến lượt X"', () => {
+    it('có kết quả ⇒ đọc đúng kết quả + lý do', () => {
+      const copy = describeResult('black_win', 'black', true, 9, 'five')
+      expect(resultAnnouncement(copy)).toContain('Bạn thắng')
+      expect(resultAnnouncement(copy)).toContain('5 quân liên tiếp')
+      expect(resultAnnouncement(copy)).not.toContain('Đến lượt')
+    })
+
+    it('không có copy (status lạ / bàn chưa xong) ⇒ câu trung tính', () => {
+      expect(resultAnnouncement(null)).toBe('Ván này đã kết thúc.')
+    })
+
+    it('ván abandoned + khán giả ⇒ không có "Đối thủ"', () => {
+      const copy = describeResult('abandoned', null, true, 1)
+      const line = resultAnnouncement(copy)
+      expect(line).toContain('Một bên đã rời ván')
+      expect(line).not.toContain('Đối thủ')
     })
   })
 

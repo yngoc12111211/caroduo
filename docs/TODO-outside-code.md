@@ -299,6 +299,27 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       assert E2E mới trong `e2e-pages` cho `/replay/000000` và `/khong-ton-tai`
       (status 404, tiếng Việt, không còn câu mặc định, có link, noindex) ⇒ 56
       assert. Đo lại trong iframe: 0 tràn ngang ở 320/360/390.
+- [x] **Ba câu chữ nói sai với NGƯỜI ĐANG XEM (khán giả / ván đã xong).** Kiểm
+      bằng trình duyệt trên phòng đánh theo lượt của người khác và một ván
+      `abandoned`:
+      - Khán giả đọc "Đối thủ đã đi 4 giờ trước." — khán giả không có đối thủ.
+        Nay `moveTimeLabel` (viewer `null`) đọc TÊN MÀU: "Trắng đã đi 4 giờ
+        trước.", khớp câu "Đến lượt Đen" ngay dưới, vẫn không lộ danh tính.
+        Người chơi thật vẫn thấy "Bạn/Đối thủ" (kiểm lại trên phòng của chính
+        mình: "Đối thủ đã đi 13 giờ trước.").
+      - Khán giả xem ván `abandoned` đọc "Đối thủ đã rời ván" (cùng lý do) ⇒
+        nay "Một bên đã rời ván", thống nhất với nhánh thắng do disconnect.
+      - Vùng `aria-live` của bàn cuối đọc "Đến lượt Trắng" NGAY DƯỚI banner
+        "Ván kết thúc — Một bên đã rời ván": `replay()` dựng bàn ở trạng thái
+        `playing` (chỉ DB biết kết quả) nên `Board` tự suy lượt. Nay trang kết
+        quả truyền `announcement={resultAnnouncement(resultCopy)}` — trình đọc
+        màn hình nghe đúng kết quả, không nghe câu mâu thuẫn.
+      Test: sửa 3 assert cũ đang khoá đúng câu SAI (unit `relative-time`,
+      integration `relative-time-view`, `result-copy`) + 3 case
+      `resultAnnouncement` + 2 case SSR `Board` (có announcement ⇒ không tự
+      suy; không có ⇒ vẫn suy lượt cho bàn đang xem) + 1 guard khoá trang
+      `/r/[code]` truyền announcement ở nhánh kết quả (mutation-check: gỡ dòng
+      ⇒ đỏ).
 - Ghi chú dữ liệu test: hai phòng 1 ghế dùng để tái hiện lỗi đã được đánh dấu
   `abandoned` + đóng phòng để dashboard không còn hiện "đang dở". Phòng
   `841503` (ván AI đã kết thúc + ván AI đang chơi) và tên hiển thị test dài 24
