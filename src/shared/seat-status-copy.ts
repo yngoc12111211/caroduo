@@ -35,18 +35,6 @@ export function seatStatusLine(input: SeatStatusInput): string {
       : 'Đang có ván — bạn xem với tư cách khán giả, không chen vào được.'
   }
   const color = colorLabel(input.playerColor)
-
-  // ── Đang ngồi MỘT MÌNH trong ván (ghế kia trống) ──────────────────────────
-  // Ván realtime được tạo ngay khi người tạo mở link, nên họ vào trạng thái
-  // "playing" khi chưa có đối thủ. Câu cũ "Chạm để đi." ở đây là nói dối: đi
-  // được nhưng không ai trả lời, và không có gợi ý mời ai. Đây cũng là lúc link
-  // mời quan trọng nhất (2026-12-15).
-  if (input.openSlot) {
-    return input.isCorrespondence
-      ? `Đánh theo lượt — bạn là ${color}. Đang chờ đối thủ; đi xong có thể đóng tab.`
-      : `Bạn là ${color}. Đang chờ đối thủ — gửi link phòng cho bạn bè để bắt đầu.`
-  }
-
   return input.isCorrespondence
     ? `Đánh theo lượt — bạn là ${color}. Đi xong có thể đóng tab.`
     : `Bạn là ${color} trong ván này. Chạm để đi.`

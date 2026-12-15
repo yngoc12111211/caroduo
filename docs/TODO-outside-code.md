@@ -335,16 +335,18 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       "chơi qua link" — hỏng đúng ở bước mời bạn.
       Nay: panel tạo phòng có nút chính **"Vào phòng <mã> →"**; trang phòng
       hiện `ShareLink` (ô link bôi đen được + nút "Chép link" 48px) khi phòng
-      chưa có ván HOẶC ván còn ghế trống — kể cả khi người xem đã ngồi ghế;
-      câu trạng thái đổi thành "Bạn là Đen. Đang chờ đối thủ — gửi link phòng
-      cho bạn bè để bắt đầu." (correspondence: "Đang chờ đối thủ; đi xong có
-      thể đóng tab."). Chép link bị trình duyệt chặn ⇒ câu "Chọn link ở ô trên
-      rồi chép thủ công.", ô link đã bôi đen sẵn khi chạm.
-      Test: 4 case SSR `ShareLink`/`CreatedRoomPanel` + 2 case `seatStatusLine`
-      + guard dây nối (mutation-check: bỏ `|| seat.openSlot` ⇒ đỏ) + 3 assert
-      E2E mới trong `e2e-share-link` (nhận ghế xong vẫn thấy link, câu trạng
-      thái đúng) ⇒ 20 pass. Đo 320/360/390: 0 tràn ngang ở `/r/<mã>` và
-      `/new-room`.
+      chưa có ván HOẶC ván còn ghế trống — kể cả khi người xem đã ngồi ghế.
+      Chép link bị trình duyệt chặn ⇒ câu "Chọn link ở ô trên rồi chép thủ
+      công.", ô link đã bôi đen sẵn khi chạm.
+      Cố ý GIỮ NGUYÊN câu trạng thái "Bạn là Đen trong ván này. Chạm để đi.":
+      câu đó là HTML SSR, còn đối thủ vào phòng qua WebSocket không tải lại
+      trang — mọi câu "đang chờ đối thủ" sẽ thành nói dối ngay khi họ vào.
+      Việc "đang chờ" do ô link ngay dưới + "N người trong phòng" (client) đảm
+      nhiệm.
+      Test: 4 case SSR `ShareLink`/`CreatedRoomPanel` + guard dây nối
+      (mutation-check: bỏ `|| seat.openSlot` ⇒ đỏ) + 3 assert E2E mới trong
+      `e2e-share-link` (nhận ghế xong vẫn thấy link, trang ở nhánh đang chơi)
+      ⇒ 20 pass. Đo 320/360/390: 0 tràn ngang ở `/r/<mã>` và `/new-room`.
 - Ghi chú dữ liệu test: hai phòng 1 ghế dùng để tái hiện lỗi đã được đánh dấu
   `abandoned` + đóng phòng để dashboard không còn hiện "đang dở". Phòng
   `841503` (ván AI đã kết thúc + ván AI đang chơi) và tên hiển thị test dài 24

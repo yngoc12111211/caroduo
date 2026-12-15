@@ -53,21 +53,6 @@ describe('seatStatusLine', () => {
     ).toBe('Đánh theo lượt — bạn là Trắng. Đi xong có thể đóng tab.')
   })
 
-  it('người chơi realtime + còn ghế trống ⇒ nhắc gửi link, KHÔNG "Chạm để đi"', () => {
-    // Ván realtime được tạo ngay khi người tạo mở link ⇒ họ ở trạng thái
-    // "playing" một mình. "Chạm để đi." ở đây là nói dối: đi được nhưng không
-    // ai trả lời, và không gợi ý mời ai.
-    expect(
-      seatStatusLine({ isPlaying: true, isCorrespondence: false, playerColor: 'black', openSlot: true }),
-    ).toBe('Bạn là Đen. Đang chờ đối thủ — gửi link phòng cho bạn bè để bắt đầu.')
-  })
-
-  it('đánh theo lượt + còn ghế trống ⇒ vẫn nhắc đóng tab được', () => {
-    expect(
-      seatStatusLine({ isPlaying: true, isCorrespondence: true, playerColor: 'white', openSlot: true }),
-    ).toBe('Đánh theo lượt — bạn là Trắng. Đang chờ đối thủ; đi xong có thể đóng tab.')
-  })
-
   it('khán giả + còn ghế trống ⇒ báo đang vào ván', () => {
     expect(
       seatStatusLine({ isPlaying: true, isCorrespondence: false, playerColor: null, openSlot: true }),

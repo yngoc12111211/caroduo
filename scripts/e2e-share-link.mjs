@@ -101,10 +101,9 @@ async function main() {
   })
   assert(seated.status === 200, 'người tạo nhận ghế')
   const seatedPage = await (await fetch(`${BASE}/r/${code}`, { headers: { cookie } })).text()
-  assert(
-    seatedPage.includes('Đang chờ đối thủ — gửi link phòng'),
-    'trang nói đang chờ đối thủ (ván 1 ghế)',
-  )
+  // "Chạm để đi." chỉ có ở nhánh ĐANG CHƠI + người xem là người chơi thật ⇒
+  // chứng minh ván đã tồn tại (không phải trang chờ) mà link mời vẫn còn.
+  assert(seatedPage.includes('Chạm để đi'), 'trang ở nhánh đang chơi (đã có ghế)')
   const seatedShares = [...seatedPage.matchAll(/value="(https?:\/\/[^"]*\/r\/\d{6})"/g)].map((m) => m[1])
   if (assert(seatedShares.length > 0, 'ván 1 ghế vẫn hiện ô Link phòng')) {
     assert(seatedShares[0].endsWith(`/r/${code}`), 'link mời 1 ghế đúng mã', seatedShares[0])
