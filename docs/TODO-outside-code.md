@@ -299,6 +299,12 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       assert E2E mới trong `e2e-pages` cho `/replay/000000` và `/khong-ton-tai`
       (status 404, tiếng Việt, không còn câu mặc định, có link, noindex) ⇒ 56
       assert. Đo lại trong iframe: 0 tràn ngang ở 320/360/390.
+      **Hệ quả phải biết:** Next gửi root `not-found.tsx` kèm MỌI route (payload
+      RSC), nên câu "Link có thể đã hết hạn" xuất hiện trong HTML của cả trang
+      đang chơi. Ba assert cũ của `e2e-room-lifecycle` khớp cụm trần
+      `/đã hết hạn/` (để phát hiện banner hết hạn) lập tức đỏ oan. Nay chúng
+      khớp ĐÚNG câu banner `/Phòng này đã hết hạn/` — cũng là test chính xác
+      hơn. E2E sau sửa: **286 assert pass / 0 fail**, 2 suite SKIP (`ads`).
 - [x] **Ba câu chữ nói sai với NGƯỜI ĐANG XEM (khán giả / ván đã xong).** Kiểm
       bằng trình duyệt trên phòng đánh theo lượt của người khác và một ván
       `abandoned`:

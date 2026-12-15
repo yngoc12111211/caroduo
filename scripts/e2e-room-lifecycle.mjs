@@ -90,8 +90,14 @@ async function main() {
   check(seatB.status === 200, 'hai người nhận ghế')
 
   // Phòng đang chơi ⇒ KHÔNG được coi là hết hạn.
+  //
+  // Khớp ĐÚNG câu banner hết hạn, không khớp cụm "đã hết hạn" trần: từ
+  // 2026-12-15 root `app/not-found.tsx` (copy có "Link có thể đã hết hạn") được
+  // Next gửi kèm MỌI route dưới dạng payload RSC, nên cụm trần xuất hiện trong
+  // HTML của cả trang đang chơi ⇒ ba assert đỏ oan.
+  const EXPIRED_BANNER = /Phòng này đã hết hạn/
   const playingPage = await roomPage(code, a.cookie)
-  check(!/đã hết hạn/.test(playingPage.html), 'phòng đang chơi không báo hết hạn')
+  check(!EXPIRED_BANNER.test(playingPage.html), 'phòng đang chơi không báo hết hạn')
 
   const sa = await openSocket(a)
   const sb = await openSocket(b)
@@ -143,7 +149,7 @@ async function main() {
   check(/Bạn thắng|Đen thắng/.test(endPage.html), 'trang phòng hiện kết quả cho participant')
   check(/Bàn cuối phòng/.test(endPage.html), 'trang phòng render bàn cuối')
   check(
-    !/đã hết hạn/.test(endPage.html),
+    !EXPIRED_BANNER.test(endPage.html),
     'phòng đã xong KHÔNG hiện banner "hết hạn" (F-18 AC1/AC2)',
   )
   check(/Đấu lại/.test(endPage.html), 'có nút "Đấu lại" cho participant')
@@ -192,7 +198,7 @@ async function main() {
 
   // Phòng phải sống lại ⇒ trang không còn ở màn hình kết quả, và không báo hết hạn.
   const afterRematch = await roomPage(code, a.cookie)
-  check(!/đã hết hạn/.test(afterRematch.html), 'phòng sau Đấu lại không báo hết hạn')
+  check(!EXPIRED_BANNER.test(afterRematch.html), 'phòng sau Đấu lại không báo hết hạn')
 
   sa.ws.close()
   sb.ws.close()
