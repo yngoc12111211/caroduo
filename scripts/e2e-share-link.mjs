@@ -91,6 +91,25 @@ async function main() {
     assert(link.endsWith(`/r/${code}`), 'Link phòng đúng mã', link)
   }
 
+  // 2b. Người tạo ĐÃ vào bàn (ván realtime mới có 1 ghế) ⇒ link mời KHÔNG được
+  // biến mất. Đây là trạng thái phổ biến nhất: tạo phòng xong vào ngồi chờ bạn.
+  // Trước 2026-12-15 ô link chỉ render khi `!isPlaying`, nên biến mất đúng lúc
+  // người chơi cần gửi link nhất; câu trạng thái lại nói "Chạm để đi.".
+  const seated = await fetch(`${BASE}/api/rooms/${code}/seat`, {
+    method: 'POST',
+    headers: { cookie },
+  })
+  assert(seated.status === 200, 'người tạo nhận ghế')
+  const seatedPage = await (await fetch(`${BASE}/r/${code}`, { headers: { cookie } })).text()
+  assert(
+    seatedPage.includes('Đang chờ đối thủ — gửi link phòng'),
+    'trang nói đang chờ đối thủ (ván 1 ghế)',
+  )
+  const seatedShares = [...seatedPage.matchAll(/value="(https?:\/\/[^"]*\/r\/\d{6})"/g)].map((m) => m[1])
+  if (assert(seatedShares.length > 0, 'ván 1 ghế vẫn hiện ô Link phòng')) {
+    assert(seatedShares[0].endsWith(`/r/${code}`), 'link mời 1 ghế đúng mã', seatedShares[0])
+  }
+
   // 3. og:url — crawler đọc cái này để dựng preview khi dán link vào chat
   const ogMatch = page.match(/<meta property="og:url" content="([^"]+)"/)
   if (assert(ogMatch !== null, 'có og:url')) {

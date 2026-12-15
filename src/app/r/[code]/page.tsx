@@ -25,6 +25,7 @@ import { CorrespondenceSeat } from '../../../client/room/CorrespondenceSeat'
 import { LiveRoom } from '../../../client/room/LiveRoom'
 import { RematchButton } from '../../../client/room/RematchButton'
 import { RoomSeat } from '../../../client/room/RoomSeat'
+import { ShareLink } from '../../../client/room/ShareLink'
 import { getDb } from '../../../server/db/pool'
 import { winningCellsFor } from '../../../server/repo/replay'
 import { buildRoomView, findFinishedGamePlayers, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
@@ -272,10 +273,18 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   }
 
   // Phòng chờ HOẶC ván đã có 1 slot trống ⇒ tự nhận ghế (mọi chế độ).
-  const seat =
-    view.kind === 'waiting' || playerColor === null
-      ? await seatAvailability(getDb(), view.room.code, viewerId)
-      : { canSeat: false, openSlot: false }
+  //
+  // ── Luôn hỏi (sửa 2026-12-15) ──────────────────────────────────────────────
+  // Bản cũ chỉ gọi khi `waiting` hoặc người xem là khán giả. Người ĐÃ ngồi ghế
+  // nhận `{openSlot: false}` giả ⇒ trang không biết ván còn trống người, nên
+  // không hiện link mời đúng lúc họ cần nhất (đang ngồi một mình chờ đối thủ).
+  // `seatAvailability` là SELECT-only, rẻ; dùng chung một kết quả cho cả nút tự
+  // nhận ghế lẫn link mời để hai thứ không nói khác nhau.
+  const seat = await seatAvailability(getDb(), view.room.code, viewerId)
+  const inviteUrl = `${shareOrigin}/r/${view.room.code}`
+  // Chưa có ván ⇒ chờ người. Có ván mà thiếu ghế ⇒ người tạo đã vào bàn và vẫn
+  // đang chờ đối thủ (ván realtime được tạo ngay khi họ mở link).
+  const showInvite = view.kind === 'waiting' || seat.openSlot
   return (
     <main style={mainStyle}>
       <div style={cardStyle}>
@@ -306,6 +315,13 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             openSlot: seat.openSlot,
           })}
         </p>
+
+        {/*
+          Link mời phải hiện NGAY khi còn ghế trống — kể cả khi người xem đã
+          ngồi ghế (ván realtime có 1 người). Đây là đường phân phối duy nhất
+          của sản phẩm; trước 2026-12-15 nó biến mất đúng lúc cần nhất.
+        */}
+        {showInvite ? <ShareLink url={inviteUrl} /> : null}
 
         {isPlaying ? (
           isCorrespondence ? (
@@ -349,15 +365,6 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             </Link>
           </p>
         ) : null}
-
-        {!isPlaying && (
-          <input
-            readOnly
-            value={`${shareOrigin}/r/${view.room.code}`}
-            aria-label="Link phòng"
-            style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #c7d2c9', font: '400 14px system-ui, sans-serif' }}
-          />
-        )}
       </div>
     </main>
   )

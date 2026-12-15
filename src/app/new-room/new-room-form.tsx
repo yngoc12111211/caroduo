@@ -24,12 +24,7 @@ import {
 import { apiErrorMessage } from '../../shared/api-error-copy'
 import { BOARD_SIZES, type BoardSize } from '../../shared/types'
 
-interface CreatedRoom {
-  code: string
-  url: string
-  settings: RoomSettings
-  label: string
-}
+import { CreatedRoomPanel, type CreatedRoom } from './created-room-panel'
 
 type Phase = 'editing' | 'submitting' | 'created' | 'error'
 
@@ -55,6 +50,8 @@ export function NewRoomForm() {
     if (phase === 'created') {
       setCreated(null)
       setPhase('editing')
+      // Đổi lựa chọn ⇒ panel (và câu "Đã chép link…") không còn đúng nữa.
+      setMessage('')
     }
   }
 
@@ -208,42 +205,14 @@ export function NewRoomForm() {
       </button>
 
       {created !== null && phase === 'created' && (
-        <section
-          aria-live="polite"
-          style={{
-            display: 'grid',
-            gap: 10,
-            padding: 16,
-            borderRadius: 12,
-            border: '1px solid #9ec5a9',
-            background: '#f1f8f2',
-          }}
-        >
-          <p style={{ margin: 0, font: '600 15px/1.4 system-ui, sans-serif', color: '#1b2a22' }}>
-            Mã phòng: <strong style={{ fontSize: 26, letterSpacing: 3 }}>{created.code}</strong>
-          </p>
-          <p style={{ margin: 0, font: '400 14px/1.5 system-ui, sans-serif', color: '#3d4c42' }}>
-            {created.label} · Bàn {created.settings.boardSize} × {created.settings.boardSize}
-          </p>
-          <input readOnly value={created.url} aria-label="Link phòng" style={inputStyle} />
-          <button
-            type="button"
-            onClick={() => void copyLink()}
-            style={{
-              padding: '12px 16px',
-              borderRadius: 8,
-              border: '1px solid #1f7a3d',
-              background: '#fff',
-              color: '#1f7a3d',
-              font: '700 15px/1.2 system-ui, sans-serif',
-            }}
-          >
-            Chép link
-          </button>
-        </section>
+        <CreatedRoomPanel
+          created={created}
+          message={message}
+          onCopy={() => void copyLink()}
+        />
       )}
 
-      {message !== '' && (
+      {message !== '' && phase !== 'created' && (
         <p role="status" style={{ margin: 0, color: phase === 'error' ? '#b3261e' : '#1f7a3d', font: '500 14px/1.5 system-ui, sans-serif' }}>
           {message}
         </p>
