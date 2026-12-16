@@ -3,8 +3,15 @@
  * I3: SQL chỉ ở `server/repo/`. Không có hàm "ban" / không đụng leaderboard.
  *
  * Pattern: ≥20 ván thắng PvP liên tiếp (không thua/hòa) trong < 5 phút.
- *   - Bỏ ván AI (`AI_EXCLUDED`) và thắng do disconnect (`end_reason='five'`):
- *     chỉ thắng bằng 5 quân mới là tín hiệu đáng review.
+ *   - Bỏ ván AI (`AI_EXCLUDED`).
+ *   - KHÔNG lọc theo `end_reason nữa (sửa 2026-12-16): trước đây chỉ nhận
+ *     `end_reason = 'five'`, nên chuỗi thắng do đối thủ rời ván (claim sau
+ *     60s / sweep 10 phút) hoàn toàn không bị soi. Kịch bản farm 2 cookie:
+ *     mở nhiều phòng cùng lúc (trần 20 phòng/giờ/ID), cookie kia vào rồi đóng
+ *     tab, sau 60s bấm "Nhận thắng" — 20 thắng trong ~2 phút, ván nào cũng
+ *     `move_count = 0`. Hướng xử lý đã chọn: VẪN tính leaderboard (F-08 AC2,
+ *     F-18 AC4) nhưng gắn cờ để operator review. 20 ván thắng trong 5 phút
+ *     không có đường chơi thật nào tạo ra được.
  *   - Đếm trên `games` thật, không đếm streak RAM (restart mất).
  *   - Unique `(player_id, game_id)` ⇒ broadcast lại cũng chỉ có 1 cờ.
  */
@@ -37,14 +44,13 @@ export async function flagSuspiciousWinStreak(
     black_player: string | null
     white_player: string | null
     status: string
-    end_reason: string | null
   }>(
-    `SELECT black_player, white_player, status, end_reason
+    `SELECT black_player, white_player, status
        FROM games WHERE id = $1 AND ${AI_EXCLUDED}`,
     [gameId],
   )
   const game = rows[0]
-  if (game === undefined || game.end_reason !== 'five') return []
+  if (game === undefined) return []
   const winnerId = game.status === 'black_win'
     ? game.black_player
     : game.status === 'white_win' ? game.white_player : null

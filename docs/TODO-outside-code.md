@@ -421,15 +421,23 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
   `abandoned` + đóng phòng để dashboard không còn hiện "đang dở". Phòng
   `841503` (ván AI đã kết thúc + ván AI đang chơi) và tên hiển thị test dài 24
   ký tự được giữ lại để lần sau còn chỗ kiểm ellipsis/`/history`.
-- [ ] (Ghi nhận, **chưa sửa** — cần quyết định sản phẩm) Thắng do đối thủ rời
-      ván KHÔNG bị `flagSuspiciousWinStreak` soi (cố ý: chỉ soi
-      `end_reason='five'`). Hai cookie cố tình "tạo phòng → rời tab → chờ 60s →
-      nhận thắng" nên cộng dồn được thắng trên `leaderboard_weekly` (trần 20
-      phòng/giờ/ID ⇒ tối đa ~20 thắng/giờ, mỗi ván 0 nước). Ba hướng:
-      (a) không tính thắng disconnect vào leaderboard khi `move_count = 0`,
-      (b) vẫn tính nhưng gắn cờ suspicious cho chuỗi thắng disconnect,
-      (c) giữ nguyên + review tay. Chưa đổi vì F-08 AC4 quy định người còn lại
-      được thắng khi đối thủ vắng > 10 phút.
+- [x] **Thắng do đối thủ rời ván trước đây KHÔNG bị `flagSuspiciousWinStreak`
+      soi — đã vá theo hướng (b) (2026-12-16).** Bối cảnh: hai cookie cố tình
+      "tạo phòng → rời tab → chờ 60s → nhận thắng" cộng dồn được thắng trên
+      `leaderboard_weekly` (trần 20 phòng/giờ/ID, mỗi ván `move_count = 0`).
+      Ba hướng đã cân: (a) không tính thắng disconnect khi `move_count = 0` vào
+      leaderboard — lệch F-08 AC2/F-18 AC4 và chỉ cần 1 nước là lách; (b) vẫn
+      tính + gắn cờ suspicious cho mọi chuỗi thắng nhanh kể cả disconnect;
+      (c) giữ nguyên. **Chọn (b)**: bỏ bộ lọc `end_reason = 'five'` trong
+      `flagSuspiciousWinStreak` (`src/server/repo/suspicious.ts`) — giờ ≥20
+      thắng liên tiếp trong < 5 phút, bất kể thắng bằng 5 quân hay đối thủ rời
+      ván, đều sinh 1 cờ `rapid_win_streak` để operator review (không tự ban,
+      không đụng leaderboard). Farm 20 phòng song song nhận thắng trong ~2 phút
+      sẽ chạm ngưỡng; 20 ván thắng trong 5 phút không có đường chơi thật nào
+      tạo được. Ván AI vẫn bị loại (`AI_EXCLUDED`). Test: `suspicious.test.ts`
+      thêm 2 case (20 thắng disconnect; chuỗi trộn 19+1) + case đi qua
+      `claimDisconnectWin` thật như `commitMove`; mutation-check trả lại bộ lọc
+      ⇒ đỏ 6 case.
 
 ### Đã đóng trong phiên 2026-12-16
 

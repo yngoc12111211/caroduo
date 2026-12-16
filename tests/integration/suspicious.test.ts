@@ -1,7 +1,8 @@
 /**
  * F-20 AC4 — đánh dấu pattern bất thường, KHÔNG tự ban.
  * Kịch bản: 20 thắng liên tiếp trong < 5 phút ⇒ 1 cờ; có 1 thua ở giữa ⇒
- * không cờ; ván AI / thắng do disconnect ⇒ không cờ; gọi lại ⇒ dedup.
+ * không cờ; ván AI / draw ⇒ không cờ; thắng do disconnect (claim_win thật)
+ * ⇒ CÓ cờ (vá 2026-12-16); gọi lại ⇒ dedup.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import path from 'node:path'
@@ -15,6 +16,7 @@ import {
   recentSuspiciousFlags,
 } from '../../src/server/repo/suspicious'
 import { commitMove } from '../../src/server/repo/moves'
+import { claimDisconnectWin, markDisconnected } from '../../src/server/repo/disconnects'
 import { freshDb, type TestDb } from '../helpers/pglite'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -92,19 +94,65 @@ describe('F-20 AC4 — rapid win streak', () => {
     expect((await recentSuspiciousFlags(ctx.db)).length).toBe(0)
   })
 
-  it('ván AI hoặc thắng do disconnect ⇒ KHÔNG cờ', async () => {
+  it('ván AI KHÔNG cờ; thắng do disconnect CÓ cờ (vá lỗ farm 2026-12-16)', async () => {
     const start = Date.parse('2026-12-01T10:00:00.000Z')
+    const aiGame = await addGame({ winner: 'black', isAi: true, endedAt: new Date(start) })
+    expect(await flagSuspiciousWinStreak(ctx.db, aiGame, new Date(start))).toEqual([])
+
+    // 20 thắng bằng disconnect trong < 5 phút: trước đây `flagSuspiciousWinStreak`
+    // lọc `end_reason = 'five'` nên chuỗi này KHÔNG bao giờ có cờ (farm 2 cookie).
     let last = ''
     for (let i = 0; i < 20; i += 1) {
+      last = await addGame({
+        winner: 'black',
+        endReason: 'disconnect',
+        endedAt: new Date(start + 1000 + i * 1000),
+      })
+    }
+    const flags = await flagSuspiciousWinStreak(ctx.db, last, new Date(start + 20_000))
+    expect(flags).toHaveLength(1)
+    expect(flags[0]).toMatchObject({ gameId: last, playerId: P, winStreak: 20 })
+  })
+
+  it('chuỗi trộn 19 thắng 5 quân + 1 thắng disconnect ⇒ có cờ', async () => {
+    const start = Date.parse('2026-12-01T10:00:00.000Z')
+    let last = ''
+    for (let i = 0; i < 19; i += 1) {
       last = await addGame({ winner: 'black', endedAt: new Date(start + i * 1000) })
     }
-    const aiGame = await addGame({ winner: 'black', isAi: true, endedAt: new Date(start + 20_000) })
-    expect(await flagSuspiciousWinStreak(ctx.db, aiGame, new Date(start + 20_000))).toEqual([])
+    last = await addGame({
+      winner: 'black', endReason: 'disconnect', endedAt: new Date(start + 19_000),
+    })
+    const flags = await flagSuspiciousWinStreak(ctx.db, last, new Date(start + 19_000))
+    expect(flags).toHaveLength(1)
+    expect(flags[0]).toMatchObject({ gameId: last, playerId: P, winStreak: 20 })
+  })
 
-    const dcGame = await addGame({ winner: 'black', endReason: 'disconnect', endedAt: new Date(start + 21_000) })
-    expect(await flagSuspiciousWinStreak(ctx.db, dcGame, new Date(start + 21_000))).toEqual([])
-    // Ván cuối cùng của chuỗi thật vẫn được cờ khi gọi đúng.
-    expect(await flagSuspiciousWinStreak(ctx.db, last, new Date(start + 19_000))).toHaveLength(1)
+  it('thắng do disconnect đi qua claimDisconnectWin thật vẫn sinh cờ ở ván thứ 20', async () => {
+    const start = Date.parse('2026-12-01T10:00:00.000Z')
+    for (let i = 0; i < 19; i += 1) {
+      await addGame({ winner: 'black', endedAt: new Date(start + i * 1000) })
+    }
+    const room = await createRoom(ctx.db, {
+      mode: 'realtime', ruleSet: 'vn', opening: 'none', boardSize: 15,
+      creatorId: P, codeGenerator: () => 900_002,
+    })
+    const { rows } = await ctx.db.query<{ id: string }>(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
+                          board_size, status, started_at)
+       VALUES ($1, $2, $3, 'vn', 'none', 15, 'playing', now()) RETURNING id`,
+      [room.id, P, O],
+    )
+    const gameId = rows[0]?.id ?? ''
+    expect(await markDisconnected(ctx.db, gameId, O)).toBe(true)
+    expect(await claimDisconnectWin(ctx.db, gameId, P, 0)).toEqual({ ok: true, winner: 'black' })
+    await ctx.db.query('UPDATE games SET ended_at = $2 WHERE id = $1', [
+      gameId, new Date(start + 20_000).toISOString(),
+    ])
+
+    const flags = await flagSuspiciousWinStreak(ctx.db, gameId, new Date(start + 20_000))
+    expect(flags).toHaveLength(1)
+    expect(flags[0]).toMatchObject({ gameId, playerId: P, winStreak: 20 })
   })
 
   it('gọi lại cùng ván ⇒ dedup, vẫn 1 cờ', async () => {
