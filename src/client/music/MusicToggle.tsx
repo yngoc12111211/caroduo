@@ -34,13 +34,30 @@ import {
 import { DEFAULT_MUSIC_STYLE, nextStyle, styleLabel, type MusicStyle } from './track'
 
 /**
- * Trang ĐANG CHƠI (`/r/<mã>`) là trang duy nhất mà một phần tử `fixed` ở góc
- * dưới-phải sẽ đè lên bàn cờ: đo trên 320×640 thấy nút nhạc che 24 ô (bàn rộng
- * gần hết màn hình). Không ai bấm được ô bị che. Vì vậy trên trang chơi, nút
- * nhạc xuống luồng trang (dưới nội dung) thay vì nổi.
+ * Trang CÓ BÀN CỜ là trang mà một phần tử `fixed` ở góc dưới-phải sẽ đè lên
+ * bàn: đo trên 320×640 thấy nút nhạc che 21–24 ô và `elementFromPoint` tại
+ * các ô đó trả về chính nút nhạc ⇒ chạm ô thành bật/tắt nhạc.
+ *
+ * ── Vì sao KHÔNG chỉ `/r/<mã>` (sửa 2026-12-16) ──────────────────────────
+ * Quét thật toàn bộ route tìm thấy 5 nơi render `<Board`:
+ *   - `/`              — DailyPuzzleCard (thử thách mỗi ngày) ⇒ đè 21 ô
+ *     ở 320×640 khi cuộn bàn tới góc dưới-phải;
+ *   - `/r/<mã>`        — ván đang chơi;
+ *   - `/replay/<mã>`   — xem lại (bàn chỉ-đọc, nhưng vẫn không được che ô);
+ *   - `/board`         — bàn thử tương tác;
+ *   - `/board/readonly`— bàn thử chỉ-đọc.
+ * Chỉ chặn `/r/` (bản đầu) để lọt trang chủ — nơi người chơi THẬT SỰ bấm ô
+ * để giải câu đố. Vì vậy danh sách này phải khớp MỌI nơi render `<Board`;
+ * test `music-toggle-ui.test.ts` khoá cả danh sách lẫn các route trên.
  */
-export function isGamePage(pathname: string | null): boolean {
-  return pathname !== null && pathname.startsWith('/r/')
+export function hasBoardPage(pathname: string | null): boolean {
+  if (pathname === null) return false
+  // usePathname() thường không có dấu "/" cuối, nhưng chuẩn hoá để không hở.
+  const p = pathname.length > 1 && pathname.endsWith('/')
+    ? pathname.slice(0, -1)
+    : pathname
+  return p === '/' || p === '/board' || p.startsWith('/board/') ||
+    p.startsWith('/r/') || p.startsWith('/replay/')
 }
 
 /** NFR-A2: vùng chạm ≥ 44px. Nút nổi ở góc dưới-phải cho trang không chơi. */
@@ -57,7 +74,7 @@ const floatingStackStyle: React.CSSProperties = {
   maxWidth: 'calc(100vw - 24px)',
 }
 
-/** Trên trang chơi: nằm trong luồng, không đè bàn cờ. */
+/** Trên trang có bàn cờ: nằm trong luồng, không đè bàn cờ. */
 const inlineStackStyle: React.CSSProperties = {
   display: 'flex',
   flexWrap: 'wrap',
@@ -70,11 +87,11 @@ const inlineStackStyle: React.CSSProperties = {
 
 /**
  * Kiểu khung nút theo trang — tách hàm để test được quyết định "nổi hay không"
- * mà không cần router thật. Nhầm thành `fixed` trên `/r/<mã>` ⇒ nút che ô cờ
- * (đo trên 320px: 24 ô không chạm được).
+ * mà không cần router thật. Nhầm thành `fixed` trên trang có bàn ⇒ nút che ô
+ * cờ, kể cả bàn thử thách mỗi ngày ở trang chủ (đo 320×640: 21 ô bị che).
  */
 export function stackStyleFor(pathname: string | null): React.CSSProperties {
-  return isGamePage(pathname) ? inlineStackStyle : floatingStackStyle
+  return hasBoardPage(pathname) ? inlineStackStyle : floatingStackStyle
 }
 
 const buttonStyle: React.CSSProperties = {

@@ -466,12 +466,27 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       xoá `...tapLink` khỏi `history-card.tsx` ⇒ đỏ đúng case đó.
       Đo lại bằng trình duyệt thật sau khi rebuild: **16/16 trang 0 mục < 44px**
       (`/`, `/new-room`, `/join`, `/leaderboard`, `/history`, `/how-to-play`,
-      `/rules`, `/privacy`, `/board`, `/board/readonly`, `/daily-puzzle`,
-      `/r/<mã>` realtime, `/r/<mã>?qp=1`, `/r/<mã>` correspondence,
+      `/rules`, `/privacy`, `/board`, `/board/readonly`, `/r/<mã>` realtime,
+      `/r/<mã>?qp=1`, `/r/<mã>` correspondence,
       `/replay/<mã>`, `/r/khongco` 404); hộp kết quả 2 nút đúng 44px; 0 tràn
       ngang ở 320/390px trên cả 14 trang.
+- [x] **Lỗi thật (đo bằng trình duyệt): nút nhạc `fixed` đè 21 ô bàn thử thách
+      mỗi ngày ở trang chủ `/`** — `isGamePage` chỉ nhận `/r/<mã>` nên `/` (có
+      `<Board>` của `DailyPuzzleCard`), `/replay/<mã>`, `/board`,
+      `/board/readonly` vẫn dùng nút nổi. Đo 320×640: cuộn bàn tới góc
+      dưới-phải thì 21 ô N/O bị che; `elementFromPoint` tại ô J13/K13 trả về
+      chính nút nhạc ⇒ chạm ô lại bật/tắt nhạc. Đã thay bằng `hasBoardPage`
+      phủ đủ 5 route render `<Board>` (chuẩn hoá `/` cuối), test
+      `music-toggle-ui.test.ts` lên 17 case; mutation-check trả lại
+      `startsWith('/r/')` ⇒ đỏ 2 case. Đo lại sau rebuild trên 6 route có bàn
+      (`/`, `/r/920523`, `/r/781687?qp=1`, `/replay/118872`, `/board`,
+      `/board/readonly`) × 3 bề rộng 320/360/390: `coveredMax=0`,
+      `blockedMax=0`, nút `static`; quét 15 route ở 320/390: 0 mục < 44px,
+      0 tràn ngang, UUID trong HTML chỉ là `gameId` (React key; đối chiếu DB:
+      4/4 game, 0 room, 0 player).
 - Bài học lặp lại: **đo bằng trình duyệt mới thấy** — 2100 test xanh mà 20 mục
-  bấm vẫn không chạm được. Test unit không có layout engine nên chỉ giữ được
+  bấm vẫn không chạm được, và sửa "trang chơi" chỉ theo `/r/` để lọt bàn cờ
+  thử thách mỗi ngày ở `/`. Test unit không có layout engine nên chỉ giữ được
   phần "hằng số + đã nối dây"; phần pixel phải đo thật, ghi lại ở đây.
 
 ---

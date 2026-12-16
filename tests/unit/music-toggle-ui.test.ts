@@ -19,7 +19,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import RootLayout from '../../src/app/layout'
-import { MusicToggle, isGamePage, stackStyleFor } from '../../src/client/music/MusicToggle'
+import { MusicToggle, hasBoardPage, stackStyleFor } from '../../src/client/music/MusicToggle'
 import { MUSIC_PREFERENCE_KEY, MUSIC_STYLE_KEY } from '../../src/client/music/preference'
 import { nextStyle, styleLabel } from '../../src/client/music/track'
 
@@ -154,28 +154,55 @@ describe('MusicToggle — chọn kiểu nhạc (Chill / Lo-fi)', () => {
   })
 })
 
-describe('MusicToggle — không đè bàn cờ trên trang chơi', () => {
-  it('isGamePage nhận đúng /r/<mã> (kể cả query) và không nhận /replay', () => {
-    expect(isGamePage('/r/118872')).toBe(true)
-    expect(isGamePage('/r/118872?qp=1')).toBe(true)
-    // /replay là bàn chỉ-đọc: không có nước đi nào để bấm, nút nổi không hại.
-    expect(isGamePage('/replay/118872')).toBe(false)
-    expect(isGamePage('/')).toBe(false)
-    expect(isGamePage('/leaderboard')).toBe(false)
-    expect(isGamePage(null)).toBe(false)
+describe('MusicToggle — không đè bàn cờ trên MỌI trang có <Board>', () => {
+  it('hasBoardPage nhận đủ 5 route render Board (kể cả query / "/" cuối)', () => {
+    // `/` = thử thách mỗi ngày (DailyPuzzleCard) — bản đầu chỉ chặn `/r/` nên
+    // lọt trang này: đo thật 320×640 thấy nút nhạc che 21 ô, chạm ô J13/K13
+    // lại bật/tắt nhạc.
+    for (const p of [
+      '/',
+      '/r/118872',
+      '/r/118872?qp=1',
+      '/r/118872/',
+      '/replay/118872',
+      '/replay/118872?g=2',
+      '/board',
+      '/board/',
+      '/board/readonly',
+    ]) {
+      expect(hasBoardPage(p), p).toBe(true)
+    }
+    for (const p of [
+      '/leaderboard',
+      '/history',
+      '/new-room',
+      '/join',
+      '/rules',
+      '/how-to-play',
+      '/privacy',
+      '/r',
+      '/replayed',
+      null,
+    ]) {
+      expect(hasBoardPage(p), String(p)).toBe(false)
+    }
   })
 
-  it('trang chơi KHÔNG dùng position:fixed; trang khác thì nổi góc dưới-phải', () => {
-    // Đo thật trên 320×640: nút nổi che 24 ô của bàn 15×15 và không chạm được.
+  it('trang có bàn KHÔNG dùng position:fixed; trang khác thì nổi góc dưới-phải', () => {
+    // Đo thật trên 320×640: nút nổi che 21–24 ô và không chạm được ô nào bị che.
     // Đây là bất biến "nút phụ không được chặn nước đi", không phải thẩm mỹ.
-    const game = stackStyleFor('/r/118872')
-    expect(game.position).toBeUndefined()
-    expect(game.padding).toBeTruthy()
+    for (const p of ['/', '/r/118872', '/replay/118872', '/board', '/board/readonly']) {
+      const style = stackStyleFor(p)
+      expect(style.position, p).toBeUndefined()
+      expect(style.padding, p).toBeTruthy()
+    }
 
     const home = stackStyleFor('/')
-    expect(home.position).toBe('fixed')
-    expect(home.right).toBe(12)
+    expect(home.position).toBeUndefined()
+    expect(home.padding).toBeTruthy()
     expect(stackStyleFor('/leaderboard').position).toBe('fixed')
+    expect(stackStyleFor('/leaderboard').right).toBe(12)
+    expect(stackStyleFor('/history').position).toBe('fixed')
   })
 
   it('component dùng stackStyleFor (không tự quyết định kiểu tại chỗ)', () => {
