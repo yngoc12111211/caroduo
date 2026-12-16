@@ -29,6 +29,8 @@ import { CreatedRoomPanel, type CreatedRoom } from './created-room-panel'
 type Phase = 'editing' | 'submitting' | 'created' | 'error'
 
 const inputStyle: React.CSSProperties = {
+  // NFR-A2: ô chọn cao 43px (đo thật) ⇒ đủ 44px mới chạm chắc trên điện thoại.
+  minHeight: 44,
   padding: '10px 12px',
   borderRadius: 8,
   border: '1px solid #c7d2c9',

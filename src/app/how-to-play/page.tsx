@@ -14,6 +14,7 @@
 
 import Link from 'next/link'
 
+import { tapLink } from '../../client/ui/tap'
 import { GUIDE_FAQ, GUIDE_LABELS, GUIDE_SECTIONS } from '../../shared/how-to-play'
 import { ogMetadata, SITE_URL } from '../../shared/og-meta'
 
@@ -74,6 +75,7 @@ const numberBadge: React.CSSProperties = {
 }
 
 const linkStyle: React.CSSProperties = {
+  ...tapLink,
   color: '#1f7a3d',
   font: '600 14px/1.4 system-ui, sans-serif',
 }

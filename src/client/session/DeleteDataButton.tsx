@@ -11,6 +11,7 @@
 import { useState } from 'react'
 
 import { apiErrorMessage } from '../../shared/api-error-copy'
+import { tapLink } from '../ui/tap'
 
 type Phase = 'idle' | 'busy' | 'done' | 'error'
 
@@ -60,6 +61,9 @@ export function DeleteDataButton() {
         onClick={() => void remove()}
         disabled={phase === 'busy' || phase === 'done'}
         style={{
+          // NFR-A2: nút xoá dữ liệu là hành động không đảo ngược — người chơi
+          // phải chạm trúng nó, không phải chạm trượt rồi tưởng không có nút.
+          ...tapLink,
           padding: 0,
           border: 0,
           background: 'none',

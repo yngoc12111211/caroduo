@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Một dòng lịch sử ván — story 6-4 + link xem lại của 7-4.
  *
  * ── Vì sao tách khỏi `page.tsx` ───────────────────────────────────────────
@@ -18,6 +18,7 @@
 import Link from 'next/link'
 
 import type { FinishedGameView, GameResult } from '../../server/repo/stats'
+import { tapLink } from '../../client/ui/tap'
 import { formatAbsoluteVi } from '../../shared/relative-time'
 import { rulesetLabel } from '../../shared/room-options'
 
@@ -82,7 +83,12 @@ export function historyCard(game: FinishedGameView): React.ReactNode {
       </Link>
       <Link
         href={game.replayHref}
-        style={{ color: '#1f7a3d', font: '600 13px/1.4 system-ui, sans-serif' }}
+        style={{
+          // NFR-A2: link "Xem lại từng nước" cao 18px (đo thật) ⇒ mở lên 44px.
+          ...tapLink,
+          color: '#1f7a3d',
+          font: '600 13px/1.4 system-ui, sans-serif',
+        }}
       >
         Xem lại từng nước →
       </Link>

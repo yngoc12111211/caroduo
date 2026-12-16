@@ -11,7 +11,20 @@
 import { useState } from 'react'
 
 import { Board } from '../../client/board/Board'
+import { tapButton } from '../../client/ui/tap'
 import { gameStatusLabel, type Board as BoardState, type Cell, type GameState, type Move, type Player } from '../../shared/types'
+
+/** Nút giả lập của trang debug — vẫn phải chạm được trên điện thoại (NFR-A2). */
+const simButton: React.CSSProperties = {
+  ...tapButton,
+  padding: '10px 14px',
+  borderRadius: 8,
+  border: '1px solid #c7d2c9',
+  background: '#fff',
+  color: '#3d352a',
+  font: '600 14px/1.4 system-ui, sans-serif',
+  cursor: 'pointer',
+}
 
 const SIZE = 15
 
@@ -71,10 +84,10 @@ export function ReadonlyPreview() {
         State từ server: {state.moves.length} nước · lượt {state.turn === 'black' ? 'Đen' : 'Trắng'} · {gameStatusLabel(state.status)}
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-        <button type="button" onClick={() => setCount((n) => Math.min(n + 1, SCRIPT.length))}>
+        <button type="button" style={simButton} onClick={() => setCount((n) => Math.min(n + 1, SCRIPT.length))}>
           Nước tiếp theo
         </button>
-        <button type="button" onClick={() => setEnded((v) => !v)}>
+        <button type="button" style={simButton} onClick={() => setEnded((v) => !v)}>
           {ended ? 'Tiếp tục ván' : 'Giả lập ván kết thúc'}
         </button>
       </div>

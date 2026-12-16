@@ -1,10 +1,10 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-15.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-16.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **160 file / 2022 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
+- `pnpm.cmd verify`: **166 file / 2100 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
 - Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 276 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Kiểm bằng **trình duyệt thật** (in-app browser, 2026-12-12): 9 trang không có console error, không tràn ngang ở 320/360/390 px (đo trong iframe), Lighthouse `/r/<code>` 1.0/1.0/1.0, nút nhạc nền đổi `aria-pressed` + lưu `localStorage=on`, ván AI qua WS chạy thật (đặt H8 → AI trả H6). Cách chạy: Caddy phụ `:8080` (HTTP, không TLS) vì browser từ chối cert tự ký của `https://localhost`.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
@@ -430,6 +430,41 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       (b) vẫn tính nhưng gắn cờ suspicious cho chuỗi thắng disconnect,
       (c) giữ nguyên + review tay. Chưa đổi vì F-08 AC4 quy định người còn lại
       được thắng khi đối thủ vắng > 10 phút.
+
+### Đã đóng trong phiên 2026-12-16
+
+- [x] **Lỗi thật (đo bằng trình duyệt): 20 mục bấm trên 12 trang thấp hơn 44px**
+      — NFR-A2 nói vùng chạm ≥ 44px, nhưng đo thật thấy:
+      - link chữ trong `nav` chỉ cao **20px**: `← Trang chủ`, `Tạo phòng →`,
+        `Lịch sử ván →`, `Xếp hạng tuần →`, `Luật chơi →`, `Cách chơi →`,
+        `Quyền riêng tư →`, `Xem lại từng nước →`, `Xem hướng dẫn từng bước`;
+      - nút "Xóa dữ liệu của tôi" 20px (hành động KHÔNG đảo ngược được!);
+      - 5 nút `/replay` cao 40px, thanh tua (`input[type=range]`) cao 16px;
+      - ô nhập tên + ô chọn bàn cao **43px** (padding 10px + chữ 15px);
+      - nút "Đấu lại với AI" trên màn kết quả **41px**;
+      - ô "Link phòng" (readOnly) 41px — người chơi phải chạm vào để bôi đen
+        khi clipboard bị chặn;
+      - 2 link nằm GIỮA câu (`Xem hướng dẫn từng bước` ở `/rules`, `Cách chơi`
+        dưới bàn cờ) cao 17–20px.
+      Nguyên nhân gốc: mỗi trang tự khai một `style` link riêng
+      (`{ color, font }`), không chỗ nào khai `minHeight` ⇒ cùng một lỗi lặp ở
+      10 file. Nay gom về `src/client/ui/tap.ts` (`TAP_MIN_PX = 44`, `tapLink`,
+      `tapButton`) và nối vào 15 file. Hai link nằm giữa câu được **tách thành
+      dòng riêng** (giữ nguyên nghĩa câu) thay vì ép `minHeight` vào giữa dòng
+      chữ — ép sẽ làm giãn dòng văn bản trông hỏng.
+      Test: `tests/unit/tap-targets.test.ts` (21 case) khoá hằng số 44px, kiểu
+      `inline-flex`/căn giữa (nếu không chữ dính đỉnh hộp), danh sách file đã
+      nối, và "không còn link tự khai style chỉ có màu + font". Mutation-check:
+      xoá `...tapLink` khỏi `history-card.tsx` ⇒ đỏ đúng case đó.
+      Đo lại bằng trình duyệt thật sau khi rebuild: **16/16 trang 0 mục < 44px**
+      (`/`, `/new-room`, `/join`, `/leaderboard`, `/history`, `/how-to-play`,
+      `/rules`, `/privacy`, `/board`, `/board/readonly`, `/daily-puzzle`,
+      `/r/<mã>` realtime, `/r/<mã>?qp=1`, `/r/<mã>` correspondence,
+      `/replay/<mã>`, `/r/khongco` 404); hộp kết quả 2 nút đúng 44px; 0 tràn
+      ngang ở 320/390px trên cả 14 trang.
+- Bài học lặp lại: **đo bằng trình duyệt mới thấy** — 2100 test xanh mà 20 mục
+  bấm vẫn không chạm được. Test unit không có layout engine nên chỉ giữ được
+  phần "hằng số + đã nối dây"; phần pixel phải đo thật, ghi lại ở đây.
 
 ---
 

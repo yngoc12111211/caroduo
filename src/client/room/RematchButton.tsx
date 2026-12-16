@@ -33,6 +33,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { apiErrorMessage } from '../../shared/api-error-copy'
+import { tapButton } from '../ui/tap'
 import { startSseWatchdog, type SseWatchdog } from './sse-watchdog'
 
 type Phase = 'idle' | 'busy' | 'done' | 'error'
@@ -232,6 +233,9 @@ export function RematchButton({ code, ai = false }: RematchButtonProps) {
         onClick={() => void rematch()}
         disabled={phase === 'busy' || phase === 'done'}
         style={{
+          // NFR-A2: nút "Đấu lại" là hành động chính sau khi ván kết thúc —
+          // đo thật 2026-12-15 chỉ cao 41px, thấp hơn ngưỡng chạm 44px.
+          ...tapButton,
           padding: '10px 14px',
           borderRadius: 8,
           border: 0,

@@ -11,6 +11,7 @@ import { headers } from 'next/headers'
 
 import { getDb } from '../../server/db/pool'
 import { DisplayNameForm } from '../../client/player/DisplayNameForm'
+import { tapLink } from '../../client/ui/tap'
 import { myRank, weeklyTop } from '../../server/repo/leaderboard'
 import { getDisplayName } from '../../server/repo/names'
 import { PLAYER_HEADER } from '../../server/session'
@@ -53,6 +54,7 @@ const rowStyle: React.CSSProperties = {
 }
 
 const backLink: React.CSSProperties = {
+  ...tapLink,
   color: '#1f7a3d',
   font: '600 14px/1.4 system-ui, sans-serif',
 }

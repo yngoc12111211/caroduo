@@ -20,6 +20,7 @@
 
 import Link from 'next/link'
 
+import { tapLink } from '../../client/ui/tap'
 import { ogMetadata } from '../../shared/og-meta'
 
 export const metadata = {
@@ -59,6 +60,7 @@ const noteStyle: React.CSSProperties = {
 }
 
 const backLink: React.CSSProperties = {
+  ...tapLink,
   color: '#1f7a3d',
   font: '600 14px/1.4 system-ui, sans-serif',
 }

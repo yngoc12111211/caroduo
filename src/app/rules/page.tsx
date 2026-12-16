@@ -14,6 +14,7 @@
 
 import Link from 'next/link'
 
+import { tapLink } from '../../client/ui/tap'
 import {
   COMPARISON_ROWS,
   RULESET_SUMMARIES,
@@ -44,6 +45,13 @@ const h2Style: React.CSSProperties = {
   margin: 0,
   font: '700 21px/1.3 system-ui, sans-serif',
   color: '#1b2a22',
+}
+
+/** Link điều hướng cuối trang — 44px vùng chạm (NFR-A2). */
+const navLink: React.CSSProperties = {
+  ...tapLink,
+  color: '#1f7a3d',
+  font: '600 14px/1.4 system-ui, sans-serif',
 }
 
 const pStyle: React.CSSProperties = {
@@ -191,9 +199,18 @@ export default function RulesPage() {
           <h1 style={{ margin: 0, font: '700 30px/1.2 system-ui, sans-serif', color: '#1b2a22' }}>
             Luật caro Việt Nam
           </h1>
+          {/*
+            Link từng nằm GIỮA câu ⇒ hộp chạm chỉ cao 20px, bấm trên điện thoại
+            hay trượt (đo thật 2026-12-15). Tách thành dòng riêng: câu giữ nguyên
+            nghĩa, còn link có đủ 44px (NFR-A2).
+          */}
           <p style={pStyle}>
-            Mới chơi lần đầu? <Link href="/how-to-play" style={{ color: '#1f7a3d', fontWeight: 600 }}>Xem hướng dẫn từng bước</Link> — bấm vào đâu, đi nước thế nào, khi nào thắng.
+            Mới chơi lần đầu? Hướng dẫn từng bước chỉ cách bấm vào đâu, đi nước thế
+            nào, khi nào thắng.
           </p>
+          <Link href="/how-to-play" style={navLink}>
+            Xem hướng dẫn từng bước →
+          </Link>
           <p style={pStyle}>
             CaroDuo chơi đúng luật caro Việt Nam — điểm khác biệt lớn nhất là{' '}
             <strong>luật chặn hai đầu</strong>: một hàng 5 quân chỉ bị coi là thua khi{' '}
@@ -395,10 +412,10 @@ export default function RulesPage() {
         </section>
 
         <nav style={{ display: 'flex', gap: 16, flexWrap: 'wrap', paddingTop: 8 }}>
-          <Link href="/" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/" style={navLink}>
             ← Trang chủ
           </Link>
-          <Link href="/leaderboard" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/leaderboard" style={navLink}>
             Xếp hạng tuần →
           </Link>
         </nav>

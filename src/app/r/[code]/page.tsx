@@ -26,6 +26,7 @@ import { LiveRoom } from '../../../client/room/LiveRoom'
 import { RematchButton } from '../../../client/room/RematchButton'
 import { RoomSeat } from '../../../client/room/RoomSeat'
 import { ShareLink } from '../../../client/room/ShareLink'
+import { tapLink } from '../../../client/ui/tap'
 import { getDb } from '../../../server/db/pool'
 import { winningCellsFor } from '../../../server/repo/replay'
 import { buildRoomView, findFinishedGamePlayers, findGamePlayers, findLastMoveAtMs } from '../../../server/repo/room-lookup'
@@ -88,6 +89,13 @@ const bannerStyle: React.CSSProperties = {
   font: '500 15px/1.5 system-ui, sans-serif',
 }
 
+/** Link hành động trong trang phòng — 44px vùng chạm (NFR-A2). */
+const linkStyle: React.CSSProperties = {
+  ...tapLink,
+  color: '#1f7a3d',
+  font: '600 15px/1.4 system-ui, sans-serif',
+}
+
 function settingsLine(room: RoomInfo): string {
   const ruleSet = room.ruleSet as Parameters<typeof roomLabel>[0]['ruleSet']
   const opening = room.openingRule as Parameters<typeof roomLabel>[0]['opening']
@@ -130,7 +138,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
       <main style={mainStyle}>
         <div style={cardStyle}>
           <Banner text="Phòng này đã hết hạn hoặc đã kết thúc. Bạn có thể tạo phòng mới để chơi tiếp." />
-          <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}>
+          <Link href="/new-room" style={linkStyle}>
             Tạo phòng mới →
           </Link>
         </div>
@@ -143,7 +151,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
       <main style={mainStyle}>
         <div style={cardStyle}>
           <Banner text="Luật của phòng này sắp có ở v1.1. Hiện bạn có thể tạo phòng với luật Caro Việt Nam, Free-style hoặc Standard." />
-          <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}>
+          <Link href="/new-room" style={linkStyle}>
             Tạo phòng khác →
           </Link>
         </div>
@@ -241,11 +249,11 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
           />
           <Link
             href={`/replay/${view.room.code}`}
-            style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}
+            style={linkStyle}
           >
             Xem lại ván này →
           </Link>
-          <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 15px/1.4 system-ui, sans-serif' }}>
+          <Link href="/new-room" style={linkStyle}>
             Tạo phòng mới →
           </Link>
         </div>
@@ -358,12 +366,18 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
           đúng chỗ mắt đang nhìn — thay vì bắt họ đi tìm trang hướng dẫn.
         */}
         {isPlaying && !isCorrespondence ? (
-          <p style={{ margin: 0, color: '#5c6b61', font: '400 13px/1.5 system-ui, sans-serif' }}>
-            {PLACEMENT_HINT}{' '}
-            <Link href="/how-to-play" style={{ color: '#1f7a3d', fontWeight: 600 }}>
-              Cách chơi
+          <>
+            <p style={{ margin: 0, color: '#5c6b61', font: '400 13px/1.5 system-ui, sans-serif' }}>
+              {PLACEMENT_HINT}
+            </p>
+            {/*
+              Link tách khỏi câu: nằm giữa câu thì hộp chạm chỉ cao 17px, ngón
+              tay bấm trượt (đo thật 2026-12-15). Đứng riêng dòng ⇒ đủ 44px.
+            */}
+            <Link href="/how-to-play" style={linkStyle}>
+              Cách chơi →
             </Link>
-          </p>
+          </>
         ) : null}
       </div>
     </main>

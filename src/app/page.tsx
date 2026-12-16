@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Trang chủ — story 3-4 F-22.
  * SSR từ header cookie 3-1, KHÔNG ghi DB, KHÔNG client fetch.
  */
@@ -9,6 +9,7 @@ import { headers } from 'next/headers'
 import { DailyPuzzleCard } from '../client/daily/DailyPuzzleCard'
 import { QuickPlay } from '../client/room/QuickPlay'
 import { DeleteDataButton } from '../client/session/DeleteDataButton'
+import { tapLink } from '../client/ui/tap'
 import { getDb } from '../server/db/pool'
 import { puzzleProgress } from '../server/repo/daily-puzzle'
 import { findOngoingGames } from '../server/repo/dashboard'
@@ -35,6 +36,16 @@ const card: React.CSSProperties = {
   borderRadius: 12,
   border: '1px solid #d7ded8',
   background: '#fff',
+}
+
+/**
+ * Link điều hướng cuối trang. `tapLink` mở vùng chạm lên 44px — trước đây mỗi
+ * link chỉ cao 20px, bấm trên điện thoại hay trượt (NFR-A2).
+ */
+const navLink: React.CSSProperties = {
+  ...tapLink,
+  color: '#1f7a3d',
+  font: '600 14px/1.4 system-ui, sans-serif',
 }
 
 export default async function HomePage() {
@@ -149,25 +160,25 @@ export default async function HomePage() {
         )}
 
         <nav style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          <Link href="/join" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/join" style={navLink}>
             Có mã phòng? Vào ngay →
           </Link>
-          <Link href="/new-room" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/new-room" style={navLink}>
             Tạo phòng →
           </Link>
-          <Link href="/history" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/history" style={navLink}>
             Lịch sử ván →
           </Link>
-          <Link href="/leaderboard" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/leaderboard" style={navLink}>
             Xếp hạng tuần →
           </Link>
-          <Link href="/rules" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/rules" style={navLink}>
             Luật chơi →
           </Link>
-          <Link href="/how-to-play" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/how-to-play" style={navLink}>
             Cách chơi →
           </Link>
-          <Link href="/privacy" style={{ color: '#1f7a3d', font: '600 14px/1.4 system-ui, sans-serif' }}>
+          <Link href="/privacy" style={navLink}>
             Quyền riêng tư →
           </Link>
           <DeleteDataButton />

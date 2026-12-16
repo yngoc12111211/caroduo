@@ -21,6 +21,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { apiErrorMessage } from '../../shared/api-error-copy'
+import { tapButton } from '../ui/tap'
 
 /** Phải khớp `MAX_DISPLAY_NAME` trong `server/repo/names.ts`. */
 export const MAX_DISPLAY_NAME_UI = 24
@@ -99,6 +100,8 @@ export function DisplayNameForm({ initialName }: DisplayNameFormProps) {
           style={{
             flex: '1 1 200px',
             minWidth: 0,
+            // NFR-A2: ô nhập cao 43px (đo thật) — thêm 1px cho đủ ngưỡng chạm.
+            minHeight: 44,
             padding: '10px 12px',
             borderRadius: 8,
             border: '1px solid #c7d2c9',
@@ -112,6 +115,7 @@ export function DisplayNameForm({ initialName }: DisplayNameFormProps) {
           type="submit"
           disabled={phase === 'saving'}
           style={{
+            ...tapButton,
             padding: '10px 18px',
             borderRadius: 8,
             border: 0,

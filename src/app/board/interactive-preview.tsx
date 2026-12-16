@@ -12,10 +12,23 @@ import type { Board as BoardState, Cell, GameStatus, Player, Position } from '..
 import { Board } from '../../client/board/Board'
 import { ResultDialog } from '../../client/board/ResultDialog'
 import { RewardedHint } from '../../client/ads/RewardedHint'
+import { tapButton } from '../../client/ui/tap'
 import { describeResult, nextFirstPlayer } from '../../shared/result-copy'
 import { GUIDE_LABELS } from '../../shared/guide-numbers'
 
 const SIZE = 15
+
+/** Nút giả lập của trang debug — vẫn phải chạm được trên điện thoại (NFR-A2). */
+const simButton: React.CSSProperties = {
+  ...tapButton,
+  padding: '10px 14px',
+  borderRadius: 8,
+  border: '1px solid #c7d2c9',
+  background: '#fff',
+  color: '#3d352a',
+  font: '600 14px/1.4 system-ui, sans-serif',
+  cursor: 'pointer',
+}
 
 const INITIAL_BLACK: ReadonlyArray<readonly [number, number]> = [
   [7, 7],
@@ -117,10 +130,10 @@ export function InteractivePreview() {
         Đã xác nhận kết quả: {seen} lần
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-        <button type="button" onClick={() => openResult('black_win')}>Giả lập thắng</button>
-        <button type="button" onClick={() => openResult('white_win')}>Giả lập thua</button>
-        <button type="button" onClick={() => openResult('draw')}>Giả lập hòa</button>
-        <button type="button" onClick={() => openResult('abandoned')}>Giả lập bỏ ván</button>
+        <button type="button" style={simButton} onClick={() => openResult('black_win')}>Giả lập thắng</button>
+        <button type="button" style={simButton} onClick={() => openResult('white_win')}>Giả lập thua</button>
+        <button type="button" style={simButton} onClick={() => openResult('draw')}>Giả lập hòa</button>
+        <button type="button" style={simButton} onClick={() => openResult('abandoned')}>Giả lập bỏ ván</button>
       </div>
 
       {result !== null && copy !== null && (

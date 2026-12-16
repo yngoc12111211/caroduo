@@ -12,6 +12,7 @@
  */
 
 import { InteractivePreview } from './interactive-preview'
+import { tapLink } from '../../client/ui/tap'
 import { ogMetadata } from '../../shared/og-meta'
 
 export const metadata = {
@@ -35,9 +36,11 @@ export default function BoardPreviewPage() {
     >
       <header style={{ font: '600 15px/1.4 system-ui, sans-serif', color: '#3d352a' }}>
         Xem thử bàn cờ — 15×15, nước cuối được khoanh đỏ, có thể đặt quân
-        {' · '}
-        <a href="/board/readonly" style={{ color: '#1f7a3d' }}>Xem chế độ chỉ đọc</a>
       </header>
+      {/* Link riêng dòng: link nằm giữa câu cao 20px, khó chạm trên điện thoại. */}
+      <a href="/board/readonly" style={{ ...tapLink, color: '#1f7a3d' }}>
+        Xem chế độ chỉ đọc →
+      </a>
 
       <InteractivePreview />
     </main>

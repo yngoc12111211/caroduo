@@ -13,6 +13,7 @@ import { headers } from 'next/headers'
 import { getDb } from '../../server/db/pool'
 import { finishedGames, type FinishedGameView } from '../../server/repo/stats'
 import { PLAYER_HEADER } from '../../server/session'
+import { tapLink } from '../../client/ui/tap'
 import { ogMetadata } from '../../shared/og-meta'
 import { historyCard } from './history-card'
 
@@ -42,6 +43,7 @@ const mainStyle: React.CSSProperties = {
 const wrap: React.CSSProperties = { maxWidth: 560, margin: '0 auto', display: 'grid', gap: 20 }
 
 const backLink: React.CSSProperties = {
+  ...tapLink,
   color: '#1f7a3d',
   font: '600 14px/1.4 system-ui, sans-serif',
 }

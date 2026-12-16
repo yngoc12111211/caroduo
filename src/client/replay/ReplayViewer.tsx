@@ -25,6 +25,7 @@ import { Board } from '../board/Board'
 import { boardAt, clampMove, lastMoveAt, visibleWinningCells } from '../../shared/replay'
 import type { ReplayData } from '../../shared/replay'
 import { gameStatusLabel } from '../../shared/types'
+import { tapButton } from '../ui/tap'
 
 /** Nhịp tự phát, ms. 600ms đủ chậm để mắt theo kịp một nước trên mobile. */
 export const AUTOPLAY_INTERVAL_MS = 600
@@ -36,6 +37,7 @@ export interface ReplayViewerProps {
 }
 
 const buttonStyle: React.CSSProperties = {
+  ...tapButton,
   padding: '10px 14px',
   borderRadius: 10,
   border: '1px solid #c7d2c9',
@@ -137,6 +139,10 @@ export function ReplayViewer({ data, startMove }: ReplayViewerProps) {
         Nước {moveCount} / {total}
       </p>
 
+      {/*
+        NFR-A2: thanh tua mặc định cao 16px — ngón tay khó trúng. Nới hộp chạm
+        lên 44px; thumb vẫn nhỏ nhưng vùng kéo rộng hơn nhiều.
+      */}
       <input
         type="range"
         min={0}
@@ -148,7 +154,7 @@ export function ReplayViewer({ data, startMove }: ReplayViewerProps) {
           setPlaying(false)
           goTo(Number(event.currentTarget.value))
         }}
-        style={{ width: '100%' }}
+        style={{ width: '100%', minHeight: 44 }}
       />
 
       {/*

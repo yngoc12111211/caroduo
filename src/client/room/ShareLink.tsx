@@ -23,6 +23,9 @@ export interface ShareLinkProps {
 }
 
 const inputStyle: React.CSSProperties = {
+  // NFR-A2: ô link đọc-only cao 41px (đo thật) — người chơi phải chạm vào để
+  // bôi đen/chép tay khi clipboard bị chặn; nới lên 44px.
+  minHeight: 44,
   padding: '10px 12px',
   borderRadius: 8,
   border: '1px solid #c7d2c9',
