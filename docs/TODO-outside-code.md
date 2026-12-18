@@ -569,9 +569,29 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       - Cổng kiểm sau tối ưu: `pnpm verify` **166 file / 2110 test pass,
         exit 0**; E2E `https://localhost`: **16/18 suite, 290 assert pass /
         0 fail** (SKIP `ads`/`ads-ssv` do `ADS_PROVIDER=none`).
-- [ ] Còn để dành (chưa cần theo số đo): cache `myRank` (CTE window mỗi
-      request), gộp 2 query của `seatAvailability`, tối ưu replay trong
-      `commitMove` / gateway `buildRoomView` sau mỗi nước đi.
+- [x] **Đợt 2 (cùng ngày) — 3 nốt còn để dành**:
+      - `myRank` cache theo (tuần, playerId), TTL 5 phút; `resetLeaderboardCache()`
+        xoá CẢ `leaderboardCache` lẫn `myRankCache`; có guard thế hệ
+        (`myRankCache === cache`) để `reset` xảy ra giữa `await` không ghi kết
+        quả cũ vào cache mới. Test: reset thấy số mới ngay + hết hạn TTL
+        (sửa SQL trực tiếp, `now + 5 phút + 1ms` thấy số mới).
+      - `seatAvailability` gộp còn **1 SQL** (`LEFT JOIN LATERAL` cho ván, giữ
+        nguyên thứ tự phòng `created_at DESC`, ván playing trước rồi
+        `started_at DESC`); test PGlite 6 nhánh: mã lạ, phòng waiting,
+        1 ghế (người ngoài/khán giả/người đã ngồi), đủ 2 ghế, ván AI, ván
+        finished mới hơn ván playing.
+      - Hot path nước đi: `CommitMoveResult` thêm `state` (state server vừa
+        replay+validate); gateway dùng `viewAfterMove(entry.view, state,
+        status)` thay `buildRoomView` sau mỗi nước WS; `/api/rooms/[code]/moves`
+        tra phòng **1 lần** (`buildRoomView`, đọc mode từ `view.room.mode` như
+        `state/route.ts` — bỏ `isCorrespondenceRoom` gọi riêng) và trả
+        `result.state`, không gọi `buildRoomView` lần hai sau commit. Test
+        `room-view.test.ts` (4 nhánh `viewAfterMove`) + `correspondence-route`
+        cập nhật (mode từ view, `room_not_found`, `wrong_mode`, nước quyết
+        định chỉ 1 lần `buildRoomView`).
+      - Cổng kiểm: `pnpm verify` **166 file / 2123 test pass, exit 0**; rebuild
+        Docker `app` + `ws`; E2E `https://localhost`: **16/18 suite, 290
+        assert pass / 0 fail** (SKIP `ads`/`ads-ssv` do `ADS_PROVIDER=none`).
 
 ---
 

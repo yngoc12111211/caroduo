@@ -7,11 +7,13 @@ import { describe, it, expect } from 'vitest'
 
 import {
   toGameState,
+  viewAfterMove,
   viewFor,
   type GameInfo,
   type RoomInfo,
+  type RoomView,
 } from '../../src/server/repo/room-view'
-import type { BoardSize } from '../../src/shared/types'
+import type { BoardSize, GameState } from '../../src/shared/types'
 
 function room(overrides: Partial<RoomInfo> = {}): RoomInfo {
   return {
@@ -157,6 +159,49 @@ describe('ván AI — isAi trong playing view', () => {
     const view = viewFor(room({ status: 'finished' }), game({ status: 'black_win', isAi: true }))
     expect(view.kind).toBe('finished')
     expect(view).not.toHaveProperty('isAi')
+  })
+})
+
+describe('viewAfterMove — snapshot sau nước đi không build lại từ DB', () => {
+  const state = { boardSize: 15, moves: [], board: [[]], turn: 'black', status: 'playing' } as unknown as GameState
+
+  it('ván còn tiếp ⇒ playing, giữ room + isAi, state server vừa trả', () => {
+    const prev: RoomView = {
+      kind: 'playing', room: room({ status: 'playing' }), state, isAi: true,
+    }
+    const next = viewAfterMove(prev, state, 'playing')
+    expect(next.kind).toBe('playing')
+    if (next.kind !== 'playing') throw new Error('expected playing')
+    expect(next.room).toBe(prev.room)
+    expect(next.state).toBe(state)
+    expect(next.isAi).toBe(true)
+  })
+
+  it('nước quyết định ⇒ finished kèm state cuối + gameStatus từ DB status', () => {
+    const finalState = { ...state, status: 'black_win' } as unknown as GameState
+    const prev: RoomView = {
+      kind: 'playing', room: room({ status: 'playing' }), state, isAi: false,
+    }
+    const next = viewAfterMove(prev, finalState, 'black_win')
+    expect(next.kind).toBe('finished')
+    if (next.kind !== 'finished') throw new Error('expected finished')
+    expect(next.room).toBe(prev.room)
+    expect(next.state).toBe(finalState)
+    expect(next.gameStatus).toBe('black_win')
+    expect(next).not.toHaveProperty('isAi')
+  })
+
+  it('view trước chưa playing (vd. waiting) ⇒ playing với isAi=false', () => {
+    const prev: RoomView = { kind: 'waiting', room: room() }
+    const next = viewAfterMove(prev, state, 'playing')
+    expect(next.kind).toBe('playing')
+    if (next.kind !== 'playing') throw new Error('expected playing')
+    expect(next.isAi).toBe(false)
+  })
+
+  it('view không có room (not_found/expired) ⇒ trả nguyên, không bịa room', () => {
+    expect(viewAfterMove({ kind: 'not_found' }, state, 'playing')).toEqual({ kind: 'not_found' })
+    expect(viewAfterMove({ kind: 'expired' }, state, 'playing')).toEqual({ kind: 'expired' })
   })
 })
 

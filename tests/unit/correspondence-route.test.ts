@@ -5,7 +5,6 @@ import { NextRequest } from 'next/server'
 
 const commitMove = vi.fn()
 const findPlayingGameForRoom = vi.fn()
-const isCorrespondenceRoom = vi.fn()
 const buildRoomView = vi.fn()
 const joinCorrespondenceGame = vi.fn()
 const findRoomMode = vi.fn()
@@ -21,7 +20,6 @@ vi.mock('../../src/server/repo/moves', async (importOriginal) => {
   }
 })
 vi.mock('../../src/server/repo/correspondence', () => ({
-  isCorrespondenceRoom: (...args: unknown[]) => isCorrespondenceRoom(...args),
   joinCorrespondenceGame: (...args: unknown[]) => joinCorrespondenceGame(...args),
   findRoomMode: (...args: unknown[]) => findRoomMode(...args),
 }))
@@ -62,10 +60,11 @@ const playingView = {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  isCorrespondenceRoom.mockResolvedValue(true)
   buildRoomView.mockResolvedValue(playingView)
   findPlayingGameForRoom.mockResolvedValue('game-1')
-  commitMove.mockResolvedValue({ moveNumber: 1, player: 'black', outcome: 'continue', status: 'playing' })
+  commitMove.mockResolvedValue({
+    moveNumber: 1, player: 'black', outcome: 'continue', status: 'playing', state: STATE,
+  })
   joinCorrespondenceGame.mockResolvedValue({ gameId: 'game-1', created: true })
   findRoomMode.mockResolvedValue('correspondence')
   joinRoomSeat.mockResolvedValue({ gameId: 'game-1', created: true })
@@ -83,14 +82,34 @@ describe('POST /moves', () => {
       params: Promise.resolve({ code: 'abc' }),
     })
     expect(res.status).toBe(400)
-    expect(isCorrespondenceRoom).not.toHaveBeenCalled()
+    expect(buildRoomView).not.toHaveBeenCalled()
+  })
+
+  it('phòng không tồn tại ⇒ 404 room_not_found', async () => {
+    buildRoomView.mockResolvedValueOnce({ kind: 'not_found' })
+    const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 0 }), ctx)
+    expect(res.status).toBe(404)
+    expect((await res.json()).error).toBe('room_not_found')
+    expect(commitMove).not.toHaveBeenCalled()
   })
 
   it('phòng realtime ⇒ 400 wrong_mode', async () => {
-    isCorrespondenceRoom.mockResolvedValueOnce(false)
+    buildRoomView.mockResolvedValueOnce({
+      ...playingView,
+      room: { ...playingView.room, mode: 'realtime' },
+    })
     const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 0 }), ctx)
     expect(res.status).toBe(400)
     expect((await res.json()).error).toBe('wrong_mode')
+    expect(commitMove).not.toHaveBeenCalled()
+  })
+
+  it('ván chưa bắt đầu / đã xong ⇒ 409 game_not_playing', async () => {
+    buildRoomView.mockResolvedValueOnce({ kind: 'waiting', room: playingView.room })
+    const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 0 }), ctx)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('game_not_playing')
+    expect(commitMove).not.toHaveBeenCalled()
   })
 
   it('body sai ⇒ 400 invalid_move', async () => {
@@ -137,32 +156,24 @@ describe('POST /moves', () => {
     expect(res.status).toBe(403)
   })
 
-  // Hồi quy: nước đi QUYẾT ĐỊNH làm ván kết thúc ⇒ view thành `finished`.
-  // Trước đây route trả 500 `view_unavailable` dù DB đã ghi black_win, nên
-  // người thắng không bao giờ thấy mình thắng. Phát hiện bằng E2E thật.
+  // Hồi quy: nước đi QUYẾT ĐỊNH làm ván kết thúc ⇒ route vẫn trả 200 + state
+  // cuối, không phải 500 `view_unavailable` dù DB đã ghi black_win (người thắng
+  // không bao giờ thấy mình thắng — phát hiện bằng E2E thật). Nay state lấy
+  // thẳng từ `commitMove`, không gọi `buildRoomView` lần hai.
   it('nước quyết định ⇒ 200 + state cuối, KHÔNG phải 500', async () => {
     const finalState = { ...STATE, moves: [{ col: 7, row: 7, player: 'black' }], status: 'black_win' }
     commitMove.mockResolvedValueOnce({
-      moveNumber: 9, player: 'black', outcome: 'win', status: 'black_win',
+      moveNumber: 9, player: 'black', outcome: 'win', status: 'black_win', state: finalState,
     })
-    // Route gọi buildRoomView 2 lần: lần 1 check `playing`, lần 2 sau commit.
-    buildRoomView
-      .mockResolvedValueOnce(playingView)
-      .mockResolvedValueOnce({ kind: 'finished', room: playingView.room, state: finalState })
     const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 8 }), ctx)
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.status).toBe('black_win')
     expect(body.outcome).toBe('win')
     expect(body.state).toEqual(finalState)
-  })
-
-  it('view không dựng được sau khi commit ⇒ 500 (lỗi thật)', async () => {
-    buildRoomView
-      .mockResolvedValueOnce(playingView)
-      .mockResolvedValueOnce({ kind: 'corrupt_log', room: playingView.room })
-    const res = await postMove(moveRequest({ col: 7, row: 7, expectedMoveCount: 0 }), ctx)
-    expect(res.status).toBe(500)
+    // Chỉ tra view MỘT lần (trước commit) — state sau nước lấy từ `commitMove`,
+    // không replay toàn bộ `move_log` thêm lần nữa.
+    expect(buildRoomView).toHaveBeenCalledTimes(1)
   })
 })
 

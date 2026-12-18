@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { migrate } from '../../src/server/db/migrate'
 import { ensurePlayer } from '../../src/server/repo/players'
 import { createRoom } from '../../src/server/repo/rooms'
-import { joinRoomSeat } from '../../src/server/repo/room-seat'
+import { joinRoomSeat, seatAvailability } from '../../src/server/repo/room-seat'
 import { createAiGame } from '../../src/server/repo/ai-games'
 import { createMatchRoom } from '../../src/server/repo/matches'
 import { commitMove } from '../../src/server/repo/moves'
@@ -176,6 +176,98 @@ describe('người chơi chưa có row players', () => {
 
 // Hồi quy E2E thứ 2: AI / matchmaking cũng tạo room bằng `creatorId` từ cookie
 // mà quên ensurePlayer ⇒ `rooms_created_by_fkey` ⇒ "Không bắt đầu được ván AI".
+describe('seatAvailability — một query LATERAL, giữ đúng thứ tự chọn phòng/ván', () => {
+  it('mã không tồn tại ⇒ không ai nhận ghế', async () => {
+    expect(await seatAvailability(ctx.db, '000000', JOINER)).toEqual({
+      canSeat: false, openSlot: false,
+    })
+  })
+
+  it('phòng waiting chưa có ván ⇒ người vào nhận ghế, chưa có slot trống trong ván', async () => {
+    const room = await makeRoom('correspondence')
+    expect(await seatAvailability(ctx.db, room.code, JOINER)).toEqual({
+      canSeat: true, openSlot: false,
+    })
+    expect(await seatAvailability(ctx.db, room.code, null)).toEqual({
+      canSeat: true, openSlot: false,
+    })
+  })
+
+  it('ván 1 ghế: người ngoài/khán giả nhận ghế, người đã ngồi chỉ chờ', async () => {
+    const room = await makeRoom('realtime')
+    await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: CREATOR, mode: 'realtime', joinerIsBlack: false,
+    })
+    expect(await seatAvailability(ctx.db, room.code, JOINER)).toEqual({
+      canSeat: true, openSlot: true,
+    })
+    expect(await seatAvailability(ctx.db, room.code, null)).toEqual({
+      canSeat: true, openSlot: true,
+    })
+    expect(await seatAvailability(ctx.db, room.code, CREATOR)).toEqual({
+      canSeat: false, openSlot: true,
+    })
+  })
+
+  it('ván đủ 2 ghế ⇒ tất cả false,false', async () => {
+    const room = await makeRoom('realtime')
+    await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: CREATOR, mode: 'realtime', joinerIsBlack: false,
+    })
+    await joinRoomSeat(ctx.db, {
+      code: room.code, playerId: JOINER, mode: 'realtime', joinerIsBlack: false,
+    })
+    for (const viewer of [CREATOR, JOINER, STRANGER, null]) {
+      expect(await seatAvailability(ctx.db, room.code, viewer)).toEqual({
+        canSeat: false, openSlot: false,
+      })
+    }
+  })
+
+  it('ván AI (1 slot trống nhưng is_ai) ⇒ không ai được nhận ghế', async () => {
+    const game = await createAiGame(ctx.db, {
+      humanId: CREATOR, ruleSet: 'vn', boardSize: 15,
+    })
+    expect(await seatAvailability(ctx.db, game.code, JOINER)).toEqual({
+      canSeat: false, openSlot: false,
+    })
+    expect(await seatAvailability(ctx.db, game.code, CREATOR)).toEqual({
+      canSeat: false, openSlot: false,
+    })
+  })
+
+  it('ván playing + ván finished mới hơn ⇒ vẫn ưu tiên ván ĐANG CHƠI (ORDER BY readGame)', async () => {
+    const room = await makeRoom('realtime')
+    // Cố ý cho ván finished `started_at` MỚI HƠN ván playing: nếu bỏ nhánh
+    // `CASE WHEN status = 'playing' THEN 0 ELSE 1 END` thì started_at DESC sẽ
+    // chọn ván đã xong ⇒ test đỏ.
+    await ctx.db.query(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
+                          board_size, status, started_at, ended_at, is_ai)
+       VALUES ($1, $2, $3, 'vn', 'none', 15, 'black_win',
+               now() - interval '2 minutes', now() - interval '1 minute', false)`,
+      [room.id, CREATOR, JOINER],
+    )
+    await ctx.db.query(
+      `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
+                          board_size, status, started_at, is_ai)
+       VALUES ($1, $2, NULL, 'vn', 'none', 15, 'playing',
+               now() - interval '3 minutes', false)`,
+      [room.id, CREATOR],
+    )
+    await ctx.db.query("UPDATE rooms SET status = 'playing' WHERE id = $1", [room.id])
+
+    // Chọn nhầm ván cũ (đã xong) ⇒ false,false. Chọn đúng ván đang chơi ⇒
+    // người ngoài nhận ghế, creator chỉ chờ.
+    expect(await seatAvailability(ctx.db, room.code, JOINER)).toEqual({
+      canSeat: true, openSlot: true,
+    })
+    expect(await seatAvailability(ctx.db, room.code, CREATOR)).toEqual({
+      canSeat: false, openSlot: true,
+    })
+  })
+})
+
 describe('AI / matchmaking với người chơi mới (chưa có row players)', () => {
   it('createAiGame tự tạo player row, không FK violation', async () => {
     const freshId = '99999998-8888-4ccc-8ddd-777777777777'

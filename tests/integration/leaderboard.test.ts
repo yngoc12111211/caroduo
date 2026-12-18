@@ -138,6 +138,29 @@ describe('AC2 — myRank + gapToTop', () => {
   it('player chưa có trong bảng ⇒ null', async () => {
     expect(await myRank(ctx.db, C, MON)).toBeNull()
   })
+
+  it('cache myRank bị xoá khi có ván mới ghi sổ (resetLeaderboardCache)', async () => {
+    await recordGameResult(ctx.db, { playerA: A, playerB: B, winner: 'black', endedAt: MON })
+    expect(await myRank(ctx.db, B, MON)).toMatchObject({ wins: 0, games: 1 })
+
+    // B thắng ván thứ hai — nếu cache myRank không bị xoá thì vẫn thấy 0/1.
+    await recordGameResult(ctx.db, { playerA: A, playerB: B, winner: 'white', endedAt: MON })
+    expect(await myRank(ctx.db, B, MON)).toMatchObject({ wins: 1, games: 2 })
+  })
+
+  it('cache myRank hết hạn sau 5 phút', async () => {
+    await recordGameResult(ctx.db, { playerA: A, playerB: B, winner: 'black', endedAt: MON })
+    expect(await myRank(ctx.db, B, MON)).toMatchObject({ wins: 0, games: 1 })
+
+    // Sửa tay (không qua reset) để phân biệt đọc cache vs query lại.
+    await ctx.db.query(
+      'UPDATE leaderboard_weekly SET wins = 1 WHERE player_id = $1 AND week_start = $2',
+      [B, weekStart(MON)],
+    )
+    expect(await myRank(ctx.db, B, MON)).toMatchObject({ wins: 0 })
+    const afterTtl = new Date(MON.getTime() + 5 * 60 * 1000 + 1)
+    expect(await myRank(ctx.db, B, afterTtl)).toMatchObject({ wins: 1, games: 1 })
+  })
 })
 
 describe('AC5 — display_name', () => {

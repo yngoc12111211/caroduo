@@ -83,6 +83,32 @@ export function toGameState(game: GameInfo): GameState | 'unsupported_rule' | 'c
   }
 }
 
+/**
+ * View SAU một nước đi đã commit — dựng từ `state` mà `commitMove` trả về
+ * (đã replay + validate ở server) thay vì SELECT rồi replay lại `move_log` lần
+ * nữa (tối ưu 2026-12-18).
+ *
+ * Chỉ giữ nguyên `room` + `isAi` từ view trước; trạng thái ván lấy từ `status`
+ * vừa ghi DB. `previous` không có `room` (not_found/expired) thì trả nguyên —
+ * không xảy ra trên đường đi nước hợp lệ, nhưng không bịa ra room.
+ */
+export function viewAfterMove(
+  previous: RoomView,
+  state: GameState,
+  status: string,
+): RoomView {
+  if (!('room' in previous)) return previous
+  if (status === 'playing') {
+    return {
+      kind: 'playing',
+      room: previous.room,
+      state,
+      isAi: previous.kind === 'playing' ? previous.isAi : false,
+    }
+  }
+  return { kind: 'finished', room: previous.room, state, gameStatus: status }
+}
+
 /** Quyết định view cuối cùng từ room + game đang chơi. Không đụng DB. */
 export function viewFor(room: RoomInfo | null, game: GameInfo | null): RoomView {
   if (room === null) return { kind: 'not_found' }

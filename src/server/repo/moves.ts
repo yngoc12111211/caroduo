@@ -20,7 +20,7 @@ import {
 import { encodeMove, MoveLogCorruptError } from '../../core/rules/notation'
 import { RULESETS, type ImplementedRulesetId } from '../../core/rules/rulesets'
 import type { MoveRejection } from '../../core/rules/types'
-import type { BoardSize, Outcome, Player } from '../../shared/types'
+import type { BoardSize, GameState, Outcome, Player } from '../../shared/types'
 import { endReasonForStatus } from './end-reason'
 
 export type MoveErrorCode =
@@ -61,6 +61,12 @@ export interface CommitMoveResult {
   readonly row: number
   readonly outcome: Outcome
   readonly status: string
+  /**
+   * State SAU nước đi (server đã replay + validate). Caller (gateway, REST
+   * `/moves`) dùng lại thay vì gọi `buildRoomView` để replay toàn bộ `move_log`
+   * lần thứ hai trên hot path (tối ưu 2026-12-18).
+   */
+  readonly state: GameState
 }
 
 interface GameRow {
@@ -158,6 +164,7 @@ export async function commitMove(db: Db, input: CommitMoveInput): Promise<Commit
     row: input.row,
     outcome: result.outcome,
     status,
+    state: result.state,
   }
 }
 

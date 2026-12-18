@@ -31,6 +31,7 @@ import type { GameState, Position } from '../../shared/types'
 import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
 import { applyGameFinished } from '../repo/game-finish'
+import { viewAfterMove } from '../repo/room-view'
 import { PlayerDeletedError } from '../repo/players'
 import { expireStaleRooms, abandonEmptyGame, abandonStaleGames } from '../repo/rooms'
 import { recordRequest } from '../repo/metrics'
@@ -666,9 +667,10 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           })
           const entry = registry.get(code)
           if (entry !== undefined) {
-            // Refresh snapshot trong RAM để các join sau nhận state mới nhất.
-            const fresh = await buildRoomView(deps.db, code)
-            entry.view = fresh
+            // Snapshot RAM từ state `commitMove` VỪA trả về — trước đây gọi
+            // `buildRoomView` (SELECT phòng+ván + replay toàn bộ `move_log`)
+            // thêm lần nữa sau MỖI nước đi chỉ để cập nhật snapshot/log.
+            entry.view = viewAfterMove(entry.view, result.state, result.status)
           }
           const movePayload: ServerMessage = {
             type: 'move',
@@ -681,19 +683,14 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           }
           broadcast(registry.get(code) ?? { players: new Map() }, movePayload)
           // Dùng encodeMove (I3) để log khớp move_log — KHÔNG tự +1 ở đây.
-          const freshForLog = registry.get(code)?.view
           logEvent(LogEvent.MOVE_ACCEPTED, {
             gameId, playerId, code,
             ms: Date.now() - moveStartedAt,
             extra: {
-              ...(freshForLog !== undefined && 'room' in freshForLog
-                ? {
-                    move: encodeMove(
-                      { row: result.row, col: result.col },
-                      freshForLog.room.boardSize,
-                    ),
-                  }
-                : { col: result.col, row: result.row }),
+              move: encodeMove(
+                { row: result.row, col: result.col },
+                result.state.boardSize,
+              ),
               moveCount: result.moveNumber,
             },
           })

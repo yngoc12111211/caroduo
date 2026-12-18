@@ -23,7 +23,6 @@ import {
   MoveError,
   type MoveErrorCode,
 } from '../../../../../server/repo/moves'
-import { isCorrespondenceRoom } from '../../../../../server/repo/correspondence'
 import { buildRoomView } from '../../../../../server/repo/room-lookup'
 import { PLAYER_HEADER } from '../../../../../server/session'
 import { isValidCode } from '../../../../../shared/join-code'
@@ -86,14 +85,20 @@ export async function POST(
   }
 
   const db = getDb()
-  if (!(await isCorrespondenceRoom(db, code))) {
+  // Một lần tra phòng thay vì `isCorrespondenceRoom` + `buildRoomView` (cùng
+  // bảng rooms, cùng thứ tự chọn phòng). Mode nằm sẵn trong `view.room` — như
+  // `state/route.ts`; nhờ vậy route không thể kiểm mode trên phòng này rồi ghi
+  // nước vào phòng khác cùng mã.
+  const view = await buildRoomView(db, code)
+  if (view.kind === 'not_found') {
+    return NextResponse.json({ error: 'room_not_found' }, { status: 404 })
+  }
+  if ('room' in view && view.room.mode !== 'correspondence') {
     return NextResponse.json(
       { error: 'wrong_mode', note: 'Phòng này dùng kết nối trực tiếp — hãy mở lại link phòng.' },
       { status: 400 },
     )
   }
-
-  const view = await buildRoomView(db, code)
   if (view.kind !== 'playing') {
     return NextResponse.json({ error: 'game_not_playing' }, { status: 409 })
   }
@@ -122,34 +127,30 @@ export async function POST(
       row,
       expectedMoveCount,
     })
-    const fresh = await buildRoomView(db, code)
-    if (fresh.kind === 'playing') {
+    // `commitMove` đã trả state MỚI sau khi replay + validate ở server (I1).
+    // Trước đây route gọi `buildRoomView` lần nữa sau commit ⇒ SELECT phòng+ván
+    // + replay toàn bộ `move_log` thêm lần nữa cho mỗi nước đi correspondence.
+    if (result.status === 'playing') {
       return NextResponse.json({
         moveNumber: result.moveNumber,
         player: result.player,
         outcome: result.outcome,
         status: result.status,
-        state: fresh.state,
+        state: result.state,
       })
     }
-    // Nước vừa đi làm ván KẾT THÚC — view chuyển sang `finished`. Vẫn phải trả
-    // state cuối, nếu không người đi nước quyết định nhận 500 dù DB đã ghi
-    // thành công và không bao giờ thấy mình thắng.
-    if (fresh.kind === 'finished') {
-      // Bug #1 (sửa 2026-12-03): ván correspondence kết thúc qua REST KHÔNG đi
-      // qua gateway, nên trước đây không ai ghi leaderboard/WCM/end_reason cho
-      // nó. `applyGameFinished` là cửa chung cho mọi đường kết thúc ván.
-      // Await vì route này ngắn và người chơi vừa đi nước cuối.
-      await applyGameFinished(db, gameId, winnerFromStatus(result.status))
-      return NextResponse.json({
-        moveNumber: result.moveNumber,
-        player: result.player,
-        outcome: result.outcome,
-        status: result.status,
-        state: fresh.state ?? null,
-      })
-    }
-    return NextResponse.json({ error: 'view_unavailable' }, { status: 500 })
+    // Nước vừa đi làm ván KẾT THÚC (`result.status` là black_win/white_win/draw).
+    // Bug #1 (sửa 2026-12-03): ván correspondence kết thúc qua REST KHÔNG đi
+    // qua gateway, nên trước đây không ai ghi leaderboard/WCM/end_reason cho
+    // nó. `applyGameFinished` là cửa chung cho mọi đường kết thúc ván.
+    await applyGameFinished(db, gameId, winnerFromStatus(result.status))
+    return NextResponse.json({
+      moveNumber: result.moveNumber,
+      player: result.player,
+      outcome: result.outcome,
+      status: result.status,
+      state: result.state,
+    })
   } catch (err) {
     if (err instanceof MoveError) {
       return NextResponse.json(

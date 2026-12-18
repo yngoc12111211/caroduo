@@ -187,11 +187,31 @@ interface LeaderboardCache {
   rows: Array<{ player_id: string; display_name: string | null; wins: number; games: number }>
 }
 
+/**
+ * Cache `myRank` theo (tuần, playerId) — cùng TTL và cùng chỗ invalidate với
+ * `leaderboardCache` (tối ưu 2026-12-18). Trước đây mỗi lần tải `/leaderboard`
+ * chạy lại CTE `row_number()` trên toàn bộ `leaderboard_weekly` của tuần chỉ để
+ * lấy hạng của một người, dù bảng xếp hạng top 50 đã cache sẵn.
+ *
+ * An toàn vì MỌI đường ghi `leaderboard_weekly` trong app đều gọi
+ * `resetLeaderboardCache()` sau khi ghi: `recordGameResult` (⇒
+ * `recordLeaderboardForGame`/`applyGameFinished`, REST `/moves`, gateway) và
+ * `recomputeLeaderboard` (job). Cache lưu cả kết quả `null` (người chưa có
+ * trong tuần) để người không có hạng cũng khỏi query lặp lại.
+ */
+interface MyRankCache {
+  week: string
+  atMs: number
+  byPlayer: Map<string, MyRank | null>
+}
+
 let leaderboardCache: LeaderboardCache | null = null
+let myRankCache: MyRankCache | null = null
 
 /** Test helper — xóa cache giữa các case. */
 export function resetLeaderboardCache(): void {
   leaderboardCache = null
+  myRankCache = null
 }
 
 export async function weeklyTop(
@@ -243,8 +263,11 @@ export interface MyRank {
 }
 
 /**
- * Thứ hạng của người xem trong tuần hiện tại. Dùng CTE xếp hạng dengan cùng
+ * Thứ hạng của người xem trong tuần hiện tại. Dùng CTE xếp hạng với cùng
  * tiêu chí `weeklyTop` để rank khớp chính xác (không đếm thủ công).
+ *
+ * Kết quả cache theo (tuần, playerId) trong 5 phút, xoá bởi
+ * `resetLeaderboardCache()` (mọi đường ghi bảng đều gọi).
  */
 export async function myRank(
   db: Db,
@@ -252,6 +275,18 @@ export async function myRank(
   now: Date = new Date(),
 ): Promise<MyRank | null> {
   const week = weekStart(now)
+  const nowMs = now.getTime()
+  if (
+    myRankCache === null ||
+    myRankCache.week !== week ||
+    nowMs - myRankCache.atMs > LEADERBOARD_CACHE_TTL_MS
+  ) {
+    myRankCache = { week, atMs: nowMs, byPlayer: new Map() }
+  }
+  const cache = myRankCache
+  const cached = cache.byPlayer.get(playerId)
+  if (cached !== undefined) return cached
+
   const { rows } = await db.query<{
     rank: number
     wins: number
@@ -276,14 +311,20 @@ export async function myRank(
     [week, playerId],
   )
   const row = rows[0]
-  if (row === undefined) return null
-  return {
-    rank: row.rank,
-    wins: row.wins,
-    games: row.games,
-    gapToTop: Math.max(0, row.gap),
-    inTop: row.rank <= 50,
-  }
+  const result: MyRank | null = row === undefined
+    ? null
+    : {
+        rank: row.rank,
+        wins: row.wins,
+        games: row.games,
+        gapToTop: Math.max(0, row.gap),
+        inTop: row.rank <= 50,
+      }
+  // `resetLeaderboardCache()` có thể chạy trong lúc query đang chờ (một ván
+  // khác vừa xong): chỉ ghi vào cache nếu vẫn cùng thế hệ — không hồi sinh
+  // cache đã xoá hay ghi kết quả cũ vào cache mới.
+  if (myRankCache === cache) cache.byPlayer.set(playerId, result)
+  return result
 }
 
 /**

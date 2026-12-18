@@ -83,39 +83,62 @@ export interface SeatAvailability {
   readonly openSlot: boolean
 }
 
+interface SeatRoomRow {
+  game_id: string | null
+  black_player: string | null
+  white_player: string | null
+  game_status: string | null
+  is_ai: boolean | null
+}
+
 /**
  * SSR dùng để quyết định có render nút tự nhận ghế hay không. SELECT-only.
  * `viewerId` là UUID ĐÃ VERIFY từ cookie — không tin header do client gửi.
  * Không có cookie (crawler OG) ⇒ `viewerId=null`, không tự chiếm ghế (crawler
  * cũng không chạy JS).
+ *
+ * ── Một query thay vì hai (tối ưu 2026-12-18) ──────────────────────────────
+ * Trước đây query `rooms` rồi mới `readGame(room.id)` tuần tự (2 roundtrip mọi
+ * lần SSR `/r/[code]`). Gộp bằng `LEFT JOIN LATERAL` với ĐÚNG thứ tự chọn phòng
+ * (`created_at DESC` — mã phòng tái dùng sau khi phòng cũ đóng) và chọn ván
+ * (`status='playing'` trước, rồi `started_at DESC`) như `readGame`.
+ * `game_id IS NULL` phân biệt "phòng chưa có ván" với `games.id` (không bao giờ
+ * NULL) — `black_player`/`white_player` được phép NULL.
  */
 export async function seatAvailability(
   db: Db,
   code: string,
   viewerId: string | null,
 ): Promise<SeatAvailability> {
-  const { rows: rooms } = await db.query<{ id: string; status: string }>(
-    // `ORDER BY created_at DESC`: mã phòng được tái sử dụng sau khi phòng cũ
-    // 'finished'/'expired', nên phải lấy phòng MỚI NHẤT mang mã này.
-    `SELECT id, status FROM rooms
-      WHERE code = $1 AND status IN ('waiting', 'playing')
-      ORDER BY created_at DESC
+  const { rows } = await db.query<SeatRoomRow>(
+    `SELECT g.id AS game_id, g.black_player, g.white_player,
+            g.status AS game_status, g.is_ai
+       FROM rooms r
+       LEFT JOIN LATERAL (
+         SELECT id, black_player, white_player, status, is_ai
+           FROM games
+          WHERE room_id = r.id
+          ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, started_at DESC
+          LIMIT 1
+       ) g ON true
+      WHERE r.code = $1 AND r.status IN ('waiting', 'playing')
+      ORDER BY r.created_at DESC
       LIMIT 1`,
     [code],
   )
-  const room = rooms[0]
-  if (room === undefined) return { canSeat: false, openSlot: false }
+  const row = rows[0]
+  if (row === undefined) return { canSeat: false, openSlot: false }
+  if (row.game_id === null) return { canSeat: true, openSlot: false }
+  if (row.is_ai === true || row.game_status !== 'playing') {
+    return { canSeat: false, openSlot: false }
+  }
 
-  const game = await readGame(db, room.id)
-  if (game === null) return { canSeat: true, openSlot: false }
-  if (game.is_ai || game.status !== 'playing') return { canSeat: false, openSlot: false }
-
-  const openSlot = game.black_player === null || game.white_player === null
+  const openSlot = row.black_player === null || row.white_player === null
   if (!openSlot) return { canSeat: false, openSlot: false }
 
   const inGame =
     viewerId !== null &&
-    (game.black_player === viewerId || game.white_player === viewerId)
+    (row.black_player === viewerId || row.white_player === viewerId)
   // Người đã trong ván thì chỉ chờ, không tự nhảy vào slot còn trống.
   return { canSeat: !inGame, openSlot: true }
 }
