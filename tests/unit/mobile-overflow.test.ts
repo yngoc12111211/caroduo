@@ -39,31 +39,36 @@ function blockAfter(source: string, startIndex: number): string {
 
 describe('/leaderboard — tên dài không đẩy trang rộng', () => {
   const source = read('src/app/leaderboard/page.tsx')
+  const css = read('src/app/leaderboard/leaderboard.module.css')
 
-  it('rowStyle có minWidth: 0 (flex item mặc định min-width: auto)', () => {
-    const at = source.indexOf('const rowStyle: React.CSSProperties =')
-    expect(at).toBeGreaterThanOrEqual(0)
-    const block = blockAfter(source, at)
+  function cssBlock(selector: string): string {
+    const at = css.indexOf(`${selector} {`)
+    expect(at, selector).toBeGreaterThanOrEqual(0)
+    return blockAfter(css, at)
+  }
+
+  it('row có min-width: 0 (flex item mặc định min-width: auto)', () => {
+    const block = cssBlock('.row')
     // Tên hiển thị cho phép 24 ký tự + `nowrap` ⇒ min-content ≈ 370px. Thiếu
-    // `minWidth: 0` thì grid/flex item không co, cả trang rộng 393px ở màn 320px.
-    expect(block).toMatch(/minWidth:\s*0\b/)
+    // `min-width: 0` thì grid/flex item không co, cả trang rộng 393px ở màn 320px.
+    expect(block).toMatch(/min-width:\s*0\b/)
   })
 
-  it('span tên có ellipsis + minWidth: 0 + flex co được', () => {
-    const at = source.indexOf('textOverflow: ')
-    expect(at).toBeGreaterThanOrEqual(0)
-    const spanStart = source.lastIndexOf('<span', at)
-    const spanEnd = source.indexOf('</span>', spanStart)
-    expect(spanStart).toBeGreaterThanOrEqual(0)
-    expect(spanEnd).toBeGreaterThan(spanStart)
-    const block = source.slice(spanStart, spanEnd)
-    expect(block).toMatch(/textOverflow:\s*'ellipsis'/)
-    expect(block).toMatch(/overflow:\s*'hidden'/)
-    expect(block).toMatch(/whiteSpace:\s*'nowrap'/)
-    expect(block).toMatch(/minWidth:\s*0\b/)
-    expect(block).toMatch(/flex:\s*'1 1 auto'/)
-    // Tên là biểu thức, không phải chuỗi cứng — bảo đảm block cắt đúng chỗ.
-    expect(block).toContain('entry.displayName')
+  it('class tên có ellipsis + min-width: 0 + flex co được', () => {
+    const block = cssBlock('.name')
+    expect(block).toMatch(/text-overflow:\s*ellipsis/)
+    expect(block).toMatch(/overflow:\s*hidden/)
+    expect(block).toMatch(/white-space:\s*nowrap/)
+    expect(block).toMatch(/min-width:\s*0\b/)
+    expect(block).toMatch(/flex:\s*1 1 auto/)
+  })
+
+  it('dòng xếp hạng nối vào CSS module (không lặp style inline 50 lần)', () => {
+    expect(source).toContain('styles.row')
+    expect(source).toContain('styles.rowYou')
+    expect(source).toContain('styles.name')
+    expect(source).toContain('entry.displayName')
+    expect(source).not.toContain('textOverflow')
   })
 })
 

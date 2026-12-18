@@ -108,14 +108,17 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   const reuseQuickPlaySocket = qp === '1'
   if (!isValidCode(rawCode)) notFound()
 
-  const view = await buildRoomView(getDb(), rawCode)
+  // Đọc view + header song song (header không phụ thuộc DB). Verify cookie Ở
+  // SSR để biết người xem là participant hay khán giả — dùng cho cả màn hình
+  // kết quả (nút "Đấu lại") lẫn bàn đang chơi. Không tin header do client gửi;
+  // không render UUID ra HTML (NFR-S2).
+  const [view, headerList] = await Promise.all([
+    buildRoomView(getDb(), rawCode),
+    headers(),
+  ])
 
   if (view.kind === 'not_found') notFound()
 
-  // Verify cookie Ở SSR để biết người xem là participant hay khán giả — dùng
-  // cho cả màn hình kết quả (nút "Đấu lại") lẫn bàn đang chơi. Không tin header
-  // do client gửi; không render UUID ra HTML (NFR-S2).
-  const headerList = await headers()
   const config = createSessionConfig()
   const cookieHeader = headerList.get('cookie') ?? undefined
   const rawCookie = cookieHeader?.split(';').map((part) => {
@@ -269,17 +272,6 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   let playerColor: 'black' | 'white' | null = null
   let lastMoveAtMs: number | null = null
 
-  if (isPlaying) {
-    if (viewerId !== null) {
-      const game = await findGamePlayers(getDb(), view.room.id)
-      if (game !== null) {
-        if (game.black === viewerId) playerColor = 'black'
-        else if (game.white === viewerId) playerColor = 'white'
-      }
-    }
-    if (isCorrespondence) lastMoveAtMs = await findLastMoveAtMs(getDb(), view.room.id)
-  }
-
   // Phòng chờ HOẶC ván đã có 1 slot trống ⇒ tự nhận ghế (mọi chế độ).
   //
   // ── Luôn hỏi (sửa 2026-12-15) ──────────────────────────────────────────────
@@ -288,7 +280,24 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
   // không hiện link mời đúng lúc họ cần nhất (đang ngồi một mình chờ đối thủ).
   // `seatAvailability` là SELECT-only, rẻ; dùng chung một kết quả cho cả nút tự
   // nhận ghế lẫn link mời để hai thứ không nói khác nhau.
-  const seat = await seatAvailability(getDb(), view.room.code, viewerId)
+  //
+  // Ba SELECT độc lập (sau khi đã có room.id) — chạy song song thay vì cộng dồn
+  // 2–3 roundtrip trên đường SSR chính của ván.
+  const db = getDb()
+  const [game, lastMove, seat] = await Promise.all([
+    isPlaying && viewerId !== null
+      ? findGamePlayers(db, view.room.id)
+      : Promise.resolve(null),
+    isPlaying && isCorrespondence
+      ? findLastMoveAtMs(db, view.room.id)
+      : Promise.resolve(null),
+    seatAvailability(db, view.room.code, viewerId),
+  ])
+  if (game !== null) {
+    if (game.black === viewerId) playerColor = 'black'
+    else if (game.white === viewerId) playerColor = 'white'
+  }
+  if (isPlaying && isCorrespondence) lastMoveAtMs = lastMove
   const inviteUrl = `${shareOrigin}/r/${view.room.code}`
   // Chưa có ván ⇒ chờ người. Có ván mà thiếu ghế ⇒ người tạo đã vào bàn và vẫn
   // đang chờ đối thủ (ván realtime được tạo ngay khi họ mở link).

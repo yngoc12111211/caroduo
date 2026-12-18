@@ -11,7 +11,7 @@
  * storage ném lỗi ngay khi đọc — nhạc không được phép làm hỏng trang.
  */
 
-import { DEFAULT_MUSIC_STYLE, isMusicStyle, type MusicStyle } from './track'
+import { DEFAULT_MUSIC_STYLE, isMusicStyle, type MusicStyle } from './style'
 
 export const MUSIC_PREFERENCE_KEY = 'caroduo_music'
 

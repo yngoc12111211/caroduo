@@ -59,8 +59,13 @@ export default async function HomePage() {
   const playerId = requestHeaders.get(PLAYER_HEADER)
   if (databaseReady && playerId !== null) {
     const db = getDb()
-    games = await findOngoingGames(db, playerId)
-    daily = await puzzleProgress(db, playerId)
+    // Hai query độc lập — chạy song song để TTFB không cộng dồn hai roundtrip.
+    const [nextGames, nextDaily] = await Promise.all([
+      findOngoingGames(db, playerId),
+      puzzleProgress(db, playerId),
+    ])
+    games = nextGames
+    daily = nextDaily
   }
 
   return (

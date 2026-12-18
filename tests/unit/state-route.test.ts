@@ -3,14 +3,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const isCorrespondenceRoom = vi.fn()
 const buildRoomView = vi.fn()
 const findLastMoveAtMs = vi.fn()
 
 vi.mock('../../src/server/db/pool', () => ({ getDb: () => ({ marker: 'mock-db' }) }))
-vi.mock('../../src/server/repo/correspondence', () => ({
-  isCorrespondenceRoom: (...args: unknown[]) => isCorrespondenceRoom(...args),
-}))
 vi.mock('../../src/server/repo/room-lookup', () => ({
   buildRoomView: (...args: unknown[]) => buildRoomView(...args),
   findLastMoveAtMs: (...args: unknown[]) => findLastMoveAtMs(...args),
@@ -32,7 +28,6 @@ function context(code = CODE) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  isCorrespondenceRoom.mockResolvedValue(true)
   buildRoomView.mockResolvedValue({ kind: 'playing', room: ROOM, state: STATE })
   findLastMoveAtMs.mockResolvedValue(1_800_000_000_000)
 })
@@ -41,14 +36,19 @@ describe('GET /state', () => {
   it('mã sai ⇒ 400', async () => {
     const res = await GET(request('abc'), context('abc'))
     expect(res.status).toBe(400)
-    expect(isCorrespondenceRoom).not.toHaveBeenCalled()
+    expect(buildRoomView).not.toHaveBeenCalled()
   })
 
   it('phòng realtime ⇒ 400 wrong_mode', async () => {
-    isCorrespondenceRoom.mockResolvedValueOnce(false)
+    buildRoomView.mockResolvedValueOnce({
+      kind: 'playing',
+      room: { ...ROOM, mode: 'realtime' },
+      state: STATE,
+    })
     const res = await GET(request(), context())
     expect(res.status).toBe(400)
     expect((await res.json()).error).toBe('wrong_mode')
+    expect(findLastMoveAtMs).not.toHaveBeenCalled()
   })
 
   it('playing ⇒ 200 kèm state, status, lastMoveAtMs', async () => {

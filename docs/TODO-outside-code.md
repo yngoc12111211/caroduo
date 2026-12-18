@@ -518,6 +518,61 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
   thử thách mỗi ngày ở `/`. Test unit không có layout engine nên chỉ giữ được
   phần "hằng số + đã nối dây"; phần pixel phải đo thật, ghi lại ở đây.
 
+### Tối ưu hiệu năng (2026-12-18) — đo trước/sau bằng trình duyệt + fetch thật
+
+- [x] **Nhạc nền tải lười**: tách `src/client/music/style.ts` (kiểu + nhãn +
+      preference nhẹ, không import engine); `MusicToggle` chỉ
+      `import type { MusicEngine }` và nạp `import('./engine')` động qua
+      `ensureEngine(styleToApply)` (cache promise module-level). Mặc định
+      `caroduo_music=off` ⇒ KHÔNG tải chunk engine (`4481.*.js` = 11.6KB raw /
+      3.1KB gzip); `on` ⇒ nạp sớm; style áp vào engine trước `start()` đầu.
+      Trong container: `AudioContext` / engine / dữ liệu 2 bản nhạc chỉ nằm ở
+      chunk `4481.*.js`; layout chunk còn **5.5KB raw / 2.2KB gzip** (chỉ
+      ErrorReporter + MusicToggle + loader động). Test
+      `music-toggle-ui.test.ts` 18 case; mutation-check đặt nạp sớm trên guard
+      và bỏ `import()` đều đỏ đúng case.
+      Kiểm trình duyệt thật sau rebuild: pref `off` ⇒ chunk 4481 chưa có
+      trong `performance` tới khi bấm nút; bấm Enter vào nút nhạc khi pref
+      `off` ⇒ chunk 4481 nạp, `aria-pressed=true`, `localStorage` `on`, nhạc
+      chạy (dynamic import trong click vẫn giữ sticky user activation); bấm
+      "Kiểu nhạc" đổi `lofi` → `chill`; pref `on` + reload ⇒ nạp sớm nhưng
+      KHÔNG tự phát; gõ phím ngoài nút nhạc ⇒ phát; tắt ⇒ pref `off`.
+- [x] **Song song hoá query SSR + gộp roundtrip**:
+      - `/`: `findOngoingGames` + `puzzleProgress` → `Promise.all`;
+      - `/leaderboard`: `weeklyTop` + `myRank` + `getDisplayName` →
+        `Promise.all` (3 roundtrip còn 1);
+      - `/r/[code]`: `buildRoomView` + `headers()` song song; sau đó
+        `findGamePlayers` + `findLastMoveAtMs` + `seatAvailability` song song;
+      - `buildRoomView` (`room-lookup.ts`): một SQL `LEFT JOIN LATERAL` thay
+        2 query `findRoomForCode` → `findGameForRoom` (giữ nguyên `ORDER BY`
+        cả hai tầng; test tích hợp `room-lookup` + `state-route` xanh);
+      - `/api/rooms/[code]/state`: bỏ lần gọi thêm `isCorrespondenceRoom`,
+        đọc `view.room.mode` từ cùng `buildRoomView` (vẫn 404 `room_not_found`,
+        400 `wrong_mode` đúng thứ tự; cập nhật `state-route.test.ts`).
+- [x] **`/leaderboard` inline style → CSS module**
+      (`src/app/leaderboard/leaderboard.module.css`): 50 dòng × 3 style
+      object lặp lại trong HTML + RSC flight payload. Sau rebuild: raw
+      101–103KB → **53.8KB**, gzip wire 27.6KB → **8.8KB**, `styledTags`
+      262 → **12**, `styleBytes` 29.8KB → **0.9KB**. Vẫn giữ `min-width: 0` +
+      ellipsis tên: đo iframe 320/360/390 ⇒ overflow 0, name
+      `text-overflow: ellipsis`, `clientWidth` 105/142/169 < `scrollWidth` 205,
+      0 mục < 44px. `mobile-overflow.test.ts` đọc CSS module thay vì style
+      inline; mutation-check bỏ `min-width: 0` ⇒ đỏ đúng case.
+- [x] **Đo lại sau tối ưu** (node fetch `http://localhost:8080`, p50/p95):
+      - `/` 22.5/28.7ms (trước ~30), `/leaderboard` 25.4/42ms (trước ~60+),
+        `/r/900129` 19.3/23ms (trước 24–37), `/replay/781687` 17.7/29.3ms
+        (trước 25–56), `/history` 18.6/24ms (trước 26–30), `/rules`
+        8.2/11.4ms, `/how-to-play` 8.7/11.5ms, `/new-room` 6.7ms, `/join`
+        6.4ms, `/privacy` 6.6ms.
+      - Wire gzip: `/` 6.9KB, `/leaderboard` 8.8KB, `/rules` 9.3KB,
+        `/how-to-play` 13.3KB, `/history` 4.4KB, `/r/900129` 6.5KB.
+      - Cổng kiểm sau tối ưu: `pnpm verify` **166 file / 2110 test pass,
+        exit 0**; E2E `https://localhost`: **16/18 suite, 290 assert pass /
+        0 fail** (SKIP `ads`/`ads-ssv` do `ADS_PROVIDER=none`).
+- [ ] Còn để dành (chưa cần theo số đo): cache `myRank` (CTE window mỗi
+      request), gộp 2 query của `seatAvailability`, tối ưu replay trong
+      `commitMove` / gateway `buildRoomView` sau mỗi nước đi.
+
 ---
 
 ## 1) Git / Remote (bắt buộc nếu muốn backup/publish)

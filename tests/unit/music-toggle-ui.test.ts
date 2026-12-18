@@ -129,11 +129,44 @@ describe('MusicToggle — chọn kiểu nhạc (Chill / Lo-fi)', () => {
     // Nếu đọc localStorage sau khi start, người chọn Lo-fi nghe Chill ở note
     // đầu rồi mới đổi — đúng cái "nhạc tự đổi" gây khó chịu.
     const readAt = toggle.indexOf('readMusicStyle()')
-    const engineSet = toggle.indexOf('getEngine().setStyle(savedStyle)')
-    const prefAt = toggle.indexOf('readMusicPreference()')
+    const ensureAt = toggle.indexOf('ensureEngine(savedStyle)')
+    const firstStartAt = toggle.indexOf('engine.start()')
     expect(readAt).toBeGreaterThan(-1)
-    expect(engineSet).toBeGreaterThan(readAt)
-    expect(prefAt).toBeGreaterThan(engineSet)
+    expect(ensureAt).toBeGreaterThan(readAt)
+    // Engine tạo lười: style phải vào engine ngay trong `ensureEngine` (trước
+    // khi trả engine cho bất kỳ lời gọi `start()` nào).
+    expect(toggle).toContain('engine.setStyle(styleToApply)')
+    expect(firstStartAt).toBeGreaterThan(ensureAt)
+    expect(toggle.indexOf('if (readMusicPreference() !== ', readAt)).toBeGreaterThan(readAt)
+  })
+
+  it('engine tải lười (chunk riêng): mặc định tắt KHÔNG kéo engine/dữ liệu nhạc vào layout', () => {
+    // Import tĩnh engine kéo cả `score.ts` + `lofi.ts` vào layout chunk — tải
+    // và dựng `TRACKS` trên mọi trang dù nhạc mặc định tắt. Chỉ được nạp qua
+    // `import()` động; `style.ts` là phần nhẹ (kiểu + nhãn) không import nhạc.
+    const engineImports = toggle.split('\n').filter((line) => line.includes("from './engine'"))
+    expect(engineImports).toHaveLength(1)
+    expect(engineImports[0]).toMatch(/^\s*import type /)
+    expect(toggle.match(/engineModulePromise \?\?= import\('\.\/engine'\)/g) ?? []).toHaveLength(1)
+    // Không có lời gọi tải tĩnh/nạp sớm nào khác (ví dụ `import('./engine')`
+    // đặt ngoài hàm) — chỉ đúng một chỗ trong `loadEngineModule`.
+    expect(toggle.match(/= import\('\.\/engine'\)/g) ?? []).toHaveLength(1)
+
+    const pref = readFileSync(path.join(musicDir, 'preference.ts'), 'utf8')
+    expect(pref).toContain("from './style'")
+    expect(pref).not.toContain("from './track'")
+
+    const style = readFileSync(path.join(musicDir, 'style.ts'), 'utf8')
+    expect(style).not.toMatch(/from '\.\/(score|lofi|engine|track|preference)'/)
+    expect(style).not.toMatch(/^import\s/m)
+
+    // Mặc định tắt phải THOÁT trước khi nạp sớm engine; nếu nạp sớm nằm trên
+    // guard, chunk 11KB vẫn bị tải ở mọi trang dù nút đang "tắt".
+    const guardAt = toggle.indexOf("if (readMusicPreference() !== 'on') return")
+    const eagerAt = toggle.indexOf('void ensureEngine(savedStyle)')
+    expect(guardAt).toBeGreaterThan(-1)
+    expect(toggle.match(/void ensureEngine\(savedStyle\)/g) ?? []).toHaveLength(2)
+    expect(eagerAt).toBeGreaterThan(guardAt)
   })
 
   it('cả HAI nút đều mang dấu data-music-toggle (cú chạm không bị "gesture đầu tiên" bắt)', () => {

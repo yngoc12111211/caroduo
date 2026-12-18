@@ -16,6 +16,7 @@ import { myRank, weeklyTop } from '../../server/repo/leaderboard'
 import { getDisplayName } from '../../server/repo/names'
 import { PLAYER_HEADER } from '../../server/session'
 import { ogMetadata } from '../../shared/og-meta'
+import styles from './leaderboard.module.css'
 
 export const metadata = {
   ...ogMetadata('leaderboard', '/leaderboard'),
@@ -32,27 +33,6 @@ const mainStyle: React.CSSProperties = {
 
 const wrap: React.CSSProperties = { maxWidth: 560, margin: '0 auto', display: 'grid', gap: 20 }
 
-const rowStyle: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  gap: 10,
-  alignItems: 'center',
-  padding: '10px 12px',
-  borderRadius: 10,
-  border: '1px solid #d7ded8',
-  background: '#fff',
-  /**
-   * `minWidth: 0` — bắt buộc trên mobile (sửa 2026-12-15).
-   *
-   * Grid/flex item mặc định `min-width: auto` ⇒ không co nhỏ hơn min-content.
-   * Tên hiển thị cho phép tới 24 ký tự, `white-space: nowrap` ⇒ min-content
-   * của dòng ≈ 370px. Trang `/leaderboard` vì thế rộng 393px trên màn 320px:
-   * người chơi đặt tên dài làm CẢ trang (kể cả tiêu đề) trượt ngang. Cho phép
-   * co + ellipsis thì bề rộng dòng chỉ còn phụ thuộc phần "N thắng / M ván".
-   */
-  minWidth: 0,
-}
-
 const backLink: React.CSSProperties = {
   ...tapLink,
   color: '#1f7a3d',
@@ -65,34 +45,16 @@ function rankRow(
   return (
     <div
       key={entry.rank}
-      style={{
-        ...rowStyle,
-        borderColor: entry.isYou ? '#1f7a3d' : '#d7ded8',
-        background: entry.isYou ? '#eef7f0' : '#fff',
-      }}
+      className={entry.isYou ? `${styles.row} ${styles.rowYou}` : styles.row}
     >
-      <span style={{ display: 'flex', gap: 10, alignItems: 'center', minWidth: 0, flex: '1 1 auto' }}>
-        <strong style={{ font: '700 14px/1.3 system-ui, sans-serif', color: '#1b2a22', width: 28 }}>
-          #{entry.rank}
-        </strong>
-        <span
-          style={{
-            font: '600 14px/1.3 system-ui, sans-serif',
-            color: '#1b2a22',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            // Cùng lý do `minWidth` ở `rowStyle`: text `nowrap` phải co được
-            // thì mới ellipsis thay vì đẩy cả trang rộng ra.
-            minWidth: 0,
-            flex: '1 1 auto',
-          }}
-        >
+      <span className={styles.left}>
+        <strong className={styles.rank}>#{entry.rank}</strong>
+        <span className={styles.name}>
           {entry.displayName}
           {entry.isYou ? ' (bạn)' : ''}
         </span>
       </span>
-      <span style={{ color: '#5c6b61', font: '600 13px/1.3 system-ui, sans-serif', whiteSpace: 'nowrap' }}>
+      <span className={styles.stats}>
         {entry.wins} thắng / {entry.games} ván
       </span>
     </div>
@@ -117,9 +79,15 @@ export default async function LeaderboardPage() {
   const playerId = requestHeaders.get(PLAYER_HEADER)
   if (databaseReady && playerId !== null) {
     const db = getDb()
-    top = await weeklyTop(db, new Date(), 50, playerId)
-    mine = await myRank(db, playerId)
-    myRawName = await getDisplayName(db, playerId)
+    // Ba SELECT độc lập — song song thay vì cộng dồn ba roundtrip.
+    const [nextTop, nextMine, nextMyRawName] = await Promise.all([
+      weeklyTop(db, new Date(), 50, playerId),
+      myRank(db, playerId),
+      getDisplayName(db, playerId),
+    ])
+    top = nextTop
+    mine = nextMine
+    myRawName = nextMyRawName
   }
 
   return (

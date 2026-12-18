@@ -1,0 +1,59 @@
+/**
+ * Bảng xếp hạng tuần — cột thứ hạng/tên/số liệu.
+ *
+ * ── Vì sao dùng CSS module thay vì style inline (tối ưu 2026-12-18) ────────
+ * 50 dòng × 3 style object lặp lại trong HTML lẫn RSC flight payload: đo thật
+ * `/leaderboard` 101KB raw (27.6KB gzip), riêng markup style inline ~30KB nhân
+ * đôi ở flight. Class name lặp lại vài chục byte, CSS nằm trong file cache riêng.
+ *
+ * `min-width: 0` KHÔNG phải trang trí (sửa 2026-12-15): flex item mặc định
+ * `min-width: auto` ⇒ tên 24 ký tự + `nowrap` (min-content ≈ 370px) đẩy cả
+ * trang rộng 393px trên màn 320px. Test `mobile-overflow.test.ts` khoá lại.
+ */
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #d7ded8;
+  background: #fff;
+  min-width: 0;
+}
+
+.rowYou {
+  border-color: #1f7a3d;
+  background: #eef7f0;
+}
+
+.left {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rank {
+  font: 700 14px/1.3 system-ui, sans-serif;
+  color: #1b2a22;
+  width: 28px;
+}
+
+.name {
+  font: 600 14px/1.3 system-ui, sans-serif;
+  color: #1b2a22;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.stats {
+  color: #5c6b61;
+  font: 600 13px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+}

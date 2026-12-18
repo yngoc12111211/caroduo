@@ -24,14 +24,36 @@
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { createMusicEngine, type MusicEngine } from './engine'
+import type { MusicEngine } from './engine'
 import {
   readMusicPreference,
   readMusicStyle,
   writeMusicPreference,
   writeMusicStyle,
 } from './preference'
-import { DEFAULT_MUSIC_STYLE, nextStyle, styleLabel, type MusicStyle } from './track'
+import { DEFAULT_MUSIC_STYLE, nextStyle, styleLabel, type MusicStyle } from './style'
+
+/**
+ * Chunk nhạc (engine Web Audio + dữ liệu 2 bản) — TẢI LƯỜI (tối ưu 2026-12-18).
+ *
+ * ── Vì sao `import()` động thay vì import tĩnh ─────────────────────────────
+ * Nhạc nền mặc định TẮT. Import tĩnh kéo cả engine + `score.ts` + `lofi.ts`
+ * (~12KB JS) vào layout chunk — tức là mọi trang, mọi người chơi đều tải và
+ * dựng `TRACKS` dù không bật nhạc. Với `import()` động, chunk đó chỉ được tải
+ * khi người dùng ĐÃ từng bật (`caroduo_music=on`) hoặc bấm nút nhạc lần đầu.
+ * Style/label/preference ở `style.ts` nhẹ, vẫn nạp ngay để nút render tức thì.
+ *
+ * Promise cache module-level: nhiều lần bấm trong lúc chunk đang tải vẫn chỉ
+ * một request, và không bao giờ tải lại sau khi xong.
+ */
+type EngineModule = typeof import('./engine')
+
+let engineModulePromise: Promise<EngineModule> | null = null
+
+function loadEngineModule(): Promise<EngineModule> {
+  engineModulePromise ??= import('./engine')
+  return engineModulePromise
+}
 
 /**
  * Trang CÓ BÀN CỜ là trang mà một phần tử `fixed` ở góc dưới-phải sẽ đè lên
@@ -116,23 +138,46 @@ export function MusicToggle() {
   /** Ý định của người dùng, tách khỏi trạng thái "đang kêu" (tab ẩn ⇒ tạm dừng). */
   const intentRef = useRef<'on' | 'off'>('off')
   const engineRef = useRef<MusicEngine | null>(null)
+  const createEngineRef = useRef<EngineModule['createMusicEngine'] | null>(null)
+  /** Kiểu HIỆN TẠI — engine tạo lười vẫn nhận đúng bản trước lần `start()` đầu. */
+  const styleRef = useRef<MusicStyle>(DEFAULT_MUSIC_STYLE)
+  /** `false` sau unmount — chặn callback async tạo engine/start sau khi gỡ. */
+  const activeRef = useRef(false)
 
   const getEngine = useCallback((): MusicEngine => {
-    engineRef.current ??= createMusicEngine()
+    const create = createEngineRef.current
+    if (create === null) throw new Error('Music engine chưa được nạp')
+    engineRef.current ??= create()
     return engineRef.current
   }, [])
+
+  const ensureEngine = useCallback(async (styleToApply?: MusicStyle): Promise<MusicEngine> => {
+    if (createEngineRef.current === null) {
+      const mod = await loadEngineModule()
+      createEngineRef.current = mod.createMusicEngine
+    }
+    const engine = getEngine()
+    // Kiểu phải vào engine TRƯỚC lần `start()` đầu tiên, nếu không người chọn
+    // Lo-fi sẽ nghe Chill cho tới khi bấm đổi.
+    if (styleToApply !== undefined) engine.setStyle(styleToApply)
+    return engine
+  }, [getEngine])
 
   // Khôi phục lựa chọn cũ. KHÔNG tự phát: chỉ gắn một listener "thao tác đầu
   // tiên" — trình duyệt chỉ cho phép tạo tiếng sau gesture của người dùng.
   useEffect(() => {
-    // Kiểu nhạc phải vào engine TRƯỚC lần `start()` đầu tiên, nếu không người
-    // chọn Lo-fi sẽ nghe Chill cho tới khi bấm đổi.
-    const savedStyle = readMusicStyle()
-    setStyle(savedStyle)
-    getEngine().setStyle(savedStyle)
+    let disposed = false
 
+    const savedStyle = readMusicStyle()
+    styleRef.current = savedStyle
+    setStyle(savedStyle)
+
+    // Mặc định TẮT ⇒ KHÔNG tải engine + dữ liệu 2 bản nhạc (chunk riêng).
     if (readMusicPreference() !== 'on') return
+
     intentRef.current = 'on'
+    // Nạp sớm để cú chạm đầu tiên phát được ngay (không chặn render).
+    void ensureEngine(savedStyle).catch(() => undefined)
 
     const onFirstGesture = (event: Event): void => {
       // Bỏ qua thao tác NGAY TRÊN nút nhạc: click đó do handler `toggle` xử lý,
@@ -143,61 +188,88 @@ export function MusicToggle() {
       window.removeEventListener('pointerdown', onFirstGesture)
       window.removeEventListener('keydown', onFirstGesture)
       if (intentRef.current !== 'on') return
-      setPlaying(getEngine().start())
+      void ensureEngine(savedStyle)
+        .then((engine) => {
+          if (!activeRef.current || disposed || intentRef.current !== 'on' || document.hidden) return
+          setPlaying(engine.start())
+        })
+        .catch(() => undefined)
     }
 
     window.addEventListener('pointerdown', onFirstGesture)
     window.addEventListener('keydown', onFirstGesture)
     return () => {
+      disposed = true
       window.removeEventListener('pointerdown', onFirstGesture)
       window.removeEventListener('keydown', onFirstGesture)
     }
-  }, [getEngine])
+  }, [ensureEngine])
 
   // Tab bị ẩn ⇒ dừng (đỡ pin/CPU trên mobile). Quay lại ⇒ phát tiếp nếu người
   // dùng vẫn muốn. Kèm dọn AudioContext khi unmount để không giữ node.
   useEffect(() => {
+    activeRef.current = true
     const onVisibility = (): void => {
       if (intentRef.current !== 'on') return
-      if (document.hidden) getEngine().stop()
-      else setPlaying(getEngine().start())
+      if (document.hidden) {
+        engineRef.current?.stop()
+        return
+      }
+      void ensureEngine(styleRef.current)
+        .then((engine) => {
+          if (!activeRef.current || intentRef.current !== 'on' || document.hidden) return
+          setPlaying(engine.start())
+        })
+        .catch(() => undefined)
     }
 
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
+      activeRef.current = false
       document.removeEventListener('visibilitychange', onVisibility)
       engineRef.current?.dispose()
       engineRef.current = null
+      createEngineRef.current = null
     }
-  }, [getEngine])
+  }, [ensureEngine])
 
   const toggle = (): void => {
-    // Đọc trạng thái THẬT của engine, không đọc state React: state có thể trễ
-    // một nhịp (pointerdown vừa khởi động nhạc trước khi click chạy).
-    if (getEngine().isPlaying()) {
-      intentRef.current = 'off'
-      writeMusicPreference('off')
-      getEngine().stop()
-      setPlaying(false)
-      return
-    }
+    void ensureEngine(styleRef.current)
+      .then((engine) => {
+        if (!activeRef.current) return
+        // Đọc trạng thái THẬT của engine, không đọc state React: state có thể trễ
+        // một nhịp (pointerdown vừa khởi động nhạc trước khi click chạy).
+        if (getEngine().isPlaying()) {
+          intentRef.current = 'off'
+          writeMusicPreference('off')
+          engine.stop()
+          setPlaying(false)
+          return
+        }
 
-    const started = getEngine().start()
-    // Không có Web Audio ⇒ đừng nhớ "bật" rồi lần sau thử lại vô vọng.
-    intentRef.current = started ? 'on' : 'off'
-    writeMusicPreference(started ? 'on' : 'off')
-    setPlaying(started)
+        const started = engine.start()
+        // Không có Web Audio ⇒ đừng nhớ "bật" rồi lần sau thử lại vô vọng.
+        intentRef.current = started ? 'on' : 'off'
+        writeMusicPreference(started ? 'on' : 'off')
+        setPlaying(started)
+      })
+      .catch(() => undefined)
   }
 
   const toggleStyle = (): void => {
     const next = nextStyle(style)
     setStyle(next)
+    styleRef.current = next
     writeMusicStyle(next)
-    const engine = getEngine()
-    // `setStyle` tự phát lại nếu đang kêu — không cần stop/start ở đây, và
-    // không tạo thêm một chỗ gọi `start()` ngoài gesture handler.
-    engine.setStyle(next)
-    setPlaying(engine.isPlaying())
+    void ensureEngine()
+      .then((engine) => {
+        if (!activeRef.current) return
+        // `setStyle` tự phát lại nếu đang kêu — không cần stop/start ở đây, và
+        // không tạo thêm một chỗ gọi `start()` ngoài gesture handler.
+        engine.setStyle(next)
+        setPlaying(engine.isPlaying())
+      })
+      .catch(() => undefined)
   }
 
   return (

@@ -11,7 +11,6 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { getDb } from '../../../../../server/db/pool'
 import { withMetrics } from '../../../../../server/repo/metrics-wrap'
-import { isCorrespondenceRoom } from '../../../../../server/repo/correspondence'
 import { buildRoomView, findLastMoveAtMs } from '../../../../../server/repo/room-lookup'
 import { isValidCode } from '../../../../../shared/join-code'
 
@@ -25,17 +24,20 @@ async function getState(
   }
 
   const db = getDb()
-  if (!(await isCorrespondenceRoom(db, code))) {
+  // Một lần tra phòng thay vì `isCorrespondenceRoom` + `buildRoomView` (cùng
+  // bảng rooms, cùng thứ tự chọn phòng). Mode nằm sẵn trong `view.room`.
+  const view = await buildRoomView(db, code)
+  if (view.kind === 'not_found') {
+    return NextResponse.json({ error: 'room_not_found' }, { status: 404 })
+  }
+  if ('room' in view && view.room.mode !== 'correspondence') {
     return NextResponse.json(
       { error: 'wrong_mode', note: 'Phòng này không dùng chế độ đánh theo lượt.' },
       { status: 400 },
     )
   }
 
-  const view = await buildRoomView(db, code)
   switch (view.kind) {
-    case 'not_found':
-      return NextResponse.json({ error: 'room_not_found' }, { status: 404 })
     case 'expired':
     case 'unsupported_rule':
     case 'corrupt_log':

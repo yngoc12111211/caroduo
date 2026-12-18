@@ -202,10 +202,61 @@ export async function currentRoomIdForCode(db: Db, code: string): Promise<string
   return rows[0]?.id ?? null
 }
 
+/**
+ * Row phòng kèm ván mới nhất — một roundtrip thay vì `findRoomForCode` rồi
+ * `findGameForRoom` tuần tự (tối ưu 2026-12-18).
+ *
+ * `ORDER BY` phải khớp `findRoomForCode` (playing > waiting > còn lại, rồi mới
+ * nhất) và `findGameForRoom` (đang chơi trước, rồi `started_at DESC`). LATERAL
+ * chỉ lấy tối đa 1 ván / 1 phòng nên kết quả y hệt hai query tách rời.
+ */
+interface RoomWithGameRow extends RoomRow {
+  game_id: string | null
+  game_room_id: string | null
+  game_rule_set: string | null
+  game_opening_rule: string | null
+  game_board_size: number | null
+  game_move_log: string | null
+  game_status: string | null
+  game_is_ai: boolean | null
+}
+
 /** Resolves view đầy đủ cho route SSR. Không ghi DB. */
 export async function buildRoomView(db: Db, code: string): Promise<RoomView> {
-  const room = await findRoomForCode(db, code)
-  if (room === null) return { kind: 'not_found' }
-  const game = await findGameForRoom(db, room.id)
+  const { rows } = await db.query<RoomWithGameRow>(
+    `SELECT r.id, r.code, r.mode, r.rule_set, r.opening_rule, r.board_size, r.status,
+            g.id AS game_id, g.room_id AS game_room_id, g.rule_set AS game_rule_set,
+            g.opening_rule AS game_opening_rule, g.board_size AS game_board_size,
+            g.move_log AS game_move_log, g.status AS game_status, g.is_ai AS game_is_ai
+       FROM rooms r
+       LEFT JOIN LATERAL (
+         SELECT id, room_id, rule_set, opening_rule, board_size, move_log, status, is_ai
+           FROM games
+          WHERE room_id = r.id
+          ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, started_at DESC
+          LIMIT 1
+       ) g ON true
+      WHERE r.code = $1 AND r.status IN ('waiting', 'playing', 'finished', 'expired')
+      ORDER BY CASE r.status WHEN 'playing' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
+               r.created_at DESC
+      LIMIT 1`,
+    [code],
+  )
+  const row = rows[0]
+  if (row === undefined) return { kind: 'not_found' }
+  const room = toRoomInfo(row)
+  const game: GameInfo | null =
+    row.game_id === null
+      ? null
+      : {
+          id: row.game_id,
+          roomId: row.game_room_id!,
+          ruleSet: row.game_rule_set!,
+          openingRule: row.game_opening_rule!,
+          boardSize: row.game_board_size as BoardSize,
+          moveLog: row.game_move_log!,
+          status: row.game_status!,
+          isAi: row.game_is_ai === true,
+        }
   return viewFor(room, game)
 }
