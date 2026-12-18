@@ -1,12 +1,13 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-16.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-19.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **166 file / 2100 test pass**, coverage core rules 100/100/100/100 (lần kiểm tra gần nhất).
-- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 276 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
-- Kiểm bằng **trình duyệt thật** (in-app browser, 2026-12-12): 9 trang không có console error, không tràn ngang ở 320/360/390 px (đo trong iframe), Lighthouse `/r/<code>` 1.0/1.0/1.0, nút nhạc nền đổi `aria-pressed` + lưu `localStorage=on`, ván AI qua WS chạy thật (đặt H8 → AI trả H6). Cách chạy: Caddy phụ `:8080` (HTTP, không TLS) vì browser từ chối cert tự ký của `https://localhost`.
+- `pnpm.cmd verify`: **171 file / 2180 test pass, exit 0** (sau nhóm 3 tính năng resign / chia sẻ kết quả / PWA + migration 016), coverage core rules 100/100/100/100.
+- Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký), migration 016 đã áp. `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **16/18 suite đạt, 290 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
+- Kiểm bằng **trình duyệt thật** (in-app browser, 2026-12-19, Caddy phụ HTTP `:8080`): `Xin thua` 2 bước hoạt động ở ván realtime (Đen xin thua ⇒ "Bạn thua — Bạn đã xin thua", phòng đóng, nút "Đấu lại" + "Chia sẻ kết quả" hiện; nút 48px); "Chia sẻ kết quả" fallback hiện `<p role="status">` "Không chép được tự động. Hãy chép link này: …/replay/004884"; `/replay/004884` xem lại đúng; ván correspondence (phòng `884001`) xin thua qua REST cũng đổi sang màn kết quả; `/manifest.webmanifest` 200 `application/manifest+json`, icon 192/512 + apple-touch 180 PNG 200, HTML có `<link rel="manifest">` + `apple-touch-icon` + `theme-color`. Caddy phụ `:8080` đã dọn sau khi kiểm.
+- Chưa làm / chưa kiểm ngoài code: **PWA chưa có service worker / offline** (cố ý — chỉ đủ điều kiện "Thêm vào màn hình chính"); **chưa thử cài thật lên màn hình chính** trên Android/iOS (cần thiết bị thật, nhất là HTTPS công khai — `localhost` cài được trên desktop Chrome). Nút "Chia sẻ kết quả" fallback do `navigator.share` không có trong browser desktop; Web Share API thật (mobile) chưa kiểm. Nút "Xin thua" trong ván AI thắng/thua, ván PvP **cả hai phía** và lý do "Đối thủ đã xin thua" mới kiểm qua integration test (WS PGlite), chưa kiểm browser 2 tab.
 - Job NFR-O4: `wcm-job` (3005 trận / 10 ngày) và `leaderboard-job` (3 tuần) chạy 2 lần ⇒ md5 `leaderboard_weekly` và `wcm_daily` **không đổi** (idempotent); `rooms-job` + `purge-ad-sessions` exit 0. Image `caroduo-jobs:local` được build lại từ HEAD (`pnpm build` trong Docker pass, 28 trang tĩnh).
 - Diễn tập backup→restore trong container `db`: dump ~1MB, `pg_restore --list` OK, restore vào DB tạm `caroduo_drill` ⇒ **12/12 bảng khớp số row**, có 1 trigger (I6) + 29 index.
 - `check-alerts` trên DB test báo `wcm_drop` (tuần trước 2705 trận do dữ liệu test, tuần này 301) — **đúng logic NFR-O5**, không phải lỗi code.
@@ -592,6 +593,27 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       - Cổng kiểm: `pnpm verify` **166 file / 2123 test pass, exit 0**; rebuild
         Docker `app` + `ws`; E2E `https://localhost`: **16/18 suite, 290
         assert pass / 0 fail** (SKIP `ads`/`ads-ssv` do `ADS_PROVIDER=none`).
+
+### Nhóm 3 tính năng nhỏ (2026-12-19): Xin thua · Chia sẻ kết quả · PWA
+
+- **Xin thua (`resign`)**
+  - Migration `016_resign_end_reason.sql` mở CHECK `games_end_reason_check` thêm `'resign'`; đã áp lên DB Docker (image `migrate`/`jobs` build lại từ HEAD).
+  - `repo/resign.ts` `resignGame()`: một UPDATE nguyên tử `WHERE id=$1 AND status='playing' AND (black_player=$2 OR white_player=$2)` đặt `status` (đối thủ thắng) + `end_reason='resign'` + `ended_at`; 0 row ⇒ phân biệt `game_not_started` / `not_a_player` / `game_over`. Mọi đường kết thúc vẫn qua cửa chung `applyGameFinished`.
+  - WS: `{type:'resign'}` ở `gateway.ts` dùng chung `finishByForfeit(code, winner, gameId, 'resign'|'disconnect')` ⇒ broadcast `game_over {code,winner,reason:'resign'}`, ghi sổ, đóng phòng, huỷ timer AI. Ván AI: Trắng thắng, KHÔNG leaderboard/WCM, AI không đi thêm nước (có test).
+  - REST cho đánh theo lượt: `POST /api/rooms/[code]/resign` (401 thiếu header, 400 mã sai/wrong_mode, 404, 409 `game_not_playing`/`game_not_started`/`game_over`, 403 `not_a_player`, 200 `{status,winner}`), rồi `applyGameFinished`.
+  - UI: `ResignButton` 2 bước ("Xin thua" → nhóm "Xác nhận xin thua"/"Hủy", 48px, auto-focus nút xác nhận) ở `LiveRoom` (realtime + AI) và `CorrespondenceRoom`; `describeResult` có nhánh `resign` theo góc người xem ("Đối thủ đã xin thua" / "Bạn đã xin thua" / "Một bên đã xin thua"); `noticeFor` thêm các mã lỗi mới.
+  - Test mới: `tests/integration/resign.test.ts` (repo, đua 2 lệnh, AI), `tests/integration/ws-resign.test.ts` (PvP 2 WS thật, khán giả, ngoài phòng, phòng chưa có ván, ván xong ⇒ `GAME_OVER`, ván AI), `tests/unit/resign-route.test.ts`, `tests/unit/ws-protocol.test.ts`, `db-schema`/`db-migrate`/`end-reason`/`result-copy`/`notice-for-coverage` cập nhật.
+  - Kiểm browser thật: realtime (phòng `004884`, Đen xin thua ⇒ thua đúng, phòng `finished`, nút "Đấu lại (đổi bên)" + "Chia sẻ kết quả" + link "Xem lại ván này →" hiện, vùng chạm 48px); correspondence (phòng `884001`, xin thua ⇒ màn kết quả). Chưa kiểm browser: phía người THẮNG thấy "Đối thủ đã xin thua" ở tab thứ hai, "Đấu lại" sau khi xin thua, ván AI trên UI (đã có integration test WS).
+- **Chia sẻ kết quả sau ván**
+  - `ShareResultButton` (client) nhận `{url,text}`: `navigator.share` nếu có, fallback `navigator.clipboard.writeText`, lỗi ⇒ thông báo `<p role="status">` kèm link để chép tay; nút 48px `tapButton`.
+  - `/r/[code]` nhánh finished render `ShareResultButton` với `url = ${shareOrigin}/replay/${view.room.code}` (mã phòng, KHÔNG UUID) và `text = resultShareText(resultCopy)` ("Mình vừa thắng…" khi thắng, "Xem lại ván caro…" khi thua/hòa).
+  - Test unit `tests/unit/share-result.test.ts` (SSR + dây nối `/r/[code]`); browser: fallback hiện đúng link `/replay/004884`, `/replay/004884` mở xem lại được. Chưa kiểm `navigator.share` thật trên mobile.
+- **PWA (cài lên màn hình chính, không service worker)**
+  - `scripts/generate-icons.mjs` (Node thuần zlib+CRC32) sinh `public/icons/icon-192.png` (981 B), `icon-512.png` (4009 B), `apple-touch-icon.png` (180×180, 930 B); `public/manifest.webmanifest` (name/short_name/start_url `/`/display standalone/orientation any/màu `#f5f3ec`/2 icon purpose "any maskable").
+  - `src/app/layout.tsx` metadata: `manifest: '/manifest.webmanifest'`, `appleWebApp`, `icons` (icon.svg + 2 PNG + apple-touch); `middleware.ts` loại `manifest\.webmanifest` khỏi matcher để không tốn rate limit.
+  - Test unit `tests/unit/pwa-manifest.test.ts` (JSON, PNG header + kích thước thật, dây nối layout/middleware, không UUID). Browser: manifest + 3 icon trả 200 đúng content-type, HTML có thẻ manifest/apple-touch-icon/theme-color.
+  - Còn lại (ngoài code): cài thật lên màn hình chính Android/iOS qua HTTPS công khai, thêm service worker/offline nếu muốn (không bắt buộc để cài).
+- Cổng kiểm đợt này: `pnpm verify` **171 file / 2180 test pass, exit 0**; Docker `migrate`/`jobs`/`app`/`ws` build lại; E2E `https://localhost` **16/18 suite, 290 assert pass / 0 fail** (SKIP `ads`/`ads-ssv`).
 
 ---
 

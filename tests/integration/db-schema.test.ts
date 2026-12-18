@@ -165,6 +165,16 @@ describe('ràng buộc schema', () => {
       )
     })
 
+    it("cho phép end_reason = 'resign' (migration 016)", async () => {
+      expect(
+        await trySql(
+          ctx.db,
+          `INSERT INTO games (rule_set, board_size, status, ended_at, end_reason)
+           VALUES ('vn', 15, 'white_win', now(), 'resign')`,
+        ),
+      ).toBeNull()
+    })
+
     it('chặn black_win mà không có ended_at', async () => {
       await expectError(
         ctx.db,

@@ -30,9 +30,9 @@ describe('endReasonForStatus', () => {
   )
 
   it('trả đúng tập giá trị CHECK của cột end_reason', () => {
-    // 001_init.sql: CHECK (end_reason IS NULL OR end_reason IN (...))
+    // 001_init.sql + 016_resign_end_reason: CHECK (end_reason IS NULL OR end_reason IN (...))
     // Hai giá trị do hàm này sinh ra phải nằm trong tập đó.
-    const allowed = new Set(['five', 'draw', 'timeout', 'disconnect'])
+    const allowed = new Set(['five', 'draw', 'timeout', 'disconnect', 'resign'])
     for (const status of ['black_win', 'white_win', 'draw', 'playing']) {
       const reason = endReasonForStatus(status)
       if (reason !== null) expect(allowed.has(reason)).toBe(true)

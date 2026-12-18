@@ -16,6 +16,17 @@ describe('parseClientMessage', () => {
     })
   })
 
+  it('resign hợp lệ, field lạ bị bỏ', () => {
+    expect(parseClientMessage('{"type":"resign"}')).toEqual({
+      ok: true,
+      message: { type: 'resign' },
+    })
+    expect(parseClientMessage('{"type":"resign","playerId":"x","code":"123456"}')).toEqual({
+      ok: true,
+      message: { type: 'resign' },
+    })
+  })
+
   it('join mã 6 số, kể cả leading zero', () => {
     expect(parseClientMessage('{"type":"join","code":"000123"}')).toEqual({
       ok: true,

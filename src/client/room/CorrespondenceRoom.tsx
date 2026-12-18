@@ -24,6 +24,7 @@ import type { GameState, Position } from '../../shared/types'
 import { formatAbsoluteVi, moveTimeLabel } from '../../shared/relative-time'
 import { Board } from '../board/Board'
 import { createOptimisticBoard, optimisticReducer } from './optimistic-board'
+import { ResignButton } from './ResignButton'
 import {
   FOCUS_DEBOUNCE_MS,
   POLL_INTERVAL_MS,
@@ -68,13 +69,17 @@ interface StateResponse {
 async function getServerState(
   url: string,
   init?: RequestInit,
-): Promise<{ state: GameState; lastMoveAtMs: number | null } | null> {
+): Promise<{ state: GameState; status: string; lastMoveAtMs: number | null } | null> {
   try {
     const response = await fetch(url, init)
     if (!response.ok) return null
     const body = (await response.json()) as MoveResponse & StateResponse
-    if (body.state === undefined) return null
-    return { state: body.state, lastMoveAtMs: body.lastMoveAtMs ?? Date.now() }
+    if (body.state === undefined || body.state === null) return null
+    return {
+      state: body.state,
+      status: typeof body.status === 'string' ? body.status : body.state.status,
+      lastMoveAtMs: body.lastMoveAtMs ?? Date.now(),
+    }
   } catch {
     return null
   }
@@ -131,8 +136,11 @@ export function CorrespondenceRoom({
     expectedRef.current = result.state.moves.length
     if (result.lastMoveAtMs !== null) setLastMoveAt(result.lastMoveAtMs)
     dispatch({ type: 'reset', serverState: result.state })
-    // Đối thủ vừa đi nước quyết định ⇒ chuyển sang màn hình kết quả SSR.
-    if (result.state.status !== 'playing') reloadForResult()
+    // Đối thủ vừa đi nước quyết định — HOẶC ván kết thúc không qua nước đi
+    // (đối thủ xin thua / bị sweep). Khi đó `state` replay vẫn mang
+    // `status='playing'`; chỉ `body.status='finished'` của `/state` mới nói
+    // ván đã xong ⇒ phải xét cả hai, không chỉ `state.status`.
+    if (result.status !== 'playing' || result.state.status !== 'playing') reloadForResult()
   }, [code, gameOver, reloadForResult])
 
   useEffect(() => {
@@ -207,6 +215,29 @@ export function CorrespondenceRoom({
     })()
   }, [code, playerColor, reloadForResult])
 
+  const onResign = useCallback(async () => {
+    if (playerColor === null || sendingRef.current || gameOver) return
+    sendingRef.current = true
+    setSending(true)
+    try {
+      const response = await fetch(`/api/rooms/${code}/resign`, { method: 'POST' })
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string }
+        dispatch({
+          type: 'reject',
+          code: typeof body.error === 'string' ? body.error : 'INVALID_MESSAGE',
+        })
+        return
+      }
+      reloadForResult()
+    } catch {
+      dispatch({ type: 'reject', code: 'OFFLINE' })
+    } finally {
+      sendingRef.current = false
+      setSending(false)
+    }
+  }, [code, gameOver, playerColor, reloadForResult])
+
   const lastMove = state.serverState.moves[state.serverState.moves.length - 1]
   const timeLine = moveTimeLabel(lastMove?.player, playerColor, lastMoveAt, nowTick)
   const absoluteTitle = lastMoveAt === null ? undefined : formatAbsoluteVi(lastMoveAt)
@@ -227,6 +258,9 @@ export function CorrespondenceRoom({
       ) : null}
       {state.notice !== '' ? (
         <div style={warnStyle} role="alert">{state.notice}</div>
+      ) : null}
+      {playerColor !== null && !gameOver && !finishing ? (
+        <ResignButton onResign={onResign} disabled={sending} />
       ) : null}
       <Board
         state={state.serverState}

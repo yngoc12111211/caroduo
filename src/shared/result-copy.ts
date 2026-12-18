@@ -33,9 +33,10 @@ export interface ResultCopy {
  * (R5), nhưng truyền vào để sau này tách "hòa thỏa thuận" mà không đổi chữ ký.
  *
  * `endReason` (tuỳ chọn) là `games.end_reason` đọc từ DB: `'five'` | `'draw'` |
- * `'disconnect'` | `null`. Thắng do đối thủ RỜI VÁN mà vẫn nói "5 quân liên
- * tiếp" là sai sự thật — F-18 AC1 yêu cầu lý do đúng ("đối thủ bỏ"). Các caller
- * cũ (dialog trong ván dựng từ replay) không có cột này nên bỏ trống được.
+ * `'disconnect'` | `'resign'` | `null`. Thắng do đối thủ RỜI VÁN mà vẫn nói
+ * "5 quân liên tiếp" là sai sự thật — F-18 AC1 yêu cầu lý do đúng ("đối thủ
+ * bỏ", "đối thủ xin thua"). Các caller cũ (dialog trong ván dựng từ replay)
+ * không có cột này nên bỏ trống được.
  */
 export function describeResult(
   status: GameStatus,
@@ -62,17 +63,25 @@ export function describeResult(
             ? 'Bạn thắng'
             : 'Bạn thua'
 
-      const disconnectLine =
+      const forfeitLine =
         viewer === null
           ? 'Một bên đã rời ván'
           : viewer === winner
             ? 'Đối thủ đã rời ván'
             : 'Bạn đã rời ván'
+      const resignLine =
+        viewer === null
+          ? 'Một bên đã xin thua'
+          : viewer === winner
+            ? 'Đối thủ đã xin thua'
+            : 'Bạn đã xin thua'
       const line = endReason === 'disconnect'
-        ? disconnectLine
-        : blocksBothEnds
-          ? '5 quân liên tiếp — hai đầu không bị chặn'
-          : '5 quân liên tiếp'
+        ? forfeitLine
+        : endReason === 'resign'
+          ? resignLine
+          : blocksBothEnds
+            ? '5 quân liên tiếp — hai đầu không bị chặn'
+            : '5 quân liên tiếp'
       const boardNote =
         Number.isInteger(stoneCount) && stoneCount > 0
           ? ` · ${stoneCount} nước đã đi`
@@ -124,4 +133,16 @@ export function nextFirstPlayer(current: Player): Player {
  */
 export function resultAnnouncement(copy: ResultCopy | null): string {
   return copy === null ? 'Ván này đã kết thúc.' : `${copy.title} — ${copy.reason}.`
+}
+
+/**
+ * Lời nhắn kèm link khi người chơi bấm "Chia sẻ kết quả".
+ *
+ * Chỉ dùng ngôi thứ nhất khi người xem THẮNG (`tone === 'win'`): với người
+ * thua/khán giả, câu "Mình vừa thắng" là nói dối người nhận link.
+ */
+export function resultShareText(copy: ResultCopy | null): string {
+  return copy?.tone === 'win'
+    ? 'Mình vừa thắng một ván caro trên CaroDuo — xem lại nhé:'
+    : 'Xem lại ván caro trên CaroDuo:'
 }

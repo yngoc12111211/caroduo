@@ -76,9 +76,11 @@ export function noticeFor(code: string, reason?: string): string {
     }
   }
   if (code === 'MOVE_CONFLICT') return 'Có nước đi khác vừa được ghi. Bàn đã được đồng bộ lại.'
-  if (code === 'NOT_A_PLAYER') return 'Bạn không phải người chơi trong ván này.'
-  if (code === 'GAME_NOT_STARTED') return 'Ván này chưa bắt đầu.'
-  if (code === 'GAME_OVER') return 'Ván đã kết thúc.'
+  if (code === 'NOT_A_PLAYER' || code === 'not_a_player') {
+    return 'Bạn không phải người chơi trong ván này.'
+  }
+  if (code === 'GAME_NOT_STARTED' || code === 'game_not_started') return 'Ván này chưa bắt đầu.'
+  if (code === 'GAME_OVER' || code === 'game_over') return 'Ván đã kết thúc.'
   if (code === 'CORRUPT_LOG') return 'Dữ liệu ván bị lỗi, tạm thời không ghi được nước.'
   if (code === 'MOVE_RATE_LIMITED') return 'Gửi quá nhiều nước đi. Vui lòng chờ vài giây.'
   if (code === 'ROOM_RATE_LIMITED') {

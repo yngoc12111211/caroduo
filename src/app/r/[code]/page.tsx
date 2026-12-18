@@ -26,6 +26,7 @@ import { LiveRoom } from '../../../client/room/LiveRoom'
 import { RematchButton } from '../../../client/room/RematchButton'
 import { RoomSeat } from '../../../client/room/RoomSeat'
 import { ShareLink } from '../../../client/room/ShareLink'
+import { ShareResultButton } from '../../../client/room/ShareResultButton'
 import { tapLink } from '../../../client/ui/tap'
 import { getDb } from '../../../server/db/pool'
 import { winningCellsFor } from '../../../server/repo/replay'
@@ -33,7 +34,7 @@ import { buildRoomView, findFinishedGamePlayers, findGamePlayers, findLastMoveAt
 import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { originFromHeaders } from '../../../shared/public-origin'
-import { describeResult, resultAnnouncement } from '../../../shared/result-copy'
+import { describeResult, resultAnnouncement, resultShareText } from '../../../shared/result-copy'
 import { roomLabel } from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
 import type { RulesetId } from '../../../core/rules/types'
@@ -234,6 +235,9 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
     const bannerText = resultCopy === null
       ? `Ván này đã kết thúc. ${nextStep}`
       : `${resultCopy.title} — ${resultCopy.reason}. ${nextStep}`
+    // Chia sẻ link xem lại ván (chỉ chứa mã phòng, không UUID), nói theo góc
+    // nhìn người xem: người thắng mới được nói "Mình vừa thắng".
+    const replayShareUrl = `${shareOrigin}/replay/${view.room.code}`
     return (
       <main style={mainStyle}>
         <div style={cardStyle}>
@@ -249,6 +253,10 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             // banner kết quả (xem `resultAnnouncement`).
             announcement={resultAnnouncement(resultCopy)}
             label={`Bàn cuối phòng ${view.room.code}`}
+          />
+          <ShareResultButton
+            url={replayShareUrl}
+            text={resultShareText(resultCopy)}
           />
           <Link
             href={`/replay/${view.room.code}`}

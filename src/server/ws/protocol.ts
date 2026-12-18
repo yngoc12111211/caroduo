@@ -31,6 +31,7 @@ export type ClientMessage =
       readonly boardSize: 15 | 19
     }
   | { readonly type: 'claim_win' }
+  | { readonly type: 'resign' }
 
 export type ServerMessage =
   | { readonly type: 'pong'; readonly ts: number }
@@ -112,6 +113,7 @@ export function parseClientMessage(raw: string): ParseResult {
   }
   if (type === 'match_cancel') return { ok: true, message: { type: 'match_cancel' } }
   if (type === 'claim_win') return { ok: true, message: { type: 'claim_win' } }
+  if (type === 'resign') return { ok: true, message: { type: 'resign' } }
   if (type === 'play_ai' || type === 'match') {
     const obj = parsed as { ruleSet?: unknown; boardSize?: unknown }
     if (

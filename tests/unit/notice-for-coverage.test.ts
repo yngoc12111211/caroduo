@@ -64,9 +64,10 @@ function errorCodesFromMoves(): string[] {
 }
 
 /**
- * Mã lỗi REST của 2 route CÓ đổ vào `noticeFor`:
+ * Mã lỗi REST của các route CÓ đổ vào `noticeFor`:
  *   - `moves` — `CorrespondenceRoom` gửi `body.error` vào `dispatch({type:'reject'})`
  *   - `state` — cùng đường (poll lỗi ⇒ reject)
+ *   - `resign` — cùng đường (xin thua thất bại ⇒ reject)
  *
  * Các route khác (seat/rematch/hint/ads) hiển thị `body.message` riêng, không
  * đi qua `noticeFor` — nên không nằm trong phạm vi test này.
@@ -75,6 +76,7 @@ function restCodesThatReachNotice(): string[] {
   const files = [
     'src/app/api/rooms/[code]/moves/route.ts',
     'src/app/api/rooms/[code]/state/route.ts',
+    'src/app/api/rooms/[code]/resign/route.ts',
   ]
   const codes = new Set<string>()
   for (const file of files) {

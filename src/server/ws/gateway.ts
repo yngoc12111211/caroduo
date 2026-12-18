@@ -31,6 +31,7 @@ import type { GameState, Position } from '../../shared/types'
 import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
 import { applyGameFinished } from '../repo/game-finish'
+import { resignGame } from '../repo/resign'
 import { viewAfterMove } from '../repo/room-view'
 import { PlayerDeletedError } from '../repo/players'
 import { expireStaleRooms, abandonEmptyGame, abandonStaleGames } from '../repo/rooms'
@@ -440,11 +441,18 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       })
   }
 
-  /** Xử thắng cho người còn lại + broadcast `game_over` (claim hoặc sweep). */
-  async function finishByDisconnect(
+  /**
+   * Xử thắng cho người còn lại + broadcast `game_over` (đối thủ rớt hoặc xin thua).
+   *
+   * `reason = 'disconnect'` dùng cho `claim_win` / sweep; `'resign'` dùng khi
+   * người chơi chủ động xin thua — cả hai đều đi qua MỘT cửa hệ quả là
+   * `applyGameFinished` để không bỏ sót leaderboard/WCM/đóng phòng.
+   */
+  async function finishByForfeit(
     code: string,
     winner: 'black' | 'white',
     gameId: string,
+    reason: 'disconnect' | 'resign',
   ): Promise<void> {
     const view = await buildRoomView(deps.db, code)
     const entry = registry.get(code)
@@ -454,11 +462,11 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       type: 'game_over',
       code,
       winner,
-      reason: 'disconnect',
+      reason,
     })
-    log('game over by disconnect:', code, winner, gameId)
+    log(`game over by ${reason}:`, code, winner, gameId)
     logEvent(LogEvent.GAME_ENDED, {
-      gameId, code, extra: { reason: 'disconnect', winner },
+      gameId, code, extra: { reason, winner },
     })
     // Bug #1 (sửa 2026-12-03): nhánh này trước đây KHÔNG ghi leaderboard/WCM.
     recordFinishedGame(gameId, winner, null)
@@ -472,8 +480,9 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
         for (const outcome of outcomes) {
           const code = [...gameIds.entries()]
             .find(([, id]) => id === outcome.gameId)?.[0]
-          if (code !== undefined) await finishByDisconnect(code, outcome.winner, outcome.gameId)
-          else {
+          if (code !== undefined) {
+            await finishByForfeit(code, outcome.winner, outcome.gameId, 'disconnect')
+          } else {
             // Bug #1 nhánh 2 (sửa 2026-12-03): phòng không còn socket sống —
             // điển hình là process vừa restart, registry rỗng. Trước đây nhánh
             // này chỉ log rồi BỎ QUA, nên ván bị sweep cũng không vào
@@ -891,11 +900,74 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
             })
             return
           }
-          await finishByDisconnect(code, claim.winner, gameId)
+          await finishByForfeit(code, claim.winner, gameId, 'disconnect')
         } catch (err) {
           logError('claim_win failed:', err instanceof Error ? err.message : String(err))
           sendJson(socket, {
             type: 'error', code: 'INVALID_MESSAGE', message: 'Không nhận được thắng. Thử lại.',
+          })
+        }
+        return
+      }
+
+      if (message.type === 'resign') {
+        const code = registry.findCode(socket)
+        if (code === null) {
+          sendJson(socket, {
+            type: 'error', code: 'NOT_IN_ROOM', message: 'Bạn chưa vào phòng nào.',
+          })
+          return
+        }
+        let gameId = gameIds.get(code) ?? null
+        if (gameId === null) {
+          // `gameIds` bị xoá khi ván kết thúc ⇒ người bấm xin thua đúng lúc
+          // đối thủ thắng (hoặc ván vừa được dọn) phải nhận "Ván đã kết thúc",
+          // không phải "Ván này chưa bắt đầu". Phân biệt bằng DB.
+          let over: boolean
+          try {
+            const view = await buildRoomView(deps.db, code)
+            if (view.kind === 'playing') {
+              gameId = await findPlayingGameForRoom(deps.db, view.room.id)
+              if (gameId !== null) gameIds.set(code, gameId)
+            }
+            over = view.kind === 'finished' || view.kind === 'expired'
+          } catch (err) {
+            logError('resign lookup failed:', err instanceof Error ? err.message : String(err))
+            sendJson(socket, {
+              type: 'error', code: 'INVALID_MESSAGE', message: 'Không xin thua được. Thử lại.',
+            })
+            return
+          }
+          if (gameId === null) {
+            sendJson(socket, over
+              ? { type: 'error', code: 'GAME_OVER', message: 'Ván đã kết thúc.' }
+              : { type: 'error', code: 'GAME_NOT_STARTED', message: 'Ván này chưa bắt đầu.' })
+            return
+          }
+        }
+        try {
+          const resigned = await resignGame(deps.db, gameId, playerId)
+          if (!resigned.ok) {
+            const failure =
+              resigned.error === 'not_a_player'
+                ? { code: 'NOT_A_PLAYER' as const, message: 'Bạn không phải người chơi trong ván này.' }
+                : resigned.error === 'game_over'
+                  ? { code: 'GAME_OVER' as const, message: 'Ván đã kết thúc.' }
+                  : { code: 'GAME_NOT_STARTED' as const, message: 'Ván này chưa bắt đầu.' }
+            sendJson(socket, { type: 'error', code: failure.code, message: failure.message })
+            return
+          }
+          // Ván AI: hủy timer để AI không đi thêm nước nào sau khi human xin thua.
+          const aiTimer = aiTimers.get(gameId)
+          if (aiTimer !== undefined) {
+            clearTimeout(aiTimer)
+            aiTimers.delete(gameId)
+          }
+          await finishByForfeit(code, resigned.winner, gameId, 'resign')
+        } catch (err) {
+          logError('resign failed:', err instanceof Error ? err.message : String(err))
+          sendJson(socket, {
+            type: 'error', code: 'INVALID_MESSAGE', message: 'Không xin thua được. Thử lại.',
           })
         }
         return

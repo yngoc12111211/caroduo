@@ -9,7 +9,12 @@
 
 import { describe, it, expect } from 'vitest'
 
-import { describeResult, nextFirstPlayer, resultAnnouncement } from '../../src/shared/result-copy'
+import {
+  describeResult,
+  nextFirstPlayer,
+  resultAnnouncement,
+  resultShareText,
+} from '../../src/shared/result-copy'
 import { GAME_STATUSES, PLAYERS } from '../../src/shared/types'
 import type { GameStatus, Player } from '../../src/shared/types'
 
@@ -128,6 +133,25 @@ describe('describeResult — AC1, AC2, AC8', () => {
       expect(describeResult('black_win', 'black', true, 9, null)?.reason)
         .toContain('5 quân liên tiếp')
     })
+
+    it('resign + người xem thắng ⇒ "Đối thủ đã xin thua"', () => {
+      const copy = describeResult('white_win', 'white', true, 7, 'resign')
+      expect(copy?.title).toBe('Bạn thắng')
+      expect(copy?.reason).toContain('Đối thủ đã xin thua')
+      expect(copy?.reason).not.toContain('5 quân')
+    })
+
+    it('resign + người xem thua ⇒ "Bạn đã xin thua"', () => {
+      const copy = describeResult('white_win', 'black', true, 7, 'resign')
+      expect(copy?.title).toBe('Bạn thua')
+      expect(copy?.reason).toContain('Bạn đã xin thua')
+    })
+
+    it('resign + khán giả ⇒ "Một bên đã xin thua"', () => {
+      const copy = describeResult('black_win', null, true, 7, 'resign')
+      expect(copy?.tone).toBe('neutral')
+      expect(copy?.reason).toContain('Một bên đã xin thua')
+    })
   })
 
   describe('resultAnnouncement — bàn cuối KHÔNG đọc "Đến lượt X"', () => {
@@ -147,6 +171,30 @@ describe('describeResult — AC1, AC2, AC8', () => {
       const line = resultAnnouncement(copy)
       expect(line).toContain('Một bên đã rời ván')
       expect(line).not.toContain('Đối thủ')
+    })
+  })
+
+  describe('resultShareText — không nói dối người nhận link', () => {
+    it('người xem THẮNG ⇒ "Mình vừa thắng"', () => {
+      const copy = describeResult('black_win', 'black', true, 9, 'five')
+      expect(resultShareText(copy)).toContain('Mình vừa thắng')
+    })
+
+    it('người xem THUA ⇒ không có "Mình vừa thắng"', () => {
+      const copy = describeResult('black_win', 'white', true, 9, 'five')
+      expect(resultShareText(copy)).not.toContain('thắng')
+    })
+
+    it('khán giả / hòa / null ⇒ câu trung tính, có tên CaroDuo', () => {
+      for (const copy of [
+        describeResult('black_win', null, true, 9, 'five'),
+        describeResult('draw', 'black', true, 225),
+        null,
+      ]) {
+        const text = resultShareText(copy)
+        expect(text).not.toContain('Mình vừa thắng')
+        expect(text).toContain('CaroDuo')
+      }
     })
   })
 

@@ -34,6 +34,7 @@ import {
   createConnectionState,
 } from './reconnect'
 import { takeQuickPlaySocket } from './quick-play'
+import { ResignButton } from './ResignButton'
 import { tapButton } from '../ui/tap'
 /**
  * Chỉ các message client CẦN — định nghĩa lại ở đây để giữ I1 (client không
@@ -419,6 +420,16 @@ export function LiveRoom({
     }
   }, [])
 
+  const resign = useCallback(() => {
+    if (finishedRef.current) return
+    const socket = socketRef.current
+    if (socket === null || socket.readyState !== WebSocket.OPEN) {
+      dispatch({ type: 'reject', code: 'OFFLINE' })
+      return
+    }
+    socket.send(JSON.stringify({ type: 'resign' }))
+  }, [])
+
   const announcement = useMemo(() => {
     if (finished) return 'Ván đã kết thúc, đang mở kết quả…'
     if (state.notice !== '') return state.notice
@@ -485,6 +496,9 @@ export function LiveRoom({
         <div style={{ font: '400 13px/1.4 system-ui, sans-serif', color: '#666' }}>
           {peerCount} người trong phòng
         </div>
+      ) : null}
+      {myColor !== null && !finished && state.serverState.status === 'playing' ? (
+        <ResignButton onResign={resign} disabled={!connected} />
       ) : null}
       <Board
         state={state.serverState}

@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "CaroDuo — cờ caro online bằng link",
+  "short_name": "CaroDuo",
+  "description": "Chơi caro đúng luật Việt Nam — mở link là chơi, không cần tải app.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f3ec",
+  "theme_color": "#f5f3ec",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
