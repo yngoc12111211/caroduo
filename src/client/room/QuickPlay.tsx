@@ -12,8 +12,10 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { MatchTimeoutError, quickPlay, type QuickPlayMode } from './quick-play'
+import { TAP_MIN_PX, tapButton } from '../ui/tap'
 
 const actionStyle: React.CSSProperties = {
+  ...tapButton,
   minHeight: 48,
   padding: '12px 18px',
   borderRadius: 10,
@@ -36,6 +38,17 @@ const noteStyle: React.CSSProperties = {
   color: '#7a1c12',
   font: '500 14px/1.5 system-ui, sans-serif',
   minHeight: 21,
+}
+
+/**
+ * Nút sau `match_timeout` — trước đây chỉ cao 40px (chỉ lộ khi hết 15s
+ * không có đối thủ, nên quét trang tĩnh không thấy). Vẫn phải ≥ 44px
+ * (NFR-A2): người chơi đang sốt ruột lại bấm trượt nút "Chơi với AI".
+ */
+const timeoutActionStyle: React.CSSProperties = {
+  ...actionStyle,
+  minHeight: TAP_MIN_PX,
+  padding: '8px 14px',
 }
 
 export function QuickPlay() {
@@ -93,7 +106,7 @@ export function QuickPlay() {
             type="button"
             onClick={() => void start('match')}
             disabled={busy !== null}
-            style={{ ...actionStyle, minHeight: 40, padding: '8px 14px' }}
+            style={timeoutActionStyle}
           >
             Tiếp tục chờ
           </button>
@@ -101,7 +114,7 @@ export function QuickPlay() {
             type="button"
             onClick={() => void start('ai')}
             disabled={busy !== null}
-            style={{ ...actionStyle, minHeight: 40, padding: '8px 14px' }}
+            style={timeoutActionStyle}
           >
             Chơi với AI
           </button>

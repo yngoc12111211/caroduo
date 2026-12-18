@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react'
 
 import { showRewardedAd, type GamSession } from './gam'
+import { tapButton } from '../ui/tap'
 
 export interface AdsStatus {
   readonly enabled: boolean
@@ -35,6 +36,23 @@ interface SessionResponse {
 
 interface Hint {
   readonly notation: string
+}
+
+/**
+ * Nút xem quảng cáo — trước đây KHÔNG có style nên cao ~21px (nút mặc định
+ * trình duyệt). Chỉ render khi `ADS_PROVIDER` bật (demo/gam) nên quét trang
+ * production tĩnh không thấy; tới lúc bật quảng cáo thật (AQ3) người chơi
+ * phải bấm đúng mục tiêu chính của monetization ⇒ phải ≥ 44px (NFR-A2).
+ */
+const rewardButtonStyle: React.CSSProperties = {
+  ...tapButton,
+  padding: '10px 14px',
+  borderRadius: 10,
+  border: '1px solid #c7d2c9',
+  background: '#fff',
+  color: '#1b2a22',
+  font: '600 15px/1.2 system-ui, sans-serif',
+  cursor: 'pointer',
 }
 
 type Phase = 'idle' | 'loading' | 'waiting_ssv' | 'done' | 'error'
@@ -180,7 +198,12 @@ export function RewardedHint({ code }: { readonly code?: string }) {
 
   return (
     <div style={{ display: 'grid', gap: 6 }}>
-      <button type="button" disabled={phase === 'loading' || phase === 'waiting_ssv'} onClick={() => void redeem()}>
+      <button
+        type="button"
+        disabled={phase === 'loading' || phase === 'waiting_ssv'}
+        onClick={() => void redeem()}
+        style={rewardButtonStyle}
+      >
         {phase === 'loading'
           ? 'Đang chuẩn bị…'
           : phase === 'waiting_ssv'

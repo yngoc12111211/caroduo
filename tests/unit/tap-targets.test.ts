@@ -64,6 +64,9 @@ describe('NFR-A2 — các trang đã nối vào nguồn chung', () => {
     ['src/client/session/DeleteDataButton.tsx', /\.\.\.tapLink/],
     ['src/client/replay/ReplayViewer.tsx', /\.\.\.tapButton/],
     ['src/client/player/DisplayNameForm.tsx', /\.\.\.tapButton/],
+    ['src/client/room/QuickPlay.tsx', /\.\.\.tapButton/],
+    ['src/client/room/LiveRoom.tsx', /\.\.\.tapButton/],
+    ['src/client/ads/RewardedHint.tsx', /\.\.\.tapButton/],
   ]
 
   for (const [file, pattern] of wired) {
@@ -96,6 +99,30 @@ describe('NFR-A2 — các trang đã nối vào nguồn chung', () => {
       const text = source(file)
       expect(text).not.toMatch(/style=\{\{\s*color: '#1f7a3d', font:/)
     }
+  })
+
+  it('nút sau match_timeout của QuickPlay cũng ≥ 44px (trước là 40px)', () => {
+    // Chỉ render sau 15s không có đối thủ ⇒ quét trang tĩnh không bắt được.
+    // Đo bằng trình duyệt thật 2026-12-18: "Tiếp tục chờ" và "Chơi với AI"
+    // cao đúng 40px. Khoá ở nguồn: dùng TAP_MIN_PX, không quay lại số 40.
+    const text = source('src/client/room/QuickPlay.tsx')
+    expect(text).toContain('minHeight: TAP_MIN_PX')
+    expect(text).not.toMatch(/minHeight:\s*40\b/)
+  })
+
+  it('nút trong banner LiveRoom (timeout / đối thủ rớt) cũng ≥ 44px', () => {
+    // Trước đây 4 nút dùng chung `bannerStyle` với div ⇒ cao ~40px. Chỉ lộ
+    // khi match_timeout hoặc peerGone nên quét trang tĩnh không thấy.
+    const text = source('src/client/room/LiveRoom.tsx')
+    expect(text).toContain('bannerButtonStyle')
+    expect(text.match(/style=\{bannerButtonStyle\}/g) ?? []).toHaveLength(4)
+  })
+
+  it('nút xem quảng cáo lấy gợi ý dùng rewardButtonStyle (≥ 44px)', () => {
+    // Ẩn khi ADS_PROVIDER=none; không style ⇒ nút mặc định ~21px, dưới chuẩn.
+    const text = source('src/client/ads/RewardedHint.tsx')
+    expect(text).toContain('style={rewardButtonStyle}')
+    expect(text).not.toContain('onClick={() => void redeem()}>')
   })
 
   it('thanh tua replay có hộp chạm 44px (thumb mặc định chỉ 16px)', () => {

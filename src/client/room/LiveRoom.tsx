@@ -34,6 +34,7 @@ import {
   createConnectionState,
 } from './reconnect'
 import { takeQuickPlaySocket } from './quick-play'
+import { tapButton } from '../ui/tap'
 /**
  * Chỉ các message client CẦN — định nghĩa lại ở đây để giữ I1 (client không
  * import server/). Cùng shape với `ServerMessage` trong `server/ws/protocol.ts`.
@@ -83,6 +84,16 @@ const offlineBannerStyle: React.CSSProperties = {
   ...bannerStyle,
   background: '#fdecea',
   color: '#7a1c12',
+}
+
+/**
+ * Nút TRONG banner (match_timeout / peerGone) — trước đây dùng chung
+ * `bannerStyle` của div nên chỉ cao ~40px (14px chữ + 20px padding), dưới
+ * ngưỡng chạm 44px (NFR-A2). Chỉ lộ khi có timeout hoặc đối thủ rớt mạng.
+ */
+const bannerButtonStyle: React.CSSProperties = {
+  ...bannerStyle,
+  ...tapButton,
 }
 
 function wsUrl(): string {
@@ -442,8 +453,8 @@ export function LiveRoom({
             Không tìm thấy đối thủ trong 15 giây. Bạn muốn thế nào?
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" onClick={playAi} style={bannerStyle}>Chơi với AI</button>
-            <button type="button" onClick={keepWaiting} style={bannerStyle}>Tiếp tục chờ</button>
+            <button type="button" onClick={playAi} style={bannerButtonStyle}>Chơi với AI</button>
+            <button type="button" onClick={keepWaiting} style={bannerButtonStyle}>Tiếp tục chờ</button>
           </div>
         </div>
       ) : null}
@@ -456,8 +467,8 @@ export function LiveRoom({
           </div>
           {claimable ? (
             <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" onClick={claimWin} style={bannerStyle}>Nhận thắng</button>
-              <button type="button" onClick={waitPeer} style={bannerStyle}>Tiếp tục chờ</button>
+              <button type="button" onClick={claimWin} style={bannerButtonStyle}>Nhận thắng</button>
+              <button type="button" onClick={waitPeer} style={bannerButtonStyle}>Tiếp tục chờ</button>
             </div>
           ) : null}
         </div>

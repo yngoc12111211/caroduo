@@ -439,6 +439,35 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
       `claimDisconnectWin` thật như `commitMove`; mutation-check trả lại bộ lọc
       ⇒ đỏ 6 case.
 
+### Đã đóng trong phiên 2026-12-18
+
+- [x] **Lỗi thật (đo bằng trình duyệt): nút sau `match_timeout` ở trang chủ và
+      nút trong banner `LiveRoom` chỉ cao 40px** — NFR-A2 yêu cầu ≥44px.
+      Chỉ lộ ở trạng thái động nên quét 15 route tĩnh trước đó không thấy:
+      - `QuickPlay`: "Tiếp tục chờ" / "Chơi với AI" sau 15s không có đối thủ
+        có `minHeight: 40` (đo thật 40px);
+      - `LiveRoom`: 4 nút "Chơi với AI"/"Tiếp tục chờ" (timeout) và
+        "Nhận thắng"/"Tiếp tục chờ" (đối thủ rớt > 60s) dùng chung
+        `bannerStyle` với div ⇒ 14px chữ + 20px padding ≈ 40px.
+      Sửa: `QuickPlay` dùng `tapButton` + `TAP_MIN_PX` (`timeoutActionStyle`),
+      `LiveRoom` thêm `bannerButtonStyle = { ...bannerStyle, ...tapButton }`.
+      Cùng đợt soi tiếp nút ẩn theo provider: nút "Xem quảng cáo để xem gợi ý
+      nước đi" trong `RewardedHint` (mount ở `/board`, chỉ render khi
+      `ADS_PROVIDER` = demo/gam) trước đây KHÔNG có style ⇒ nút mặc định ~21px
+      — sửa bằng `rewardButtonStyle = { ...tapButton, ... }`.
+      Test `tap-targets.test.ts` lên 25 case (thêm 2 file vào danh sách nối
+      `...tapButton`, khoá `QuickPlay` không còn `minHeight: 40` và `LiveRoom`
+      có đúng 4 nút dùng `bannerButtonStyle`). Kiểm bằng trình duyệt thật sau
+      rebuild (F-10 AC3): bấm "Ghép người thật", chờ 16.5s → hiện status
+      "Không tìm thấy đối thủ…" + 2 nút cao **44px**; bấm "Tiếp tục chờ" →
+      vào lại hàng chờ rồi timeout lần 2; bấm "Chơi với AI" → chuyển
+      `/r/190697?qp=1`, banner "Đang chơi với AI", 225 ô, nút nhạc `static`.
+- Ghi chú kiểm chứng 2026-12-18: `tool browser.wait` với `condition: "time"`
+  là sai (API nhận `delayMs`/`time`) ⇒ trả về ngay, dễ kết luận oan "timeout
+  không chạy"; đo lại bằng `delayMs` mới thấy nút 40px. Tương tự, đọc
+  `[role="status"]` đầu tiên có thể trúng route announcer rỗng — phải scoped
+  trong section.
+
 ### Đã đóng trong phiên 2026-12-16
 
 - [x] **Lỗi thật (đo bằng trình duyệt): 20 mục bấm trên 12 trang thấp hơn 44px**
