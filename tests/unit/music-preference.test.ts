@@ -121,21 +121,22 @@ describe('sfx preference — hiệu ứng mặc định BẬT, tách khỏi nh�
 })
 
 describe('music style preference', () => {
-  it('chưa có lựa chọn ⇒ mặc định Chill', () => {
-    expect(readMusicStyle(memoryStorage())).toBe('chill')
-    expect(readMusicStyle(null)).toBe('chill')
+  it('chưa có lựa chọn ⇒ mặc định Ballad', () => {
+    expect(readMusicStyle(memoryStorage())).toBe('ballad')
+    expect(readMusicStyle(null)).toBe('ballad')
   })
 
-  it('đọc đúng "lofi"/"chill"/"valse"; giá trị lạ ⇒ Chill', () => {
+  it('đọc đúng "ballad"/"lofi"/"chill"/"valse"; giá trị lạ ⇒ Ballad', () => {
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'ballad' }))).toBe('ballad')
     expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'lofi' }))).toBe('lofi')
     expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'chill' }))).toBe('chill')
     expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'valse' }))).toBe('valse')
-    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'jazz' }))).toBe('chill')
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'jazz' }))).toBe('ballad')
     // Rác JSON hay chuỗi rỗng cũng không được làm engine nhận style lạ.
-    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: '' }))).toBe('chill')
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: '' }))).toBe('ballad')
   })
 
-  it('ghi rồi đọc lại đúng kiểu (kể cả Valse); storage hỏng thì im lặng', () => {
+  it('ghi rồi đọc lại đúng kiểu (kể cả Ballad/Valse); storage hỏng thì im lặng', () => {
     const store = memoryStorage()
     writeMusicStyle('lofi', store)
     expect(store.data.get(MUSIC_STYLE_KEY)).toBe('lofi')
@@ -145,6 +146,10 @@ describe('music style preference', () => {
     expect(store.data.get(MUSIC_STYLE_KEY)).toBe('valse')
     expect(readMusicStyle(store)).toBe('valse')
 
+    writeMusicStyle('ballad', store)
+    expect(store.data.get(MUSIC_STYLE_KEY)).toBe('ballad')
+    expect(readMusicStyle(store)).toBe('ballad')
+
     const hostile: PreferenceStorage = {
       getItem: () => {
         throw new Error('SecurityError')
@@ -153,9 +158,9 @@ describe('music style preference', () => {
         throw new Error('QuotaExceededError')
       },
     }
-    expect(readMusicStyle(hostile)).toBe('chill')
+    expect(readMusicStyle(hostile)).toBe('ballad')
     expect(() => writeMusicStyle('lofi', hostile)).not.toThrow()
-    expect(() => writeMusicStyle('lofi', null)).not.toThrow()
+    expect(() => writeMusicStyle('ballad', null)).not.toThrow()
   })
 
   it('khoá kiểu nhạc tách khỏi khoá bật/tắt và cũng không phải credential', () => {

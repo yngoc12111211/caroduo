@@ -205,8 +205,9 @@ describe('TRACKS — Valse đã nối dây', () => {
     expect(valse.notesAtStep(999)).toEqual([])
   })
 
-  it('nhãn "Valse" và vòng chọn kiểu ba bản quay về Chill', () => {
+  it('nhãn "Valse" và vòng chọn kiểu bốn bản quay về Ballad', () => {
     expect(styleLabel('valse')).toBe('Valse')
-    expect(nextStyle(nextStyle(nextStyle('chill')))).toBe('chill')
+    expect(nextStyle('valse')).toBe('ballad')
+    expect(nextStyle(nextStyle(nextStyle(nextStyle('valse'))))).toBe('valse')
   })
 })

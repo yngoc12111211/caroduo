@@ -16,7 +16,7 @@ import { DEFAULT_MUSIC_STYLE, isMusicStyle, type MusicStyle } from './style'
 export const MUSIC_PREFERENCE_KEY = 'caroduo_music'
 
 /**
- * Khoá nhớ KIỂU nhạc (Chill / Lo-fi). Tách khỏi khoá bật/tắt để người tắt
+ * Khoá nhớ KIỂU nhạc (Ballad / Chill / Lo-fi / Valse). Tách khỏi khoá bật/tắt để người tắt
  * nhạc vẫn giữ được bản mình chọn cho lần sau.
  */
 export const MUSIC_STYLE_KEY = 'caroduo_music_style'

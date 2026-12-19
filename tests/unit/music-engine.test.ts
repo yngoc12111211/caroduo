@@ -22,6 +22,7 @@ import {
 import { STEP_SECONDS, midiToHz, phraseNotes } from '../../src/client/music/score'
 import { LOFI_SWING_SECONDS, LOFI_STEP_SECONDS } from '../../src/client/music/lofi'
 import { VALSE_STEP_SECONDS, VALSE_SWING_SECONDS } from '../../src/client/music/valse'
+import { BALLAD_EFFECTS, BALLAD_NOTES, BALLAD_TIMBRE } from '../../src/client/music/ballad'
 import type { MusicStyle } from '../../src/client/music/track'
 
 class FakeParam {
@@ -61,15 +62,23 @@ class FakeNode {
 
   disconnect(): void {
     this.disconnected = true
+    // Graph thật: disconnect() gỡ hết đích đã nối. Mô phỏng đúng để test
+    // "đổi kiểu nhạc dựng lại graph" không xanh giả vì node cũ còn trong mảng.
+    this.connected.length = 0
   }
 }
 
 class FakeOscillator extends FakeNode {
   type = 'sine'
   readonly frequency = new FakeParam()
+  periodicWave: unknown = null
   onended: (() => void) | null = null
   readonly startedAt: number[] = []
   readonly stoppedAt: number[] = []
+
+  setPeriodicWave(wave: unknown): void {
+    this.periodicWave = wave
+  }
 
   start(at: number): void {
     this.startedAt.push(at)
@@ -120,6 +129,10 @@ class FakeFilter extends FakeNode {
   readonly frequency = new FakeParam()
 }
 
+class FakeConvolver extends FakeNode {
+  buffer: FakeBuffer | null = null
+}
+
 class FakeContext {
   currentTime = 0
   sampleRate = 48000
@@ -130,6 +143,8 @@ class FakeContext {
   readonly buffers: FakeBuffer[] = []
   readonly sources: FakeBufferSource[] = []
   readonly filters: FakeFilter[] = []
+  readonly convolvers: FakeConvolver[] = []
+  readonly waves: Array<{ real: number[]; imag: number[] }> = []
   resumeCount = 0
   suspendCount = 0
   closeCount = 0
@@ -173,6 +188,18 @@ class FakeContext {
     const filter = new FakeFilter()
     this.filters.push(filter)
     return filter
+  }
+
+  createConvolver(): FakeConvolver {
+    const convolver = new FakeConvolver()
+    this.convolvers.push(convolver)
+    return convolver
+  }
+
+  createPeriodicWave(real: Float32Array, imag: Float32Array): unknown {
+    const wave = { real: [...real], imag: [...imag] }
+    this.waves.push(wave)
+    return wave
   }
 
   resume(): Promise<void> {
@@ -242,7 +269,8 @@ function harness(make?: () => FakeContext | null, style?: MusicStyle): Harness {
     clearTimeout: (id) => {
       cleared.push(id)
     },
-    style,
+    // Các test cũ kiểm bản Chill (không hiệu ứng); ballad có describe riêng.
+    style: style ?? 'chill',
   })
 
   return {
@@ -691,6 +719,130 @@ describe('music engine — bản valse (3/4, không swing)', () => {
     // Giai điệu gốc D5 (74) ở bước 0, E5 (76) ở bước 2 (phách 2).
     expect(oscAt(h, 74, 0.12)).toBeDefined()
     expect(oscAt(h, 76, 0.12 + 2 * VALSE_STEP_SECONDS)).toBeDefined()
+  })
+})
+
+describe('music engine — bản ballad (reverb + lọc thông thấp + sóng hài)', () => {
+  it('graph: đường khô qua lowpass, đường ướt qua highpass → convolver → wet → loa', () => {
+    const h = harness(undefined, 'ballad')
+    expect(h.engine.start()).toBe(true)
+
+    const master = h.ctx.gains[0]
+    const reverb = BALLAD_EFFECTS.reverb
+    if (master === undefined || reverb === undefined) throw new Error('thiếu graph/ reverb')
+
+    const lowpass = h.ctx.filters.find((f) => f.type === 'lowpass')
+    const highpass = h.ctx.filters.find((f) => f.type === 'highpass')
+    expect(lowpass).toBeDefined()
+    expect(highpass).toBeDefined()
+    expect(lowpass?.frequency.value).toBe(BALLAD_EFFECTS.toneHz)
+    expect(highpass?.frequency.value).toBe(reverb.highpassHz)
+
+    // Khô: master → lowpass → loa.
+    expect(master.connected).toContain(lowpass)
+    expect(lowpass?.connected[0]).toBe(h.ctx.destination)
+
+    // Ướt: master → highpass → convolver → wet gain → loa.
+    const convolver = h.ctx.convolvers[0]
+    expect(convolver).toBeDefined()
+    expect(master.connected).toContain(highpass)
+    expect(highpass?.connected[0]).toBe(convolver)
+    // Impulse sinh một lần, đúng độ dài reverb, gắn vào convolver.
+    expect(h.ctx.buffers).toHaveLength(1)
+    expect(h.ctx.buffers[0]?.samples.length).toBe(Math.floor(48000 * reverb.seconds))
+    expect(convolver?.buffer).toBe(h.ctx.buffers[0])
+
+    const wet = convolver?.connected[0] as FakeGain | undefined
+    expect(wet).toBeDefined()
+    expect(wet?.gain.value).toBe(reverb.wet)
+    expect(wet?.connected[0]).toBe(h.ctx.destination)
+  })
+
+  it('nốt piano dùng PeriodicWave từ partials; pad/bass/bell cũng có sóng hài', () => {
+    const h = harness(undefined, 'ballad')
+    h.engine.start()
+
+    // Nốt lead đầu tiên E5 (76) tại bước 0 (0.12s).
+    const leadOsc = oscAt(h, 76, 0.12)
+    expect(leadOsc.periodicWave).not.toBeNull()
+    const leadPartials = BALLAD_TIMBRE.lead.partials ?? []
+    expect(leadPartials.length).toBeGreaterThanOrEqual(3)
+    // imag[0] luôn 0 (thành phần DC); hài bậc n nằm ở imag[n].
+    // Float32Array làm tròn số ⇒ so gần đúng, không so chuỗi.
+    const matching = h.ctx.waves.find(
+      (w) =>
+        w.imag.length === leadPartials.length + 1 &&
+        w.imag[0] === 0 &&
+        w.real.every((v) => v === 0) &&
+        leadPartials.every((p, i) => Math.abs((w.imag[i + 1] ?? 0) - p) < 1e-6),
+    )
+    expect(matching).toBeDefined()
+
+    // Mọi oscillator trong lookahead đầu đều mang sóng hài (không có oscillator khô).
+    for (const osc of h.ctx.oscillators) expect(osc.periodicWave).not.toBeNull()
+  })
+
+  it('thiếu createPeriodicWave/createConvolver ⇒ rơi về sóng gốc + phát khô, không throw', () => {
+    const ctx = new FakeContext()
+    const mutable = ctx as unknown as { createPeriodicWave?: unknown; createConvolver?: unknown }
+    mutable.createPeriodicWave = undefined
+    mutable.createConvolver = undefined
+    const h = harness(() => ctx, 'ballad')
+    expect(() => h.engine.start()).not.toThrow()
+    expect(h.engine.isPlaying()).toBe(true)
+    expect(h.ctx.waves).toHaveLength(0)
+    expect(h.ctx.convolvers).toHaveLength(0)
+    // Nốt lead vẫn kêu với dạng sóng fallback triangle, và đường khô vẫn còn.
+    const leadOsc = oscAt(h, 76, 0.12)
+    expect(leadOsc.periodicWave).toBeNull()
+    expect(leadOsc.type).toBe(BALLAD_TIMBRE.lead.wave)
+    const lowpass = h.ctx.filters.find((f) => f.type === 'lowpass')
+    expect(lowpass?.connected[0]).toBe(h.ctx.destination)
+  })
+
+  it('start lại cùng bản KHÔNG dựng lại graph/impulse', () => {
+    const h = harness(undefined, 'ballad')
+    h.engine.start()
+    h.engine.stop()
+    h.engine.start()
+    expect(h.ctx.buffers).toHaveLength(1)
+    expect(h.ctx.convolvers).toHaveLength(1)
+    expect(h.ctx.filters.filter((f) => f.type === 'lowpass')).toHaveLength(1)
+  })
+
+  it('đổi sang bản không hiệu ứng ⇒ tháo reverb/lowpass, master nối thẳng loa', () => {
+    const h = harness(undefined, 'ballad')
+    h.engine.start()
+    const lowpass = h.ctx.filters.find((f) => f.type === 'lowpass')
+    h.engine.setStyle('chill')
+    expect(h.engine.isPlaying()).toBe(true)
+    expect(lowpass?.disconnected).toBe(true)
+    expect(h.ctx.gains[0]?.connected).toEqual([h.ctx.destination])
+
+    // Quay lại ballad ⇒ dựng graph mới (impulse/convolver mới).
+    h.engine.setStyle('ballad')
+    expect(h.ctx.convolvers).toHaveLength(2)
+    const newLowpass = h.ctx.filters.filter((f) => f.type === 'lowpass').at(-1)
+    expect(h.ctx.gains[0]?.connected).toContain(newLowpass)
+  })
+
+  it('mọi nốt ballad đều có start + stop (kể cả sóng hài không làm rò node)', () => {
+    const h = harness(undefined, 'ballad')
+    h.engine.start()
+    runSeconds(h, 6)
+    expect(h.ctx.oscillators.length).toBeGreaterThan(5)
+    for (const osc of h.ctx.oscillators) {
+      expect(osc.startedAt).toHaveLength(1)
+      expect(osc.stoppedAt).toHaveLength(1)
+      expect(osc.stoppedAt[0] ?? 0).toBeGreaterThan(osc.startedAt[0] ?? 0)
+      expect(osc.onended).not.toBeNull()
+    }
+    // Bước 0 có đủ 3 bè có mặt tại đó: bass + pad + lead (bell ở bước 32).
+    const atStart = BALLAD_NOTES.filter((n) => n.step === 0)
+    expect(new Set(atStart.map((n) => n.voice))).toEqual(new Set(['bass', 'pad', 'lead']))
+    // Mỗi nốt vẫn đi qua panner riêng rồi vào master như ba bản kia.
+    expect(h.ctx.panners.length).toBe(h.ctx.oscillators.length)
+    expect(h.ctx.panners[0]?.connected[0]).toBe(h.ctx.gains[0])
   })
 })
 

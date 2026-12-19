@@ -22,6 +22,12 @@
  * bỏ snare/hat, thiếu `createStereoPanner` thì phát mono — nhạc vẫn chạy, chỉ
  * mất phần phụ. Không bao giờ để thiếu API làm sập trang chủ.
  *
+ * ── Hiệu ứng toàn bản (bản Ballad) ────────────────────────────────────────
+ * Track có `effects` thì engine dựng graph: lọc thông thấp trên đường khô và
+ * reverb (Convolver với impulse nhiễu tắt dần sinh sẵn) ở đường ướt. Track
+ * KHÔNG có `effects` (Chill/Lo-fi/Valse) giữ graph cũ: master nối thẳng ra
+ * loa. Thiếu `createConvolver`/`createBuffer` ⇒ bỏ đường ướt, vẫn phát khô.
+ *
  * ── Không rò rỉ node ─────────────────────────────────────────────────────
  * Mỗi nốt/hit là node riêng, tự `stop()` và `disconnect()` trong `onended`.
  * Không có node nào sống mãi ngoài master gain.
@@ -29,11 +35,13 @@
 
 import { midiToHz, type ScoreNote } from './score'
 import {
+  DEFAULT_MUSIC_STYLE,
   trackFor,
   type DrumHit,
   type DrumVoice,
   type MusicStyle,
   type MusicTrack,
+  type ReverbSettings,
   type VoiceTimbre,
 } from './track'
 
@@ -164,6 +172,71 @@ function createDrumFilter(
   }
 }
 
+/** Lọc tĩnh (lowpass/highpass) cho graph hiệu ứng; thiếu API ⇒ `null`. */
+function createStaticFilter(
+  context: AudioContext,
+  type: BiquadFilterType,
+  hz: number,
+): BiquadFilterNode | null {
+  if (typeof context.createBiquadFilter !== 'function') return null
+  try {
+    const filter = context.createBiquadFilter()
+    filter.type = type
+    filter.frequency.value = hz
+    return filter
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Impulse cho reverb: nhiễu trắng stereo tắt dần theo hàm mũ. Sinh bằng toán
+ * (0 KB asset) và chỉ một lần cho mỗi lần dựng graph.
+ */
+function createImpulseBuffer(context: AudioContext, reverb: ReverbSettings): AudioBuffer | null {
+  if (typeof context.createBuffer !== 'function') return null
+  try {
+    const frames = Math.max(1, Math.floor(context.sampleRate * reverb.seconds))
+    const buffer = context.createBuffer(2, frames, context.sampleRate)
+    for (let channel = 0; channel < 2; channel += 1) {
+      const samples = buffer.getChannelData(channel)
+      for (let i = 0; i < frames; i += 1) {
+        const fade = (1 - i / frames) ** reverb.decay
+        samples[i] = (Math.random() * 2 - 1) * fade
+      }
+    }
+    return buffer
+  } catch {
+    return null
+  }
+}
+
+/** Convolver tuỳ chọn — thiếu/không gán được buffer ⇒ `null` (bỏ đường ướt). */
+function createConvolver(
+  context: AudioContext,
+  buffer: AudioBuffer,
+): ConvolverNode | null {
+  if (typeof context.createConvolver !== 'function') return null
+  try {
+    const convolver = context.createConvolver()
+    convolver.buffer = buffer
+    return convolver
+  } catch {
+    return null
+  }
+}
+
+/** Khoá nhận diện graph hiệu ứng để không dựng lại mỗi lần start(). */
+function effectsKey(track: MusicTrack): string {
+  const effects = track.effects
+  if (effects === undefined) return ''
+  const r = effects.reverb
+  return [
+    effects.toneHz ?? '',
+    r === undefined ? '' : `${r.seconds}:${r.decay}:${r.wet}:${r.highpassHz}`,
+  ].join('|')
+}
+
 export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine {
   const createContext = options.createContext ?? defaultCreateContext
   const startInterval =
@@ -181,8 +254,12 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
   let nextStepAt = 0
   let step = 0
   let playing = false
-  let style: MusicStyle = options.style ?? 'chill'
+  let style: MusicStyle = options.style ?? DEFAULT_MUSIC_STYLE
   let track: MusicTrack = trackFor(style)
+  /** Graph hiệu ứng đang dựng (khoá theo `effectsKey`), kèm node để dọn. */
+  let graphKey: string | null = null
+  let fxNodes: AudioNode[] = []
+  let impulseBuffer: AudioBuffer | null = null
 
   /** Nhiễu dùng chung; tạo lười ở hit đầu tiên để trang không cấp phát sớm. */
   const noiseFor = (): AudioBuffer | null => {
@@ -198,6 +275,20 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
     const envelope = context.createGain()
 
     oscillator.type = timbre.wave
+    // Sóng hài tuỳ chọn: piano/EP mềm thay cho triangle/sine khô. Thiếu
+    // createPeriodicWave hoặc lỗi ⇒ giữ dạng sóng gốc, không làm hỏng nốt.
+    if (timbre.partials !== undefined && typeof context.createPeriodicWave === 'function') {
+      try {
+        const real = new Float32Array(timbre.partials.length + 1)
+        const imag = new Float32Array(timbre.partials.length + 1)
+        for (let i = 0; i < timbre.partials.length; i += 1) {
+          imag[i + 1] = timbre.partials[i] ?? 0
+        }
+        oscillator.setPeriodicWave(context.createPeriodicWave(real, imag))
+      } catch {
+        oscillator.type = timbre.wave
+      }
+    }
     oscillator.frequency.setValueAtTime(midiToHz(note.midi), at)
 
     const duration = note.steps * track.stepSeconds
@@ -314,6 +405,67 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
     playing = false
   }
 
+  /**
+   * Dựng lại đường ra master theo `track.effects`: khô (master → [lowpass] →
+   * loa) + ướt (master → [highpass] → convolver → wet gain → loa). Track không
+   * khai báo effects ⇒ master nối thẳng ra loa như cũ. Gọi mỗi lần `start()`
+   * nhưng chỉ làm việc khi khoá graph đổi (đổi kiểu nhạc).
+   */
+  const ensureGraph = (): void => {
+    if (context === null || master === null) return
+    const key = effectsKey(track)
+    if (graphKey === key) return
+
+    const ctx = context
+    const out = master
+    try {
+      out.disconnect()
+    } catch {
+      // Chưa nối gì là vô hại.
+    }
+    for (const node of fxNodes) {
+      try {
+        node.disconnect()
+      } catch {
+        // Node đã bị dọn.
+      }
+    }
+    fxNodes = []
+    graphKey = key
+
+    const effects = track.effects
+    let dryTail: AudioNode = out
+    if (effects?.toneHz !== undefined) {
+      const tone = createStaticFilter(ctx, 'lowpass', effects.toneHz)
+      if (tone !== null) {
+        out.connect(tone)
+        dryTail = tone
+        fxNodes.push(tone)
+      }
+    }
+    dryTail.connect(ctx.destination)
+
+    const reverb = effects?.reverb
+    if (reverb === undefined || reverb.wet <= 0) return
+    impulseBuffer ??= createImpulseBuffer(ctx, reverb)
+    if (impulseBuffer === null) return
+    const convolver = createConvolver(ctx, impulseBuffer)
+    if (convolver === null) return
+    const wet = ctx.createGain()
+    wet.gain.value = reverb.wet
+    const send = createStaticFilter(ctx, 'highpass', reverb.highpassHz)
+    if (send === null) {
+      out.connect(convolver)
+    } else {
+      out.connect(send)
+      send.connect(convolver)
+      fxNodes.push(send)
+    }
+    convolver.connect(wet)
+    wet.connect(ctx.destination)
+    fxNodes.push(convolver, wet)
+  }
+
   const start = (): boolean => {
     if (playing) return true
 
@@ -322,7 +474,13 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
       if (context === null) return false
       master = context.createGain()
       master.gain.value = SILENCE
-      master.connect(context.destination)
+      noiseBuffer = null
+      impulseBuffer = null
+      graphKey = null
+      fxNodes = []
+      ensureGraph()
+    } else {
+      ensureGraph()
     }
 
     const ctx = context
@@ -385,6 +543,16 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
     context = null
     master = null
     noiseBuffer = null
+    impulseBuffer = null
+    for (const node of fxNodes) {
+      try {
+        node.disconnect()
+      } catch {
+        // Node đã bị dọn cùng context.
+      }
+    }
+    fxNodes = []
+    graphKey = null
     if (ctx === null) return
     try {
       ignoreRejection(ctx.close() as Promise<void> | undefined)

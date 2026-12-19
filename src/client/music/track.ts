@@ -3,9 +3,9 @@
  *
  * ── Vì sao tách khỏi `engine.ts` ───────────────────────────────────────────
  * Engine chỉ nên biết *cách phát* (oscillator, envelope, trống, scheduler).
- * *Phát bản nào* là dữ liệu: `score.ts` (Chill), `lofi.ts` (Lo-fi) và
- * `valse.ts` (Valse). Tách ra để thêm bản mới chỉ là thêm một file dữ liệu +
- * một dòng trong `TRACKS`, không đụng vào code phát tiếng.
+ * *Phát bản nào* là dữ liệu: `ballad.ts` (Ballad), `score.ts` (Chill), `lofi.ts`
+ * (Lo-fi) và `valse.ts` (Valse). Tách ra để thêm bản mới chỉ là thêm một file
+ * dữ liệu + một dòng trong `TRACKS`, không đụng vào code phát tiếng.
  *
  * ── Vì sao timbre nằm ở đây, không ở engine ────────────────────────────────
  * `TRACKS` cần `VOICE_TIMBRE` lúc dựng module; nếu để trong `engine.ts` thì
@@ -21,6 +21,15 @@ import {
   type ScoreNote,
   type ScoreVoice,
 } from './score'
+import {
+  BALLAD_DRUMS,
+  BALLAD_EFFECTS,
+  BALLAD_NOTES,
+  BALLAD_PHRASE_STEPS,
+  BALLAD_STEP_SECONDS,
+  BALLAD_SWING_SECONDS,
+  BALLAD_TIMBRE,
+} from './ballad'
 import {
   LOFI_DRUMS,
   LOFI_NOTES,
@@ -59,6 +68,33 @@ export interface VoiceTimbre {
   readonly shape: 'pluck' | 'sustain'
   /** Độ dài đoạn nhả cuối nốt (chỉ dùng cho `sustain`), giây. */
   readonly release: number
+  /**
+   * Biên độ các hài bậc 1, 2, 3… (tuỳ chọn). Có ⇒ engine dựng `PeriodicWave`
+   * để tiếng giàu hài như piano/EP; thiếu `createPeriodicWave` thì rơi về `wave`.
+   */
+  readonly partials?: readonly number[]
+}
+
+/** Cấu hình reverb của một bản nhạc. */
+export interface ReverbSettings {
+  /** Độ dài impulse, giây. */
+  readonly seconds: number
+  /** Hệ số tắt dần của impulse (càng lớn tắt càng nhanh). */
+  readonly decay: number
+  /** Mức gửi ướt (0..1). */
+  readonly wet: number
+  /** Lọc thông cao trước convolver để bass không bị đục. */
+  readonly highpassHz: number
+}
+
+/**
+ * Hiệu ứng toàn bản. Bản không khai báo ⇒ graph giữ nguyên như cũ (master nối
+ * thẳng ra loa), ba bản cũ không đổi tiếng.
+ */
+export interface TrackEffects {
+  /** Lọc thông thấp trên đường khô (Hz). */
+  readonly toneHz?: number
+  readonly reverb?: ReverbSettings
 }
 
 /**
@@ -95,6 +131,8 @@ export interface MusicTrack {
   readonly timbre: Record<ScoreVoice, VoiceTimbre>
   readonly notes: readonly ScoreNote[]
   readonly drums: readonly DrumHit[]
+  /** Hiệu ứng toàn bản (reverb/lọc). Bỏ trống = phát khô như ba bản cũ. */
+  readonly effects?: TrackEffects
   /** Nốt bắt đầu tại `step`; bước ngoài vòng ⇒ mảng rỗng (không undefined). */
   readonly notesAtStep: (step: number) => readonly ScoreNote[]
   readonly drumsAtStep: (step: number) => readonly DrumHit[]
@@ -120,6 +158,8 @@ function buildTrack(input: {
   swingSeconds: number
   notes: readonly ScoreNote[]
   drums: readonly DrumHit[]
+  timbre?: Record<ScoreVoice, VoiceTimbre>
+  effects?: TrackEffects
 }): MusicTrack {
   const notesByStep = groupByStep(input.notes)
   const drumsByStep = groupByStep(input.drums)
@@ -128,15 +168,26 @@ function buildTrack(input: {
     stepSeconds: input.stepSeconds,
     phraseSteps: input.phraseSteps,
     swingSeconds: input.swingSeconds,
-    timbre: VOICE_TIMBRE,
+    timbre: input.timbre ?? VOICE_TIMBRE,
     notes: input.notes,
     drums: input.drums,
+    ...(input.effects === undefined ? {} : { effects: input.effects }),
     notesAtStep: (step) => notesByStep.get(step) ?? [],
     drumsAtStep: (step) => drumsByStep.get(step) ?? [],
   }
 }
 
 export const TRACKS: Record<MusicStyle, MusicTrack> = {
+  ballad: buildTrack({
+    style: 'ballad',
+    stepSeconds: BALLAD_STEP_SECONDS,
+    phraseSteps: BALLAD_PHRASE_STEPS,
+    swingSeconds: BALLAD_SWING_SECONDS,
+    notes: BALLAD_NOTES,
+    drums: BALLAD_DRUMS,
+    timbre: BALLAD_TIMBRE,
+    effects: BALLAD_EFFECTS,
+  }),
   chill: buildTrack({
     style: 'chill',
     stepSeconds: STEP_SECONDS,

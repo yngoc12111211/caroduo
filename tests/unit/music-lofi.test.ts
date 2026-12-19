@@ -154,10 +154,10 @@ describe('lo-fi — dữ liệu bản nhạc', () => {
 })
 
 describe('TRACKS — danh mục bản nhạc', () => {
-  it('có đúng các kiểu đã khai báo, mặc định là Chill', () => {
+  it('có đúng các kiểu đã khai báo, mặc định là Ballad', () => {
     expect(Object.keys(TRACKS).sort()).toEqual([...MUSIC_STYLES].sort())
-    expect(DEFAULT_MUSIC_STYLE).toBe('chill')
-    expect(trackFor(DEFAULT_MUSIC_STYLE).style).toBe('chill')
+    expect(DEFAULT_MUSIC_STYLE).toBe('ballad')
+    expect(trackFor(DEFAULT_MUSIC_STYLE).style).toBe('ballad')
   })
 
   it('Lo-fi được nối thật vào TRACKS (đúng nốt + trống + tempo)', () => {
@@ -195,12 +195,15 @@ describe('TRACKS — danh mục bản nhạc', () => {
   })
 
   it('nhãn + vòng chọn kiểu + đọc giá trị rác', () => {
+    expect(styleLabel('ballad')).toBe('Ballad')
     expect(styleLabel('chill')).toBe('Chill')
     expect(styleLabel('lofi')).toBe('Lo-fi')
     expect(styleLabel('valse')).toBe('Valse')
+    expect(nextStyle('ballad')).toBe('chill')
     expect(nextStyle('chill')).toBe('lofi')
     expect(nextStyle('lofi')).toBe('valse')
-    expect(nextStyle('valse')).toBe('chill')
+    expect(nextStyle('valse')).toBe('ballad')
+    expect(isMusicStyle('ballad')).toBe(true)
     expect(isMusicStyle('lofi')).toBe(true)
     expect(isMusicStyle('chill')).toBe(true)
     expect(isMusicStyle('valse')).toBe(true)
