@@ -109,6 +109,39 @@ export async function findGamePlayers(
 }
 
 /**
+ * Ghế của ván đang chơi, tra theo `gameId` — một SELECT cho chat nhanh (WS).
+ *
+ * ── Vì sao không dùng `findGamePlayers(roomId)` ────────────────────────────
+ * Gateway đã có `gameIds.get(code)` (gameId) sau mỗi `join`/`matched`/`move`;
+ * tra thẳng theo khoá chính rẻ hơn nhiều so với `buildRoomView` (replay cả
+ * `move_log`) cho từng câu chat. Kèm `is_ai` để từ chối chat trong ván AI:
+ * không có người ở đầu bên kia.
+ * Chỉ trả ván `status = 'playing'` — ván đã xong ⇒ `null` (caller báo GAME_OVER).
+ */
+export async function findGameSeatsForChat(
+  db: Db,
+  gameId: string,
+): Promise<{
+  readonly black: string | null
+  readonly white: string | null
+  readonly isAi: boolean
+} | null> {
+  const { rows } = await db.query<{
+    black_player: string | null
+    white_player: string | null
+    is_ai: boolean
+  }>(
+    `SELECT black_player, white_player, is_ai FROM games
+      WHERE id = $1 AND status = 'playing'`,
+    [gameId],
+  )
+  const row = rows[0]
+  return row === undefined
+    ? null
+    : { black: row.black_player, white: row.white_player, isAi: row.is_ai }
+}
+
+/**
  * 2 slot của ván kết thúc gần nhất — F-18 AC2: chỉ participant mới thấy nút
  * "Đấu lại".
  *

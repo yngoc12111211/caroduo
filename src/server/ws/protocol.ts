@@ -6,6 +6,7 @@
  * Client gửi `move {col,row,expectedMoveCount}` TỌA ĐỘ 0-based (4-2 D2).
  */
 
+import { isQuickChatId } from '../../shared/quick-chat'
 import type { MoveErrorCode } from '../repo/moves'
 import type { WireRoomView } from './wire-view'
 
@@ -32,6 +33,11 @@ export type ClientMessage =
     }
   | { readonly type: 'claim_win' }
   | { readonly type: 'resign' }
+  /**
+   * Chat nhanh — chỉ `id` thuộc `QUICK_CHAT_MESSAGES` (shared/quick-chat.ts).
+   * KHÔNG có ô chữ tự do: server không bao giờ nhận/ chuyển tiếp văn bản.
+   */
+  | { readonly type: 'chat'; readonly id: string }
 
 export type ServerMessage =
   | { readonly type: 'pong'; readonly ts: number }
@@ -59,6 +65,16 @@ export type ServerMessage =
   | { readonly type: 'match_cancelled' }
   | { readonly type: 'ai_thinking' }
   | { readonly type: 'peer_disconnected'; readonly graceMs: number }
+  /**
+   * Chat nhanh đã được server xác nhận người gửi là người chơi trong ván.
+   * Chỉ `id` dựng sẵn + MÀU quân — không playerId, không roomId.
+   */
+  | {
+      readonly type: 'chat'
+      readonly code: string
+      readonly id: string
+      readonly player: 'black' | 'white'
+    }
   | {
       readonly type: 'error'
       readonly code: ErrorCode
@@ -74,6 +90,7 @@ export type ErrorCode =
   | 'NOT_AUTHENTICATED'
   | 'MOVE_RATE_LIMITED'
   | 'ROOM_RATE_LIMITED'
+  | 'CHAT_RATE_LIMITED'
   /**
    * Người chơi đã bấm "Xóa dữ liệu của tôi" nhưng vẫn dùng cookie cũ. Client
    * phải tải lại trang để middleware cấp mã mới; không có dữ liệu nào được ghi.
@@ -114,6 +131,13 @@ export function parseClientMessage(raw: string): ParseResult {
   if (type === 'match_cancel') return { ok: true, message: { type: 'match_cancel' } }
   if (type === 'claim_win') return { ok: true, message: { type: 'claim_win' } }
   if (type === 'resign') return { ok: true, message: { type: 'resign' } }
+  if (type === 'chat') {
+    const id = (parsed as { id?: unknown }).id
+    if (!isQuickChatId(id)) {
+      return { ok: false, code: 'INVALID_MESSAGE', message: 'Câu chat không có trong danh sách.' }
+    }
+    return { ok: true, message: { type: 'chat', id } }
+  }
   if (type === 'play_ai' || type === 'match') {
     const obj = parsed as { ruleSet?: unknown; boardSize?: unknown }
     if (

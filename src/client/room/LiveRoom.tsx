@@ -33,7 +33,10 @@ import {
   connectionReducer,
   createConnectionState,
 } from './reconnect'
+import { SfxToggle } from '../music/SfxToggle'
+import { playSfx, RESULT_SFX_DELAY_MS, stopSfx } from '../music/sfx-player'
 import { takeQuickPlaySocket } from './quick-play'
+import { QuickChat, type IncomingChat } from './QuickChat'
 import { ResignButton } from './ResignButton'
 import { tapButton } from '../ui/tap'
 /**
@@ -46,14 +49,18 @@ type WireMessage =
       readonly view: { readonly kind: string; readonly state?: GameState; readonly isAi?: boolean }
     }
   | { readonly type: 'move' }
-  | { readonly type: 'game_over' }
+  | { readonly type: 'game_over'; readonly winner?: 'black' | 'white' | 'draw' }
   | { readonly type: 'match_timeout' }
   | { readonly type: 'matched' }
   | { readonly type: 'ai_thinking' }
   | { readonly type: 'peer_disconnected'; readonly graceMs: number }
+  | { readonly type: 'chat'; readonly code: string; readonly id: string; readonly player: 'black' | 'white' }
   | { readonly type: 'peer_joined' | 'peer_left'; readonly count: number }
   | { readonly type: 'error'; readonly code: string; readonly reason?: string }
   | { readonly type: 'pong' }
+
+/** Bong bóng chat nhanh tự tắt sau 6 giây — đủ đọc, không che bàn lâu. */
+const CHAT_BUBBLE_MS = 6_000
 
 export interface LiveRoomProps {
   readonly code: string
@@ -122,7 +129,11 @@ export function LiveRoom({
   /** 5-2: đối thủ đang rớt — chờ hết grace mới cho "Nhận thắng". */
   const [peerGone, setPeerGone] = useState(false)
   const [claimable, setClaimable] = useState(false)
+  const [incomingChat, setIncomingChat] = useState<IncomingChat | null>(null)
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Bong bóng chat tự tắt — hủy khi có câu mới / unmount. */
+  const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const chatSeqRef = useRef(0)
   const socketRef = useRef<WebSocket | null>(null)
   /**
    * Đã nhận `game_over` — chốt một lần, không reload lặp.
@@ -144,11 +155,16 @@ export function LiveRoom({
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Hàm mở socket mới, gán bởi effect; `null` trước mount / sau unmount. */
   const connectRef = useRef<(() => void) | null>(null)
+  /** Timer chuyển màn kết quả sau khi phát tiếng thắng/thua — hủy khi unmount. */
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // expectedMoveCount lấy TỪ SERVER (state.moves.length), không đếm local.
   const expectedRef = useRef(initialState.moves.length)
   // Chỉ đọc lúc mount — cờ thay đổi sau đó không được mở lại socket quick-play.
   const reuseQuickPlaySocketRef = useRef(reuseQuickPlaySocket)
   const myColor = playerColor
+  /** Cho handler WS đọc màu hiện tại mà không phải đưa `myColor` vào deps effect. */
+  const myColorRef = useRef(myColor)
+  myColorRef.current = myColor
   const connected = connection.phase === 'online'
 
   useEffect(() => {
@@ -185,8 +201,11 @@ export function LiveRoom({
      * (bàn cuối + ô thắng + "Đấu lại"). Không tự dựng ở client: `core/` không
      * được import ở đây (I1), và kết quả thật phải đọc từ `games.status` trong
      * DB chứ không suy từ bàn (ván thắng do đối thủ rớt chỉ có vài nước).
+     * `delayMs` > 0: chờ hiệu ứng thắng/thua kêu xong mới tải lại. Trong lúc
+     * chờ, `finishedRef` đã bật ⇒ bàn khoá ngay (không nhận thêm nước) và
+     * banner "đang mở kết quả" hiện thay vì màn hình đứng im.
      */
-    const reloadForResult = () => {
+    const reloadForResult = (delayMs = 0): void => {
       if (finishedRef.current) return
       finishedRef.current = true
       setPeerGone(false)
@@ -195,6 +214,13 @@ export function LiveRoom({
       if (graceTimerRef.current !== null) {
         clearTimeout(graceTimerRef.current)
         graceTimerRef.current = null
+      }
+      if (delayMs > 0) {
+        reloadTimerRef.current = setTimeout(() => {
+          reloadTimerRef.current = null
+          if (!disposed) window.location.reload()
+        }, delayMs)
+        return
       }
       window.location.reload()
     }
@@ -254,6 +280,10 @@ export function LiveRoom({
           const fresh = message.view.state
           if (message.view.isAi !== undefined) setIsAi(message.view.isAi)
           if (fresh !== undefined) {
+            // Có nước mới so với state đang hiển thị ⇒ tiếng đặt quân. Cập nhật
+            // mốc NGAY để snapshot lặp lại cùng độ dài không kêu lần hai.
+            if (fresh.moves.length > expectedRef.current) playSfx('place')
+            expectedRef.current = fresh.moves.length
             dispatch({ type: 'reset', serverState: fresh })
             dispatchConnection({ type: 'snapshot', moves: fresh.moves.length })
             // Nước quyết định: server đã ghi xong, snapshot về với status kết
@@ -277,7 +307,30 @@ export function LiveRoom({
           setPeerGone(false)
           setClaimable(false)
           // Kết quả (thắng 5 quân / hòa / đối thủ rớt) chỉ được render ở SSR.
+          // Người chơi nhận tiếng thắng/thua TRƯỚC khi trang tải lại; đối thủ
+          // bỏ (disconnect) vẫn tính là thắng như DB ghi. Hòa/khán giả ⇒ im.
+          const color = myColorRef.current
+          if (color !== null && (message.winner === 'black' || message.winner === 'white')) {
+            playSfx(message.winner === color ? 'win' : 'lose')
+            reloadForResult(RESULT_SFX_DELAY_MS)
+            return
+          }
           reloadForResult()
+          return
+        }
+        if (message.type === 'chat') {
+          // Chỉ chấp nhận id có trong danh mục dựng sẵn — server đã kiểm, nhưng
+          // client cũng không hiển thị chuỗi lạ nào từ mạng.
+          // Tiếng chuông chỉ khi câu đó do đối thủ gửi (không tự kêu với câu mình).
+          if (message.player !== myColorRef.current) playSfx('chat')
+          chatSeqRef.current += 1
+          const seq = chatSeqRef.current
+          setIncomingChat({ id: message.id, player: message.player, seq })
+          if (chatTimerRef.current !== null) clearTimeout(chatTimerRef.current)
+          chatTimerRef.current = setTimeout(() => {
+            chatTimerRef.current = null
+            setIncomingChat((current) => (current?.seq === seq ? null : current))
+          }, CHAT_BUBBLE_MS)
           return
         }
         if (message.type === 'peer_disconnected') {
@@ -357,6 +410,16 @@ export function LiveRoom({
         clearTimeout(graceTimerRef.current)
         graceTimerRef.current = null
       }
+      if (chatTimerRef.current !== null) {
+        clearTimeout(chatTimerRef.current)
+        chatTimerRef.current = null
+      }
+      if (reloadTimerRef.current !== null) {
+        clearTimeout(reloadTimerRef.current)
+        reloadTimerRef.current = null
+      }
+      // Nhả AudioContext hiệu ứng khi rời phòng (không giữ node sau unmount).
+      stopSfx()
       const socket = socketRef.current
       socketRef.current = null
       if (socket !== null) {
@@ -430,6 +493,12 @@ export function LiveRoom({
     socket.send(JSON.stringify({ type: 'resign' }))
   }, [])
 
+  const sendChat = useCallback((id: string) => {
+    const socket = socketRef.current
+    if (socket === null || socket.readyState !== WebSocket.OPEN) return
+    socket.send(JSON.stringify({ type: 'chat', id }))
+  }, [])
+
   const announcement = useMemo(() => {
     if (finished) return 'Ván đã kết thúc, đang mở kết quả…'
     if (state.notice !== '') return state.notice
@@ -497,8 +566,19 @@ export function LiveRoom({
           {peerCount} người trong phòng
         </div>
       ) : null}
+      {!isAi ? (
+        <QuickChat
+          myColor={myColor}
+          incoming={incomingChat}
+          onSend={sendChat}
+          disabled={!connected || finished || state.serverState.status !== 'playing'}
+        />
+      ) : null}
       {myColor !== null && !finished && state.serverState.status === 'playing' ? (
-        <ResignButton onResign={resign} disabled={!connected} />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <ResignButton onResign={resign} disabled={!connected} />
+          <SfxToggle />
+        </div>
       ) : null}
       <Board
         state={state.serverState}

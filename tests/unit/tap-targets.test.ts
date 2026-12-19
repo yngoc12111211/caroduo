@@ -66,6 +66,8 @@ describe('NFR-A2 — các trang đã nối vào nguồn chung', () => {
     ['src/client/player/DisplayNameForm.tsx', /\.\.\.tapButton/],
     ['src/client/room/QuickPlay.tsx', /\.\.\.tapButton/],
     ['src/client/room/LiveRoom.tsx', /\.\.\.tapButton/],
+    ['src/client/room/QuickChat.tsx', /\.\.\.tapButton/],
+    ['src/client/music/SfxToggle.tsx', /\.\.\.tapButton/],
     ['src/client/ads/RewardedHint.tsx', /\.\.\.tapButton/],
   ]
 

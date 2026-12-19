@@ -11,10 +11,13 @@ import { describe, it, expect } from 'vitest'
 import {
   MUSIC_PREFERENCE_KEY,
   MUSIC_STYLE_KEY,
+  SFX_PREFERENCE_KEY,
   readMusicPreference,
   readMusicStyle,
+  readSfxPreference,
   writeMusicPreference,
   writeMusicStyle,
+  writeSfxPreference,
   type PreferenceStorage,
 } from '../../src/client/music/preference'
 
@@ -74,6 +77,46 @@ describe('music preference', () => {
   it('khoá không phải credential: không chứa pid/player/cookie', () => {
     expect(MUSIC_PREFERENCE_KEY).toBe('caroduo_music')
     expect(MUSIC_PREFERENCE_KEY).not.toMatch(/pid|player|cookie|token/i)
+  })
+})
+
+describe('sfx preference — hiệu ứng mặc định BẬT, tách khỏi nhạc nền', () => {
+  it('chưa có lựa chọn ⇒ bật (kể cả không có storage)', () => {
+    expect(readSfxPreference(memoryStorage())).toBe(true)
+    expect(readSfxPreference(null)).toBe(true)
+  })
+
+  it('chỉ đúng "off" mới tắt; giá trị lạ vẫn bật', () => {
+    expect(readSfxPreference(memoryStorage({ [SFX_PREFERENCE_KEY]: 'off' }))).toBe(false)
+    expect(readSfxPreference(memoryStorage({ [SFX_PREFERENCE_KEY]: 'on' }))).toBe(true)
+    expect(readSfxPreference(memoryStorage({ [SFX_PREFERENCE_KEY]: 'maybe' }))).toBe(true)
+  })
+
+  it('ghi rồi đọc lại đúng; storage hỏng không throw', () => {
+    const store = memoryStorage()
+    writeSfxPreference(false, store)
+    expect(store.data.get(SFX_PREFERENCE_KEY)).toBe('off')
+    expect(readSfxPreference(store)).toBe(false)
+    writeSfxPreference(true, store)
+    expect(readSfxPreference(store)).toBe(true)
+
+    const hostile: PreferenceStorage = {
+      getItem: () => {
+        throw new Error('SecurityError')
+      },
+      setItem: () => {
+        throw new Error('QuotaExceededError')
+      },
+    }
+    expect(readSfxPreference(hostile)).toBe(true)
+    expect(() => writeSfxPreference(false, hostile)).not.toThrow()
+    expect(() => writeSfxPreference(false, null)).not.toThrow()
+  })
+
+  it('khoá riêng, không phải credential', () => {
+    expect(SFX_PREFERENCE_KEY).toBe('caroduo_sfx')
+    expect(SFX_PREFERENCE_KEY).not.toBe(MUSIC_PREFERENCE_KEY)
+    expect(SFX_PREFERENCE_KEY).not.toMatch(/pid|player|cookie|token/i)
   })
 })
 

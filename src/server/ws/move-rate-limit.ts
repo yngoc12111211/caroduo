@@ -29,9 +29,15 @@ export const MAX_TRACKED_MOVE_KEYS = 10_000
 export class MoveRateLimiter {
   private readonly hits = new Map<string, number[]>()
 
+  /**
+   * `limit` tuỳ chọn (thêm 2026-12-20): chat nhanh dùng CÙNG thuật toán cửa sổ
+   * trượt nhưng ngưỡng thấp hơn nước đi. Mặc định giữ nguyên `MOVE_LIMIT` để
+   * caller cũ không đổi hành vi.
+   */
   constructor(
     private readonly windowMs: number = MOVE_WINDOW_MS,
     private readonly maxTracked: number = MAX_TRACKED_MOVE_KEYS,
+    private readonly limit: number = MOVE_LIMIT,
   ) {}
 
   /**
@@ -40,7 +46,7 @@ export class MoveRateLimiter {
   check(playerId: string, now = Date.now()): boolean {
     const cutoff = now - this.windowMs
     const previous = (this.hits.get(playerId) ?? []).filter((ts) => ts > cutoff)
-    if (previous.length >= MOVE_LIMIT) {
+    if (previous.length >= this.limit) {
       this.hits.set(playerId, previous)
       return false
     }
@@ -70,6 +76,6 @@ export class MoveRateLimiter {
   remaining(playerId: string, now = Date.now()): number {
     const cutoff = now - this.windowMs
     const count = (this.hits.get(playerId) ?? []).filter((ts) => ts > cutoff).length
-    return Math.max(0, MOVE_LIMIT - count)
+    return Math.max(0, this.limit - count)
   }
 }

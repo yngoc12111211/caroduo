@@ -21,6 +21,17 @@ export const MUSIC_PREFERENCE_KEY = 'caroduo_music'
  */
 export const MUSIC_STYLE_KEY = 'caroduo_music_style'
 
+/**
+ * Hiệu ứng âm thanh (đặt quân / chat / thắng thua) — khoá RIÊNG với nhạc nền.
+ *
+ * ── Vì sao tách khỏi `caroduo_music` ───────────────────────────────────────
+ * Nhạc nền mặc định TẮT (người ngồi nơi công cộng không bị bất ngờ); hiệu ứng
+ * ngắn, gắn với thao tác của chính người chơi nên mặc định BẬT như mọi game
+ * cờ. Người muốn im hoàn toàn có thể tắt riêng phần này mà không mất lựa
+ * chọn nhạc (và ngược lại).
+ */
+export const SFX_PREFERENCE_KEY = 'caroduo_sfx'
+
 export type MusicPreference = 'on' | 'off'
 
 export interface PreferenceStorage {
@@ -58,6 +69,34 @@ export function writeMusicPreference(
     storage.setItem(MUSIC_PREFERENCE_KEY, value)
   } catch {
     // Hết quota / chế độ riêng tư ⇒ chỉ là không nhớ được lựa chọn.
+  }
+}
+
+/**
+ * Hiệu ứng âm thanh bật/tắt — mặc định BẬT; chỉ 'off' mới tắt.
+ * Không có storage (SSR / chế độ riêng tư) ⇒ mặc định để logic gọi tự bỏ qua
+ * khi không có Web Audio.
+ */
+export function readSfxPreference(
+  storage: PreferenceStorage | null = defaultStorage(),
+): boolean {
+  if (storage === null) return true
+  try {
+    return storage.getItem(SFX_PREFERENCE_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+export function writeSfxPreference(
+  enabled: boolean,
+  storage: PreferenceStorage | null = defaultStorage(),
+): void {
+  if (storage === null) return
+  try {
+    storage.setItem(SFX_PREFERENCE_KEY, enabled ? 'on' : 'off')
+  } catch {
+    // Như trên: không nhớ được lựa chọn không phải lỗi của người chơi.
   }
 }
 

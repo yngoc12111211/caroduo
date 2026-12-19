@@ -83,6 +83,7 @@ export function noticeFor(code: string, reason?: string): string {
   if (code === 'GAME_OVER' || code === 'game_over') return 'Ván đã kết thúc.'
   if (code === 'CORRUPT_LOG') return 'Dữ liệu ván bị lỗi, tạm thời không ghi được nước.'
   if (code === 'MOVE_RATE_LIMITED') return 'Gửi quá nhiều nước đi. Vui lòng chờ vài giây.'
+  if (code === 'CHAT_RATE_LIMITED') return 'Bạn gửi chat quá nhanh. Chờ vài giây nhé.'
   if (code === 'ROOM_RATE_LIMITED') {
     return 'Bạn đã chơi quá nhiều ván trong 1 giờ. Thử lại sau ít phút.'
   }

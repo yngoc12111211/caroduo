@@ -17,7 +17,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 
 import { getDb } from '../db/pool'
 import type { Db } from '../db/types'
-import { buildRoomView, findGamePlayers, findRoomForCode } from '../repo/room-lookup'
+import { buildRoomView, findGamePlayers, findGameSeatsForChat, findRoomForCode } from '../repo/room-lookup'
 import {
   commitMove,
   findPlayingGameForRoom,
@@ -86,6 +86,17 @@ const DEFAULT_HOST = '0.0.0.0'
  * client lỗi lập trình thì mất kết nối, không kéo sập server.
  */
 const MAX_MESSAGE_BYTES = 64 * 1024
+
+/**
+ * Chat nhanh: 6 câu / 10 giây / playerId.
+ *
+ * ── Vì sao không dùng chung hạn mức nước đi (10 câu / 5 giây) ──────────────
+ * Nước đi là diễn biến ván; chat chỉ là bày tỏ. 10 câu mỗi 5 giây đủ để một
+ * người spam kín màn hình đối thủ (bong bóng chat hiện 6 giây) mà không đi
+ * nước nào. Sáu câu trong 10 giây vẫn thoải mái cho một ván 2–3 phút.
+ */
+export const CHAT_LIMIT = 6
+export const CHAT_WINDOW_MS = 10_000
 
 export interface GatewayDeps {
   readonly db: Db
@@ -231,6 +242,8 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
   const aiTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** F-20 AC3 — 10 move / 5s / playerId, RAM. */
   const moveLimiter = new MoveRateLimiter(deps.moveRateLimitWindowMs)
+  /** Chat nhanh — 6 câu / 10s / playerId, RAM (cùng lớp cửa sổ trượt). */
+  const chatLimiter = new MoveRateLimiter(CHAT_WINDOW_MS, undefined, CHAT_LIMIT)
   const graceMs = deps.disconnectGraceMs ?? DISCONNECT_GRACE_MS
   /** Idle timeout: đóng kết nối không có message > 5 phút (T3). */
   const idleTimeoutMs = deps.idleTimeoutMs ?? 5 * 60 * 1000
@@ -968,6 +981,82 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
           logError('resign failed:', err instanceof Error ? err.message : String(err))
           sendJson(socket, {
             type: 'error', code: 'INVALID_MESSAGE', message: 'Không xin thua được. Thử lại.',
+          })
+        }
+        return
+      }
+
+      if (message.type === 'chat') {
+        const code = registry.findCode(socket)
+        if (code === null) {
+          sendJson(socket, {
+            type: 'error', code: 'NOT_IN_ROOM', message: 'Bạn chưa vào phòng nào.',
+          })
+          return
+        }
+        // Đếm TRƯỚC validate DB: spam câu hợp lệ vào phòng vắng cũng tiêu quota.
+        if (!chatLimiter.check(playerId)) {
+          sendJson(socket, {
+            type: 'error',
+            code: 'CHAT_RATE_LIMITED',
+            message: 'Bạn gửi chat quá nhanh. Chờ vài giây nhé.',
+          })
+          return
+        }
+        let gameId = gameIds.get(code) ?? null
+        try {
+          if (gameId === null) {
+            // `gameIds` bị xoá khi ván kết thúc ⇒ phân biệt "đã xong" với
+            // "chưa bắt đầu" bằng DB, cùng cách nhánh `resign` làm: nói "Ván
+            // này chưa bắt đầu" với người vừa thua là câu sai.
+            const view = await buildRoomView(deps.db, code)
+            if (view.kind === 'playing') {
+              gameId = await findPlayingGameForRoom(deps.db, view.room.id)
+              if (gameId !== null) gameIds.set(code, gameId)
+            }
+            if (gameId === null) {
+              const over = view.kind === 'finished' || view.kind === 'expired'
+              sendJson(socket, over
+                ? { type: 'error', code: 'GAME_OVER', message: 'Ván đã kết thúc.' }
+                : { type: 'error', code: 'GAME_NOT_STARTED', message: 'Ván này chưa bắt đầu.' })
+              return
+            }
+          }
+          const seats = await findGameSeatsForChat(deps.db, gameId)
+          if (seats === null) {
+            sendJson(socket, {
+              type: 'error', code: 'GAME_OVER', message: 'Ván đã kết thúc.',
+            })
+            return
+          }
+          if (seats.isAi) {
+            // Không có người ở đầu bên kia — UI đã ẩn nút chat trong ván AI.
+            sendJson(socket, {
+              type: 'error', code: 'INVALID_MESSAGE', message: 'Không chat được trong ván với AI.',
+            })
+            return
+          }
+          const color: 'black' | 'white' | null =
+            seats.black === playerId ? 'black' : seats.white === playerId ? 'white' : null
+          if (color === null) {
+            // Khán giả đọc được chat nhưng không gửi được (cùng lý do như xin thua).
+            sendJson(socket, {
+              type: 'error', code: 'NOT_A_PLAYER', message: 'Bạn không phải người chơi trong ván này.',
+            })
+            return
+          }
+          // Đổi phòng trong lúc chờ DB ⇒ câu chat không được rơi sang phòng cũ.
+          if (registry.findCode(socket) !== code) return
+          broadcast(registry.get(code) ?? { players: new Map() }, {
+            type: 'chat',
+            code,
+            id: message.id,
+            player: color,
+          })
+        } catch (err) {
+          logError('chat failed:', err instanceof Error ? err.message : String(err))
+          sendJson(socket, {
+            type: 'error', code: 'INVALID_MESSAGE', message: 'Không gửi được chat. Thử lại.',
           })
         }
         return
