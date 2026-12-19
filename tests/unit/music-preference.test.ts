@@ -126,19 +126,24 @@ describe('music style preference', () => {
     expect(readMusicStyle(null)).toBe('chill')
   })
 
-  it('đọc đúng "lofi"/"chill"; giá trị lạ ⇒ Chill', () => {
+  it('đọc đúng "lofi"/"chill"/"valse"; giá trị lạ ⇒ Chill', () => {
     expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'lofi' }))).toBe('lofi')
     expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'chill' }))).toBe('chill')
+    expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'valse' }))).toBe('valse')
     expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: 'jazz' }))).toBe('chill')
     // Rác JSON hay chuỗi rỗng cũng không được làm engine nhận style lạ.
     expect(readMusicStyle(memoryStorage({ [MUSIC_STYLE_KEY]: '' }))).toBe('chill')
   })
 
-  it('ghi rồi đọc lại đúng kiểu; storage hỏng thì im lặng', () => {
+  it('ghi rồi đọc lại đúng kiểu (kể cả Valse); storage hỏng thì im lặng', () => {
     const store = memoryStorage()
     writeMusicStyle('lofi', store)
     expect(store.data.get(MUSIC_STYLE_KEY)).toBe('lofi')
     expect(readMusicStyle(store)).toBe('lofi')
+
+    writeMusicStyle('valse', store)
+    expect(store.data.get(MUSIC_STYLE_KEY)).toBe('valse')
+    expect(readMusicStyle(store)).toBe('valse')
 
     const hostile: PreferenceStorage = {
       getItem: () => {

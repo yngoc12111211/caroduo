@@ -2,35 +2,44 @@
  * Kiểu nhạc + nhãn hiển thị — phần NHẸ của module nhạc, tách khỏi `track.ts`.
  *
  * ── Vì sao tách file (tối ưu 2026-12-18) ────────────────────────────────────
- * `track.ts` import cả `score.ts` (Chill) lẫn `lofi.ts` (Lo-fi) và DỰNG toàn bộ
- * `TRACKS` ngay lúc nạp module. `MusicToggle` mount trên MỌI trang chỉ cần
- * `styleLabel`/`nextStyle`/`isMusicStyle`/`DEFAULT_MUSIC_STYLE` — nếu import
- * từ `track.ts` thì webpack kéo cả engine + dữ liệu 2 bản nhạc vào layout chunk
- * (~12KB JS) và chạy việc dựng track trên mọi lần mở trang dù nhạc mặc định TẮT.
+ * `track.ts` import cả `score.ts` (Chill), `lofi.ts` (Lo-fi) lẫn `valse.ts`
+ * (Valse) và DỰNG toàn bộ `TRACKS` ngay lúc nạp module. `MusicToggle` mount
+ * trên MỌI trang chỉ cần `styleLabel`/`nextStyle`/`isMusicStyle`/
+ * `DEFAULT_MUSIC_STYLE` — nếu import từ `track.ts` thì webpack kéo cả engine
+ * + dữ liệu các bản nhạc vào layout chunk (~12KB JS) và chạy việc dựng track
+ * trên mọi lần mở trang dù nhạc mặc định TẮT.
  *
- * File này KHÔNG import `score`/`lofi`/`engine`.
+ * File này KHÔNG import `score`/`lofi`/`valse`/`engine`.
  */
 
 /** Kiểu nhạc người chơi chọn. Thêm bản mới ⇒ thêm vào đây + `TRACKS`. */
-export type MusicStyle = 'chill' | 'lofi'
+export type MusicStyle = 'chill' | 'lofi' | 'valse'
 
 /** Thứ tự hiển thị/vòng khi bấm đổi kiểu. */
-export const MUSIC_STYLES: readonly MusicStyle[] = ['chill', 'lofi']
+export const MUSIC_STYLES: readonly MusicStyle[] = ['chill', 'lofi', 'valse']
 
 /** Mặc định là bản cũ — người quay lại không bị đổi tiếng quen tai. */
 export const DEFAULT_MUSIC_STYLE: MusicStyle = 'chill'
 
-/** Nhãn hiển thị. Tên riêng (Chill/Lo-fi) nên KHÔNG dịch. */
-export function styleLabel(style: MusicStyle): string {
-  return style === 'lofi' ? 'Lo-fi' : 'Chill'
+/** Tên riêng (Chill/Lo-fi/Valse) nên KHÔNG dịch. `Record` buộc thêm nhãn khi thêm kiểu. */
+const STYLE_LABELS: Record<MusicStyle, string> = {
+  chill: 'Chill',
+  lofi: 'Lo-fi',
+  valse: 'Valse',
 }
 
-/** Kiểu kế tiếp khi bấm nút "Kiểu nhạc" (vòng tròn 2 bản). */
+/** Nhãn hiển thị của từng kiểu nhạc. */
+export function styleLabel(style: MusicStyle): string {
+  return STYLE_LABELS[style]
+}
+
+/** Kiểu kế tiếp khi bấm nút "Kiểu nhạc" (vòng tròn theo `MUSIC_STYLES`). */
 export function nextStyle(style: MusicStyle): MusicStyle {
-  return style === 'chill' ? 'lofi' : 'chill'
+  const index = MUSIC_STYLES.indexOf(style)
+  return MUSIC_STYLES[(index + 1) % MUSIC_STYLES.length] ?? DEFAULT_MUSIC_STYLE
 }
 
 /** Dùng cho giá trị đọc từ localStorage — rác thì rơi về mặc định. */
 export function isMusicStyle(value: string | null | undefined): value is MusicStyle {
-  return value === 'chill' || value === 'lofi'
+  return value === 'chill' || value === 'lofi' || value === 'valse'
 }

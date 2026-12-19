@@ -3,9 +3,9 @@
  *
  * ── Vì sao tách khỏi `engine.ts` ───────────────────────────────────────────
  * Engine chỉ nên biết *cách phát* (oscillator, envelope, trống, scheduler).
- * *Phát bản nào* là dữ liệu: `score.ts` (Chill) và `lofi.ts` (Lo-fi). Tách ra
- * để thêm bản thứ ba chỉ là thêm một file dữ liệu + một dòng trong `TRACKS`,
- * không đụng vào code phát tiếng.
+ * *Phát bản nào* là dữ liệu: `score.ts` (Chill), `lofi.ts` (Lo-fi) và
+ * `valse.ts` (Valse). Tách ra để thêm bản mới chỉ là thêm một file dữ liệu +
+ * một dòng trong `TRACKS`, không đụng vào code phát tiếng.
  *
  * ── Vì sao timbre nằm ở đây, không ở engine ────────────────────────────────
  * `TRACKS` cần `VOICE_TIMBRE` lúc dựng module; nếu để trong `engine.ts` thì
@@ -28,6 +28,13 @@ import {
   LOFI_STEP_SECONDS,
   LOFI_SWING_SECONDS,
 } from './lofi'
+import {
+  VALSE_DRUMS,
+  VALSE_NOTES,
+  VALSE_PHRASE_STEPS,
+  VALSE_STEP_SECONDS,
+  VALSE_SWING_SECONDS,
+} from './valse'
 
 import type { MusicStyle } from './style'
 
@@ -145,6 +152,14 @@ export const TRACKS: Record<MusicStyle, MusicTrack> = {
     swingSeconds: LOFI_SWING_SECONDS,
     notes: LOFI_NOTES,
     drums: LOFI_DRUMS,
+  }),
+  valse: buildTrack({
+    style: 'valse',
+    stepSeconds: VALSE_STEP_SECONDS,
+    phraseSteps: VALSE_PHRASE_STEPS,
+    swingSeconds: VALSE_SWING_SECONDS,
+    notes: VALSE_NOTES,
+    drums: VALSE_DRUMS,
   }),
 }
 

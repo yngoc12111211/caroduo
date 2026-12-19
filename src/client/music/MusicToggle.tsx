@@ -11,7 +11,7 @@
  * (autoplay policy của trình duyệt, xem `engine.ts`).
  *
  * ── Vì sao có nút "Kiểu nhạc" riêng ───────────────────────────────────────
- * Hai bản (Chill / Lo-fi) khác nhau về *cảm giác*, không phải hay/dở. Bắt
+ * Ba bản (Chill / Lo-fi / Valse) khác nhau về *cảm giác*, không phải hay/dở. Bắt
  * người chơi chọn trước khi nghe là vô nghĩa — nên nút kiểu chỉ hiện khi nhạc
  * đang bật, bấm là đổi ngay tại chỗ (engine tự phát lại từ đầu bản mới). Kiểu
  * đã chọn được nhớ riêng, tắt nhạc rồi bật lại vẫn đúng bản đó.
@@ -278,7 +278,7 @@ export function MusicToggle() {
         <button
           type="button"
           onClick={toggleStyle}
-          title="Đổi kiểu nhạc (Chill / Lo-fi)"
+          title="Đổi kiểu nhạc (Chill / Lo-fi / Valse)"
           aria-label={`Kiểu nhạc: ${styleLabel(style)}. Bấm để đổi.`}
           data-music-toggle=""
           style={buttonStyle}

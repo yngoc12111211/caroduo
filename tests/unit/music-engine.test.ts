@@ -21,6 +21,7 @@ import {
 } from '../../src/client/music/engine'
 import { STEP_SECONDS, midiToHz, phraseNotes } from '../../src/client/music/score'
 import { LOFI_SWING_SECONDS, LOFI_STEP_SECONDS } from '../../src/client/music/lofi'
+import { VALSE_STEP_SECONDS, VALSE_SWING_SECONDS } from '../../src/client/music/valse'
 import type { MusicStyle } from '../../src/client/music/track'
 
 class FakeParam {
@@ -670,6 +671,26 @@ describe('music engine — bản lo-fi (trống + swing)', () => {
 
     h.engine.setStyle('lofi')
     expect(h.ctx.resumeCount).toBe(2)
+  })
+})
+
+describe('music engine — bản valse (3/4, không swing)', () => {
+  it('kick phách 1 và hat phách 2 đúng mốc — KHÔNG bị đẩy swing như lo-fi', () => {
+    const h = harness(undefined, 'valse')
+    expect(h.engine.start()).toBe(true)
+
+    expect(kickAt(h, 0.12)).toBeDefined()
+
+    // Bước 2 = phách 2: 0.12 + 2 × 0.26 = 0.64s. Nếu lỡ áp swing của lo-fi
+    // (hoặc nhịp 4/4 bước 0.4s) thì mốc này lệch ngay.
+    const hat = h.ctx.sources[0]
+    if (hat === undefined) throw new Error('thiếu hat phách 2')
+    expect(hat.startedAt[0]).toBeCloseTo(0.12 + 2 * VALSE_STEP_SECONDS, 6)
+    expect(VALSE_SWING_SECONDS).toBe(0)
+
+    // Giai điệu gốc D5 (74) ở bước 0, E5 (76) ở bước 2 (phách 2).
+    expect(oscAt(h, 74, 0.12)).toBeDefined()
+    expect(oscAt(h, 76, 0.12 + 2 * VALSE_STEP_SECONDS)).toBeDefined()
   })
 })
 
