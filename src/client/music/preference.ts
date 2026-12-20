@@ -100,7 +100,7 @@ export function writeSfxPreference(
   }
 }
 
-/** Kiểu nhạc đã chọn; rác/không có storage ⇒ mặc định (Chill). */
+/** Kiểu nhạc đã chọn; rác/không có storage ⇒ `DEFAULT_MUSIC_STYLE` (Ballad). */
 export function readMusicStyle(
   storage: PreferenceStorage | null = defaultStorage(),
 ): MusicStyle {

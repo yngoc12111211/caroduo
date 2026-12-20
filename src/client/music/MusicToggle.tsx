@@ -34,11 +34,11 @@ import {
 import { DEFAULT_MUSIC_STYLE, nextStyle, styleLabel, type MusicStyle } from './style'
 
 /**
- * Chunk nhạc (engine Web Audio + dữ liệu 2 bản) — TẢI LƯỜI (tối ưu 2026-12-18).
+ * Chunk nhạc (engine Web Audio + dữ liệu 4 bản) — TẢI LƯỜI (tối ưu 2026-12-18).
  *
  * ── Vì sao `import()` động thay vì import tĩnh ─────────────────────────────
- * Nhạc nền mặc định TẮT. Import tĩnh kéo cả engine + `score.ts` + `lofi.ts`
- * (~12KB JS) vào layout chunk — tức là mọi trang, mọi người chơi đều tải và
+ * Nhạc nền mặc định TẮT. Import tĩnh kéo cả engine + `ballad.ts`/`score.ts`/
+ * `lofi.ts`/`valse.ts` vào layout chunk — tức là mọi trang, mọi người chơi đều tải và
  * dựng `TRACKS` dù không bật nhạc. Với `import()` động, chunk đó chỉ được tải
  * khi người dùng ĐÃ từng bật (`caroduo_music=on`) hoặc bấm nút nhạc lần đầu.
  * Style/label/preference ở `style.ts` nhẹ, vẫn nạp ngay để nút render tức thì.
@@ -172,7 +172,7 @@ export function MusicToggle() {
     styleRef.current = savedStyle
     setStyle(savedStyle)
 
-    // Mặc định TẮT ⇒ KHÔNG tải engine + dữ liệu 2 bản nhạc (chunk riêng).
+    // Mặc định TẮT ⇒ KHÔNG tải engine + dữ liệu 4 bản nhạc (chunk riêng).
     if (readMusicPreference() !== 'on') return
 
     intentRef.current = 'on'
