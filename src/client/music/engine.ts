@@ -100,7 +100,7 @@ export interface MusicEngineOptions {
   clearInterval?: (id: number) => void
   setTimeout?: (fn: () => void, ms: number) => number
   clearTimeout?: (id: number) => void
-  /** Bản nhạc ban đầu. Mặc định `'chill'`. */
+  /** Bản nhạc ban đầu. Bỏ trống ⇒ `DEFAULT_MUSIC_STYLE` (Ballad). */
   style?: MusicStyle
 }
 

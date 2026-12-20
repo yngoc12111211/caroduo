@@ -106,7 +106,7 @@ describe('Nhạc nền — quyền riêng tư', () => {
   })
 })
 
-describe('MusicToggle — chọn kiểu nhạc (Chill / Lo-fi)', () => {
+describe('MusicToggle — chọn kiểu nhạc (Ballad / Chill / Lo-fi / Valse)', () => {
   const toggle = readFileSync(path.join(musicDir, 'MusicToggle.tsx'), 'utf8')
 
   it('nút kiểu chỉ hiện khi nhạc đang bật (SSR mặc định tắt ⇒ không có nhãn)', () => {
