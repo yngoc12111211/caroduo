@@ -53,11 +53,53 @@ export const ROOM_OPENINGS: ReadonlyArray<RoomOption<RoomOpeningId>> = [
   },
 ] as const
 
+/**
+ * Thời gian tối đa mỗi lượt (giây) — `0` = tắt. Chỉ áp dụng cho phòng
+ * `realtime` PvP (ván AI và correspondence không có đồng hồ).
+ *
+ * Source of truth cho CHECK `rooms.turn_seconds` trong migration 017.
+ */
+export type TurnSeconds = 0 | 15 | 30 | 60
+
+export const ROOM_TURN_SECONDS: ReadonlyArray<TurnSeconds> = [0, 15, 30, 60] as const
+
+export const TURN_SECONDS_LABELS: Readonly<Record<TurnSeconds, string>> = {
+  0: 'Tắt',
+  15: '15 giây',
+  30: '30 giây',
+  60: '60 giây',
+}
+
+export function isTurnSeconds(value: unknown): value is TurnSeconds {
+  return typeof value === 'number' && ROOM_TURN_SECONDS.includes(value as TurnSeconds)
+}
+
+/**
+ * Nhãn hiển thị của một giá trị turn_seconds. Dữ liệu DB cũ/lạ fallback
+ * `${n} giây` thay vì `undefined` — cùng triết lý `rulesetLabel`.
+ */
+export function turnSecondsLabel(value: number): string {
+  return TURN_SECONDS_LABELS[value as TurnSeconds] ?? `${value} giây`
+}
+
+/**
+ * Câu mô tả luật thời gian cho màn hình phòng / panel sau khi tạo phòng.
+ * `null` khi không có đồng hồ (tắt, ván AI, hoặc đánh theo lượt) — nơi gọi
+ * chỉ cần bỏ dòng này đi, không hiện "Mỗi lượt Tắt".
+ */
+export function turnLimitLabel(
+  settings: Pick<RoomSettings, 'mode' | 'turnSeconds'>,
+): string | null {
+  if (settings.mode !== 'realtime' || settings.turnSeconds === 0) return null
+  return `Mỗi lượt ${turnSecondsLabel(settings.turnSeconds)}`
+}
+
 export interface RoomSettings {
   readonly mode: RoomMode
   readonly ruleSet: RoomRulesetId
   readonly opening: RoomOpeningId
   readonly boardSize: BoardSize
+  readonly turnSeconds: TurnSeconds
 }
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
@@ -65,6 +107,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   ruleSet: 'vn',
   opening: 'none',
   boardSize: 15,
+  turnSeconds: 0,
 }
 
 /**
@@ -98,6 +141,10 @@ export function isImplementedSettings(settings: RoomSettings): boolean {
     ROOM_MODES.some((option) => option.id === settings.mode && option.implemented) &&
     ROOM_RULESETS.some((option) => option.id === settings.ruleSet && option.implemented) &&
     ROOM_OPENINGS.some((option) => option.id === settings.opening && option.implemented) &&
-    BOARD_SIZES.includes(settings.boardSize)
+    BOARD_SIZES.includes(settings.boardSize) &&
+    isTurnSeconds(settings.turnSeconds) &&
+    // Đồng hồ lượt chỉ có nghĩa ở phòng đánh ngay với người thật. Đánh theo
+    // lượt (ván lưu nhiều ngày) và ván AI không bao giờ hết giờ.
+    (settings.mode === 'realtime' || settings.turnSeconds === 0)
   )
 }

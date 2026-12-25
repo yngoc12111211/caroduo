@@ -32,7 +32,8 @@ import { createAiPool, type AiPool } from '../ai/pool'
 import { commitAiMove, createAiGame, isAiGame } from '../repo/ai-games'
 import { applyGameFinished } from '../repo/game-finish'
 import { resignGame } from '../repo/resign'
-import { viewAfterMove } from '../repo/room-view'
+import { viewAfterMove, type RoomView } from '../repo/room-view'
+import { expireTimedOutGames, type TimeoutOutcome } from '../repo/timeout'
 import { PlayerDeletedError } from '../repo/players'
 import { expireStaleRooms, abandonEmptyGame, abandonStaleGames } from '../repo/rooms'
 import { recordRequest } from '../repo/metrics'
@@ -119,6 +120,11 @@ export interface GatewayDeps {
   readonly disconnectAbandonMs?: number
   /** Đóng socket im lặng quá lâu (T3) — mặc định 5 phút. Injectable cho test. */
   readonly idleTimeoutMs?: number
+  /**
+   * Chu kỳ quét hết giờ lượt (turn timer 15/30/60s) — mặc định 1000ms.
+   * Injectable để test không phải chờ 1 giây.
+   */
+  readonly turnSweepIntervalMs?: number
   /**
    * Tính nước AI (6-3). Production truyền pool worker ⇒ AI chạy ngoài main
    * thread (Gap G3). Test/không truyền ⇒ gọi `calibratedMove` inline (6-5,
@@ -484,6 +490,85 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
     // Bug #1 (sửa 2026-12-03): nhánh này trước đây KHÔNG ghi leaderboard/WCM.
     recordFinishedGame(gameId, winner, null)
   }
+
+  /** `code` phòng đang có ván `gameId` trong cache RAM — `null` nếu không ai mở. */
+  function liveCodeForGame(gameId: string): string | null {
+    for (const [code, id] of gameIds.entries()) {
+      if (id === gameId) return code
+    }
+    return null
+  }
+
+  /**
+   * Xử một ván vừa HẾT GIỜ LƯỢT: cập nhật view phòng đang mở, broadcast
+   * `game_over reason='timeout'`, rồi ghi sổ/đóng phòng qua cửa chung.
+   *
+   * Phòng không còn socket sống (gateway restart / phòng vãng khách): không có
+   * gì để broadcast nhưng VẪN phải gọi `recordFinishedGame` — nếu không ván
+   * `playing` đã bị UPDATE thành `white_win/black_win` sẽ không bao giờ đóng
+   * phòng (`idx_rooms_code_active` giữ mã) và không vào leaderboard/WCM.
+   */
+  async function finishByTimeout(outcome: TimeoutOutcome): Promise<void> {
+    const liveCode = liveCodeForGame(outcome.gameId)
+    if (liveCode !== null) {
+      let view: RoomView | null = null
+      try {
+        view = await buildRoomView(deps.db, liveCode)
+      } catch (err) {
+        logError('timeout buildRoomView failed:', err instanceof Error ? err.message : String(err))
+      }
+      const entry = registry.get(liveCode)
+      if (entry !== undefined && view !== null) entry.view = view
+      gameIds.delete(liveCode)
+      broadcast(registry.get(liveCode) ?? { players: new Map() }, {
+        type: 'game_over',
+        code: liveCode,
+        winner: outcome.winner,
+        reason: 'timeout',
+      })
+      log(`game over by timeout:`, liveCode, outcome.winner, outcome.gameId)
+    } else {
+      log('timed out game without live room:', outcome.gameId, outcome.code)
+    }
+    logEvent(LogEvent.GAME_ENDED, {
+      gameId: outcome.gameId,
+      code: liveCode ?? outcome.code,
+      extra: { reason: 'timeout', winner: outcome.winner, live: liveCode !== null },
+    })
+    recordFinishedGame(outcome.gameId, outcome.winner, null)
+  }
+
+  /**
+   * Quét hết giờ lượt — chạy định kỳ trong gateway (và một lần lúc startup).
+   *
+   * `expireTimedOutGames` là UPDATE nguyên tử: mỗi ván hết giờ chỉ được trả về
+   * ĐÚNG MỘT lần dù interval có chạy chồng. Cờ `turnSweepRunning` chặn hai
+   * lượt quét chồng nhau khi DB chậm để thứ tự broadcast không đảo.
+   */
+  const turnSweepIntervalMs = Math.max(50, deps.turnSweepIntervalMs ?? 1000)
+  let turnSweepRunning = false
+  async function sweepTimedOutGames(): Promise<void> {
+    if (turnSweepRunning) return
+    turnSweepRunning = true
+    try {
+      const outcomes = await expireTimedOutGames(deps.db, new Date())
+      for (const outcome of outcomes) {
+        try {
+          await finishByTimeout(outcome)
+        } catch (err) {
+          logError('finishByTimeout failed:', err instanceof Error ? err.message : String(err))
+        }
+      }
+    } catch (err) {
+      logError('expireTimedOutGames failed:', err instanceof Error ? err.message : String(err))
+    } finally {
+      turnSweepRunning = false
+    }
+  }
+  const turnSweepTimer = setInterval(() => {
+    void sweepTimedOutGames()
+  }, turnSweepIntervalMs)
+  turnSweepTimer.unref()
 
   // F-08 AC4 — sweep 10 phút. `unref` để không giữ process sống (1-1 shutdown).
   const sweepIntervalMs = deps.sweepIntervalMs ?? 60_000
@@ -1636,6 +1721,11 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
     logError('startup reconcile failed:', err instanceof Error ? err.message : String(err))
   }
 
+  // Ván hết giờ lượt trong lúc gateway tắt: xử TRƯỚC listen. Registry còn
+  // rỗng nên đường này chỉ ghi DB + gọi `recordFinishedGame` (đóng phòng,
+  // leaderboard, WCM), không broadcast.
+  await sweepTimedOutGames()
+
   await new Promise<void>((resolve, reject) => {
     httpServer.once('error', reject)
     httpServer.listen(deps.port, host, () => {
@@ -1658,6 +1748,7 @@ export async function createGateway(deps: GatewayDeps): Promise<GatewayHandle> {
       clearInterval(sweepTimer)
       clearInterval(idleSweepTimer)
       clearInterval(expireTimer)
+      clearInterval(turnSweepTimer)
       matchQueue.clear()
       lastSeen.clear()
       playerSockets.clear()

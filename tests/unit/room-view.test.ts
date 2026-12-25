@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest'
 
 import {
   toGameState,
+  turnDeadlineFor,
   viewAfterMove,
   viewFor,
   type GameInfo,
@@ -24,6 +25,7 @@ function room(overrides: Partial<RoomInfo> = {}): RoomInfo {
     openingRule: 'none',
     boardSize: 15,
     status: 'waiting',
+    turnSeconds: 0,
     ...overrides,
   }
 }
@@ -38,6 +40,9 @@ function game(overrides: Partial<GameInfo> = {}): GameInfo {
     moveLog: 'H08J08',
     status: 'playing',
     isAi: false,
+    lastMoveAtMs: null,
+    startedAtMs: null,
+    bothSeated: true,
     ...overrides,
   }
 }
@@ -162,30 +167,155 @@ describe('ván AI — isAi trong playing view', () => {
   })
 })
 
+describe('turn timer — turnDeadlineFor / viewFor / viewAfterMove', () => {
+  const NOW = 1_700_000_000_000
+  const started = NOW - 10_000
+  const state = {
+    boardSize: 15, moves: [], board: [[]], turn: 'black', status: 'playing',
+  } as unknown as GameState
+
+  it('realtime PvP + turnSeconds > 0 ⇒ hạn = mốc cuối + turnSeconds, còn lại = hạn − now', () => {
+    const view = viewFor(
+      room({ status: 'playing', mode: 'realtime', turnSeconds: 30 }),
+      game({ lastMoveAtMs: NOW - 5_000, startedAtMs: started }),
+      NOW,
+    )
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.turnDeadlineMs).toBe(NOW - 5_000 + 30_000)
+    expect(view.turnRemainingMs).toBe(25_000)
+  })
+
+  it('chưa có nước đi ⇒ mốc gốc là startedAt', () => {
+    const deadline = turnDeadlineFor(
+      { mode: 'realtime', turnSeconds: 15 },
+      { isAi: false, lastMoveAtMs: null, startedAtMs: started, bothSeated: true },
+    )
+    expect(deadline).toBe(started + 15_000)
+  })
+
+  it.each([
+    ['tắt (0)', { mode: 'realtime', turnSeconds: 0 }, { isAi: false, lastMoveAtMs: null, startedAtMs: started, bothSeated: true }],
+    ['ván AI', { mode: 'realtime', turnSeconds: 30 }, { isAi: true, lastMoveAtMs: null, startedAtMs: started, bothSeated: true }],
+    ['correspondence', { mode: 'correspondence', turnSeconds: 30 }, { isAi: false, lastMoveAtMs: null, startedAtMs: started, bothSeated: true }],
+    ['không có mốc thời gian', { mode: 'realtime', turnSeconds: 30 }, { isAi: false, lastMoveAtMs: null, startedAtMs: null, bothSeated: true }],
+    ['phòng mới có 1 ghế (chờ đối thủ)', { mode: 'realtime', turnSeconds: 30 }, { isAi: false, lastMoveAtMs: null, startedAtMs: started, bothSeated: false }],
+  ] as const)('%s ⇒ không có hạn (null)', (_label, r, g) => {
+    expect(turnDeadlineFor(r, g)).toBeNull()
+    const view = viewFor(
+      room({ status: 'playing', mode: r.mode, turnSeconds: r.turnSeconds }),
+      game({ ...g }),
+      NOW,
+    )
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.turnDeadlineMs).toBeNull()
+    expect(view.turnRemainingMs).toBeNull()
+  })
+
+  it('quá hạn ⇒ turnRemainingMs kẹp về 0 (không âm)', () => {
+    const view = viewFor(
+      room({ status: 'playing', turnSeconds: 15 }),
+      game({ lastMoveAtMs: NOW - 20_000, startedAtMs: started }),
+      NOW,
+    )
+    expect(view.kind).toBe('playing')
+    if (view.kind !== 'playing') throw new Error('expected playing')
+    expect(view.turnRemainingMs).toBe(0)
+  })
+
+  it('viewAfterMove: realtime PvP có đồng hồ ⇒ đặt lại đủ turnSeconds tính từ nowMs', () => {
+    const prev: RoomView = {
+      kind: 'playing',
+      room: room({ status: 'playing', turnSeconds: 30 }),
+      state,
+      isAi: false,
+      turnDeadlineMs: NOW - 1000,
+      turnRemainingMs: 1000,
+    }
+    const next = viewAfterMove(prev, state, 'playing', NOW + 500)
+    expect(next.kind).toBe('playing')
+    if (next.kind !== 'playing') throw new Error('expected playing')
+    expect(next.turnDeadlineMs).toBe(NOW + 500 + 30_000)
+    expect(next.turnRemainingMs).toBe(30_000)
+  })
+
+  it('viewAfterMove: ván AI / tắt / correspondence ⇒ không đặt đồng hồ', () => {
+    const cases: ReadonlyArray<RoomView> = [
+      {
+        kind: 'playing', room: room({ status: 'playing', turnSeconds: 30 }), state,
+        isAi: true, turnDeadlineMs: null, turnRemainingMs: null,
+      },
+      {
+        kind: 'playing', room: room({ status: 'playing', turnSeconds: 0 }), state,
+        isAi: false, turnDeadlineMs: null, turnRemainingMs: null,
+      },
+      {
+        kind: 'playing', room: room({ status: 'playing', mode: 'correspondence', turnSeconds: 30 }), state,
+        isAi: false, turnDeadlineMs: null, turnRemainingMs: null,
+      },
+    ]
+    for (const prev of cases) {
+      const next = viewAfterMove(prev, state, 'playing', NOW)
+      expect(next.kind).toBe('playing')
+      if (next.kind !== 'playing') throw new Error('expected playing')
+      expect(next.turnDeadlineMs).toBeNull()
+      expect(next.turnRemainingMs).toBeNull()
+    }
+  })
+
+  it('viewAfterMove: nước quyết định ⇒ finished không deadline/remaining', () => {
+    const prev: RoomView = {
+      kind: 'playing',
+      room: room({ status: 'playing', turnSeconds: 30 }),
+      state,
+      isAi: false,
+      turnDeadlineMs: NOW,
+      turnRemainingMs: 0,
+    }
+    const next = viewAfterMove(prev, state, 'white_win', NOW)
+    expect(next.kind).toBe('finished')
+    expect(next).not.toHaveProperty('turnDeadlineMs')
+    expect(next).not.toHaveProperty('turnRemainingMs')
+  })
+})
+
 describe('viewAfterMove — snapshot sau nước đi không build lại từ DB', () => {
   const state = { boardSize: 15, moves: [], board: [[]], turn: 'black', status: 'playing' } as unknown as GameState
 
   it('ván còn tiếp ⇒ playing, giữ room + isAi, state server vừa trả', () => {
+    const prevRoom = room({ status: 'playing' })
     const prev: RoomView = {
-      kind: 'playing', room: room({ status: 'playing' }), state, isAi: true,
+      kind: 'playing',
+      room: prevRoom,
+      state,
+      isAi: true,
+      turnDeadlineMs: null,
+      turnRemainingMs: null,
     }
     const next = viewAfterMove(prev, state, 'playing')
     expect(next.kind).toBe('playing')
     if (next.kind !== 'playing') throw new Error('expected playing')
-    expect(next.room).toBe(prev.room)
+    expect(next.room).toBe(prevRoom)
     expect(next.state).toBe(state)
     expect(next.isAi).toBe(true)
   })
 
   it('nước quyết định ⇒ finished kèm state cuối + gameStatus từ DB status', () => {
     const finalState = { ...state, status: 'black_win' } as unknown as GameState
+    const prevRoom = room({ status: 'playing' })
     const prev: RoomView = {
-      kind: 'playing', room: room({ status: 'playing' }), state, isAi: false,
+      kind: 'playing',
+      room: prevRoom,
+      state,
+      isAi: false,
+      turnDeadlineMs: null,
+      turnRemainingMs: null,
     }
     const next = viewAfterMove(prev, finalState, 'black_win')
     expect(next.kind).toBe('finished')
     if (next.kind !== 'finished') throw new Error('expected finished')
-    expect(next.room).toBe(prev.room)
+    expect(next.room).toBe(prevRoom)
     expect(next.state).toBe(finalState)
     expect(next.gameStatus).toBe('black_win')
     expect(next).not.toHaveProperty('isAi')

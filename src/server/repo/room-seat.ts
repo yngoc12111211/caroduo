@@ -148,6 +148,11 @@ export async function seatAvailability(
  * (ván thiếu người) ⇒ người vào sau lấp slot đó thay vì tạo ván mới.
  * `WHERE white_player IS NULL` + RETURNING chặn race giữa 2 người cùng lấp.
  *
+ * Lấp slot trống ⇒ đặt lại `started_at = now()`: ván chỉ THỰC SỰ bắt đầu khi
+ * đủ 2 người. Không đặt lại thì phòng riêng bật đồng hồ lượt mở ra đợi bạn
+ * 30 giây, bạn vừa vào là `COALESCE(last_move_at, started_at) + turn_seconds`
+ * đã quá hạn ⇒ sweep xử thua oan người tạo trước khi ai đi nước nào.
+ *
  * ── Sửa comment 2026-12-07 ─────────────────────────────────────────────────
  * Bản cũ ghi "creator đã anonymize (`created_by IS NULL`)" — SAI: `anonymizePlayer`
  * chỉ set `players.deleted_at`, KHÔNG đụng `rooms.created_by`, nên nhánh
@@ -169,7 +174,7 @@ async function claimEmptySlot(
   await ensurePlayer(db, playerId)
   if (row.white_player === null) {
     const updated = await db.query<GameRow>(
-      `UPDATE games SET white_player = $2
+      `UPDATE games SET white_player = $2, started_at = now()
         WHERE id = $1 AND white_player IS NULL AND is_ai = false
         RETURNING id, black_player, white_player, status, is_ai,
                   (EXTRACT(EPOCH FROM last_move_at) * 1000)::bigint AS last_move_at_ms`,
@@ -180,7 +185,7 @@ async function claimEmptySlot(
   }
   if (row.black_player === null) {
     const updated = await db.query<GameRow>(
-      `UPDATE games SET black_player = $2
+      `UPDATE games SET black_player = $2, started_at = now()
         WHERE id = $1 AND black_player IS NULL AND is_ai = false
         RETURNING id, black_player, white_player, status, is_ai,
                   (EXTRACT(EPOCH FROM last_move_at) * 1000)::bigint AS last_move_at_ms`,

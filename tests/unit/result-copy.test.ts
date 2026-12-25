@@ -152,6 +152,29 @@ describe('describeResult — AC1, AC2, AC8', () => {
       expect(copy?.tone).toBe('neutral')
       expect(copy?.reason).toContain('Một bên đã xin thua')
     })
+
+    it('timeout + người xem thắng ⇒ "Đối thủ đã hết giờ", không nói 5 quân', () => {
+      const copy = describeResult('white_win', 'white', true, 6, 'timeout')
+      expect(copy?.tone).toBe('win')
+      expect(copy?.title).toBe('Bạn thắng')
+      expect(copy?.reason).toContain('Đối thủ đã hết giờ')
+      expect(copy?.reason).not.toContain('5 quân')
+      expect(copy?.reason).toContain('6 nước')
+    })
+
+    it('timeout + người xem thua ⇒ "Bạn đã hết giờ"', () => {
+      const copy = describeResult('white_win', 'black', true, 6, 'timeout')
+      expect(copy?.tone).toBe('loss')
+      expect(copy?.title).toBe('Bạn thua')
+      expect(copy?.reason).toContain('Bạn đã hết giờ')
+      expect(copy?.reason).not.toContain('5 quân')
+    })
+
+    it('timeout + khán giả ⇒ "Một bên đã hết giờ"', () => {
+      const copy = describeResult('black_win', null, false, 5, 'timeout')
+      expect(copy?.tone).toBe('neutral')
+      expect(copy?.reason).toContain('Một bên đã hết giờ')
+    })
   })
 
   describe('resultAnnouncement — bàn cuối KHÔNG đọc "Đến lượt X"', () => {

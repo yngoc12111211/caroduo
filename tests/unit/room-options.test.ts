@@ -11,11 +11,17 @@ import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_ROOM_SETTINGS,
   isImplementedSettings,
+  isTurnSeconds,
   ROOM_MODES,
   ROOM_OPENINGS,
   ROOM_RULESETS,
+  ROOM_TURN_SECONDS,
   roomLabel,
+  TURN_SECONDS_LABELS,
+  turnLimitLabel,
+  turnSecondsLabel,
   type RoomSettings,
+  type TurnSeconds,
 } from '../../src/shared/room-options'
 import { BOARD_SIZES, PLAYERS } from '../../src/shared/types'
 import { OPENING_RULES, RULESETS } from '../../src/core/rules/rulesets'
@@ -89,12 +95,13 @@ describe('AC4 — roomLabel đúng 2 trục', () => {
 })
 
 describe('AC5 — mặc định', () => {
-  it('VN · none · realtime · 15', () => {
+  it('VN · none · realtime · 15 · không đồng hồ', () => {
     expect(DEFAULT_ROOM_SETTINGS).toEqual({
       mode: 'realtime',
       ruleSet: 'vn',
       opening: 'none',
       boardSize: 15,
+      turnSeconds: 0,
     })
   })
 
@@ -104,6 +111,49 @@ describe('AC5 — mặc định', () => {
 
   it('PLAYERS vẫn 2 — đối chiếu kiểu shared', () => {
     expect(PLAYERS).toEqual(['black', 'white'])
+  })
+})
+
+describe('turn timer — 0/15/30/60 giây', () => {
+  it('ROOM_TURN_SECONDS = [0, 15, 30, 60], mặc định 0 (tắt)', () => {
+    expect(ROOM_TURN_SECONDS).toEqual([0, 15, 30, 60])
+    expect(DEFAULT_ROOM_SETTINGS.turnSeconds).toBe(0)
+  })
+
+  it('nhãn đủ 4 giá trị, không rỗng', () => {
+    expect(Object.keys(TURN_SECONDS_LABELS).map(Number).sort((a, b) => a - b)).toEqual([0, 15, 30, 60])
+    expect(TURN_SECONDS_LABELS[0]).toBe('Tắt')
+    for (const value of ROOM_TURN_SECONDS) {
+      expect(TURN_SECONDS_LABELS[value].trim().length).toBeGreaterThan(0)
+    }
+    expect(turnSecondsLabel(30)).toBe(TURN_SECONDS_LABELS[30])
+  })
+
+  it('turnSecondsLabel: giá trị lạ fallback "<n> giây", không undefined', () => {
+    expect(turnSecondsLabel(99)).toBe('99 giây')
+  })
+
+  it('isTurnSeconds: chỉ nhận 0/15/30/60 kiểu số', () => {
+    for (const value of ROOM_TURN_SECONDS) expect(isTurnSeconds(value)).toBe(true)
+    for (const bad of [1, 10, 45, 120, -1, '30', null, undefined, NaN, 15.5]) {
+      expect(isTurnSeconds(bad)).toBe(false)
+    }
+  })
+
+  it('turnLimitLabel: chỉ hiện khi realtime + > 0', () => {
+    expect(turnLimitLabel({ mode: 'realtime', turnSeconds: 30 })).toBe('Mỗi lượt 30 giây')
+    expect(turnLimitLabel({ mode: 'realtime', turnSeconds: 15 })).toBe('Mỗi lượt 15 giây')
+    expect(turnLimitLabel({ mode: 'realtime', turnSeconds: 0 })).toBeNull()
+    expect(turnLimitLabel({ mode: 'correspondence', turnSeconds: 30 })).toBeNull()
+  })
+
+  it('isImplementedSettings: nhận realtime có đồng hồ, chặn giá trị lạ và correspondence + đồng hồ', () => {
+    for (const turnSeconds of [0, 15, 30, 60] as TurnSeconds[]) {
+      expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'realtime', turnSeconds })).toBe(true)
+      expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'correspondence', turnSeconds: 0 })).toBe(true)
+    }
+    expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, turnSeconds: 10 as TurnSeconds })).toBe(false)
+    expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'correspondence', turnSeconds: 30 })).toBe(false)
   })
 })
 

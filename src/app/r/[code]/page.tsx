@@ -35,7 +35,7 @@ import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { originFromHeaders } from '../../../shared/public-origin'
 import { describeResult, resultAnnouncement, resultShareText } from '../../../shared/result-copy'
-import { roomLabel } from '../../../shared/room-options'
+import { roomLabel, turnLimitLabel, type RoomMode, type TurnSeconds } from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
 import type { RulesetId } from '../../../core/rules/types'
 import type { RoomInfo } from '../../../server/repo/room-view'
@@ -100,7 +100,12 @@ const linkStyle: React.CSSProperties = {
 function settingsLine(room: RoomInfo): string {
   const ruleSet = room.ruleSet as Parameters<typeof roomLabel>[0]['ruleSet']
   const opening = room.openingRule as Parameters<typeof roomLabel>[0]['opening']
-  return `${roomLabel({ ruleSet, opening })} · Bàn ${room.boardSize as BoardSize} × ${room.boardSize as BoardSize}`
+  const base = `${roomLabel({ ruleSet, opening })} · Bàn ${room.boardSize as BoardSize} × ${room.boardSize as BoardSize}`
+  const turn = turnLimitLabel({
+    mode: room.mode as RoomMode,
+    turnSeconds: room.turnSeconds as TurnSeconds,
+  })
+  return turn === null ? base : `${base} · ${turn}`
 }
 
 export default async function RoomPage({ params, searchParams }: PageProps) {
@@ -363,6 +368,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
               playerColor={playerColor}
               reuseQuickPlaySocket={reuseQuickPlaySocket}
               initialIsAi={view.isAi}
+              initialTurnRemainingMs={view.turnRemainingMs}
             />
           )
         ) : (

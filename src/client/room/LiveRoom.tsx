@@ -46,10 +46,21 @@ import { tapButton } from '../ui/tap'
 type WireMessage =
   | {
       readonly type: 'snapshot'
-      readonly view: { readonly kind: string; readonly state?: GameState; readonly isAi?: boolean }
+      readonly view: {
+        readonly kind: string
+        readonly state?: GameState
+        readonly isAi?: boolean
+        /** Thời gian còn lại của lượt (ms) — `null`/vắng = không có đồng hồ. */
+        readonly turnRemainingMs?: number | null
+      }
     }
   | { readonly type: 'move' }
-  | { readonly type: 'game_over'; readonly winner?: 'black' | 'white' | 'draw' }
+  | {
+      readonly type: 'game_over'
+      readonly code?: string
+      readonly winner?: 'black' | 'white' | 'draw'
+      readonly reason?: string
+    }
   | { readonly type: 'match_timeout' }
   | { readonly type: 'matched' }
   | { readonly type: 'ai_thinking' }
@@ -78,6 +89,12 @@ export interface LiveRoomProps {
    * thông tin đã có sẵn lúc render thì không cần chờ mạng.
    */
   readonly initialIsAi?: boolean
+  /**
+   * `RoomView.playing.turnRemainingMs` từ SSR — `null`/vắng = phòng không
+   * bật đồng hồ lượt. Client cộng vào `Date.now()` của CHÍNH NÓ rồi tự đếm
+   * (không dùng mốc tuyệt đối để tránh lệch giờ máy).
+   */
+  readonly initialTurnRemainingMs?: number | null
 }
 
 const bannerStyle: React.CSSProperties = {
@@ -92,6 +109,32 @@ const offlineBannerStyle: React.CSSProperties = {
   ...bannerStyle,
   background: '#fdecea',
   color: '#7a1c12',
+}
+
+/** Đồng hồ lượt — chữ số + câu chữ, không dựa vào màu (NFR-A5). */
+const turnClockStyle: React.CSSProperties = {
+  padding: '8px 12px',
+  borderRadius: 8,
+  border: '1px solid #c7d2c9',
+  background: '#eef4ef',
+  color: '#1b2a22',
+  font: '500 14px/1.4 system-ui, sans-serif',
+}
+
+const turnLowStyle: React.CSSProperties = {
+  ...turnClockStyle,
+  border: '1px solid #d7b36a',
+  background: '#fff8e6',
+  color: '#5a430c',
+  fontWeight: 600,
+}
+
+const expiredBannerStyle: React.CSSProperties = {
+  ...turnClockStyle,
+  border: '1px solid #d7b36a',
+  background: '#fff8e6',
+  color: '#5a430c',
+  fontWeight: 600,
 }
 
 /**
@@ -115,6 +158,7 @@ export function LiveRoom({
   playerColor,
   reuseQuickPlaySocket,
   initialIsAi,
+  initialTurnRemainingMs,
 }: LiveRoomProps) {
   const [state, dispatch] = useReducer(optimisticReducer, initialState, createOptimisticBoard)
   const [connection, dispatchConnection] = useReducer(
@@ -123,6 +167,8 @@ export function LiveRoom({
     createConnectionState,
   )
   const [peerCount, setPeerCount] = useState(0)
+  /** Giá trị `peerCount` mới nhất ngoài closure (để nhận biết nhảy 1 → 2). */
+  const peerCountRef = useRef(0)
   const [timedOut, setTimedOut] = useState(false)
   const [isAi, setIsAi] = useState(initialIsAi === true)
   const [aiThinking, setAiThinking] = useState(false)
@@ -130,6 +176,22 @@ export function LiveRoom({
   const [peerGone, setPeerGone] = useState(false)
   const [claimable, setClaimable] = useState(false)
   const [incomingChat, setIncomingChat] = useState<IncomingChat | null>(null)
+  /**
+   * Đồng hồ lượt: hạn CUỐI trên đồng hồ máy (epoch ms), tính lại mỗi khi
+   * snapshot tới. Server gửi `turnRemainingMs` TƯƠNG ĐỐI ⇒ không phụ thuộc
+   * lệch giờ máy người chơi. `null` = phòng không bật đồng hồ.
+   */
+  const [turnDeadlineMs, setTurnDeadlineMs] = useState<number | null>(() =>
+    initialTurnRemainingMs === undefined || initialTurnRemainingMs === null
+      ? null
+      : Date.now() + initialTurnRemainingMs,
+  )
+  /** Số giây còn lại làm tròn LÊN để hiện — `0` = đã hết (chờ server xử). */
+  const [turnLeftSec, setTurnLeftSec] = useState<number | null>(() =>
+    initialTurnRemainingMs === undefined || initialTurnRemainingMs === null
+      ? null
+      : Math.max(0, Math.ceil(initialTurnRemainingMs / 1000)),
+  )
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Bong bóng chat tự tắt — hủy khi có câu mới / unmount. */
   const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -170,6 +232,22 @@ export function LiveRoom({
   useEffect(() => {
     expectedRef.current = state.serverState.moves.length
   }, [state.serverState.moves.length])
+
+  // Đếm ngược đồng hồ lượt: tính lại từ hạn tuyệt đối mỗi 250ms, chỉ setState
+  // khi số giây HIỂN THỊ đổi (tránh re-render 4 lần/giây).
+  useEffect(() => {
+    if (turnDeadlineMs === null) {
+      setTurnLeftSec((prev) => (prev === null ? prev : null))
+      return
+    }
+    const tick = () => {
+      const sec = Math.max(0, Math.ceil((turnDeadlineMs - Date.now()) / 1000))
+      setTurnLeftSec((prev) => (prev === sec ? prev : sec))
+    }
+    tick()
+    const timer = setInterval(tick, 250)
+    return () => clearInterval(timer)
+  }, [turnDeadlineMs])
 
   useEffect(() => {
     let disposed = false
@@ -279,6 +357,19 @@ export function LiveRoom({
         if (message.type === 'snapshot') {
           const fresh = message.view.state
           if (message.view.isAi !== undefined) setIsAi(message.view.isAi)
+          // Đồng hồ lượt: mỗi snapshot (join/sau nước đi) là mốc mới nhất từ
+          // server — tính lại hạn theo đồng hồ máy. View `finished`/`waiting`
+          // không có trường này ⇒ giữ nguyên (ván xong sẽ reload ngay dưới).
+          if (message.view.turnRemainingMs !== undefined) {
+            const remaining = message.view.turnRemainingMs
+            if (remaining === null) {
+              setTurnDeadlineMs(null)
+              setTurnLeftSec(null)
+            } else {
+              setTurnDeadlineMs(Date.now() + remaining)
+              setTurnLeftSec(Math.max(0, Math.ceil(remaining / 1000)))
+            }
+          }
           if (fresh !== undefined) {
             // Có nước mới so với state đang hiển thị ⇒ tiếng đặt quân. Cập nhật
             // mốc NGAY để snapshot lặp lại cùng độ dài không kêu lần hai.
@@ -341,6 +432,8 @@ export function LiveRoom({
           return
         }
         if (message.type === 'peer_joined' || message.type === 'peer_left') {
+          const wasBelowTwo = peerCountRef.current < 2
+          peerCountRef.current = message.count
           setPeerCount(message.count)
           // Đối thủ quay lại ⇒ ẩn banner "mất kết nối" (F-08 AC3).
           if (message.type === 'peer_joined' && message.count >= 2) {
@@ -350,6 +443,12 @@ export function LiveRoom({
               clearTimeout(graceTimerRef.current)
               graceTimerRef.current = null
             }
+            // Phòng riêng vừa đủ 2 người (người thứ 2 nhận ghế qua REST) ⇒
+            // xin snapshot mới để nhận `turnRemainingMs` (đồng hồ lượt chỉ
+            // bắt đầu khi đủ ghế) + state mới nhất. Chỉ gửi khi vừa chuyển
+            // từ <2 lên ≥2: `join` lại phát `peer_joined` cho cả phòng, gửi
+            // mỗi lần nhận sẽ thành vòng lặp vô hạn.
+            if (wasBelowTwo) socket.send(JSON.stringify({ type: 'join', code }))
           }
           return
         }
@@ -499,12 +598,15 @@ export function LiveRoom({
     socket.send(JSON.stringify({ type: 'chat', id }))
   }, [])
 
+  const turnExpired = turnDeadlineMs !== null && turnLeftSec === 0
+
   const announcement = useMemo(() => {
     if (finished) return 'Ván đã kết thúc, đang mở kết quả…'
+    if (turnExpired) return 'Hết giờ — đang chờ kết quả…'
     if (state.notice !== '') return state.notice
     if (state.pending !== null) return 'Đang gửi nước đi…'
     return undefined
-  }, [finished, state.notice, state.pending])
+  }, [finished, turnExpired, state.notice, state.pending])
 
   return (
     <>
@@ -576,9 +678,23 @@ export function LiveRoom({
       ) : null}
       {myColor !== null && !finished && state.serverState.status === 'playing' ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <ResignButton onResign={resign} disabled={!connected} />
+          <ResignButton onResign={resign} disabled={!connected || turnExpired} />
           <SfxToggle />
         </div>
+      ) : null}
+      {turnLeftSec !== null && turnDeadlineMs !== null && !finished && state.serverState.status === 'playing' ? (
+        turnLeftSec === 0 ? (
+          <div style={expiredBannerStyle} role="alert">
+            Hết giờ — đang chờ kết quả…
+          </div>
+        ) : (
+          <p style={turnLeftSec <= 5 ? turnLowStyle : turnClockStyle}>
+            <span aria-hidden="true">⏱ </span>
+            {turnLeftSec <= 5
+              ? `Sắp hết giờ — còn ${turnLeftSec} giây`
+              : `Lượt này còn ${turnLeftSec} giây`}
+          </p>
+        )
       ) : null}
       <Board
         state={state.serverState}
@@ -586,7 +702,8 @@ export function LiveRoom({
         pendingPlayer={state.pendingPlayer}
         // Ván đã xong ⇒ khoá bàn: server sẽ từ chối mọi nước đi (GAME_OVER), và
         // quân mờ không bao giờ được xác nhận nên bàn sẽ "treo" cảm giác.
-        interactive={myColor !== null && connected && !finished && state.serverState.status === 'playing'}
+        // Hết giờ lượt ⇒ cũng khoá ngay (không gửi nước đi trễ).
+        interactive={myColor !== null && connected && !finished && !turnExpired && state.serverState.status === 'playing'}
         onPlace={onPlace}
         announcement={announcement}
         label={`Bàn phòng ${code}`}

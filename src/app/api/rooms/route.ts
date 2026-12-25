@@ -41,10 +41,12 @@ import {
   ROOM_OPENINGS,
   ROOM_RULESETS,
   roomLabel,
+  isTurnSeconds,
   type RoomMode,
   type RoomOpeningId,
   type RoomRulesetId,
   type RoomSettings,
+  type TurnSeconds,
 } from '../../../shared/room-options'
 import { BOARD_SIZES, type BoardSize } from '../../../shared/types'
 
@@ -53,6 +55,7 @@ interface CreateRoomBody {
   ruleSet?: unknown
   opening?: unknown
   boardSize?: unknown
+  turnSeconds?: unknown
   /** Bị bỏ qua — KHÔNG phải cập nhật phòng cũ (D8). */
   roomId?: unknown
 }
@@ -66,13 +69,21 @@ function parseSettings(body: CreateRoomBody): RoomSettings | null {
   const ruleSet = body.ruleSet === undefined ? DEFAULT_ROOM_SETTINGS.ruleSet : body.ruleSet
   const opening = body.opening === undefined ? DEFAULT_ROOM_SETTINGS.opening : body.opening
   const boardSize = body.boardSize === undefined ? DEFAULT_ROOM_SETTINGS.boardSize : body.boardSize
+  const turnSeconds = body.turnSeconds === undefined ? DEFAULT_ROOM_SETTINGS.turnSeconds : body.turnSeconds
 
   if (!isOneOf<RoomMode>(mode, ROOM_MODES)) return null
   if (!isOneOf<RoomRulesetId>(ruleSet, ROOM_RULESETS)) return null
   if (!isOneOf<RoomOpeningId>(opening, ROOM_OPENINGS)) return null
   if (typeof boardSize !== 'number' || !BOARD_SIZES.includes(boardSize as BoardSize)) return null
+  if (!isTurnSeconds(turnSeconds)) return null
 
-  const settings: RoomSettings = { mode, ruleSet, opening, boardSize: boardSize as BoardSize }
+  const settings: RoomSettings = {
+    mode,
+    ruleSet,
+    opening,
+    boardSize: boardSize as BoardSize,
+    turnSeconds: turnSeconds as TurnSeconds,
+  }
   return isImplementedSettings(settings) ? settings : null
 }
 

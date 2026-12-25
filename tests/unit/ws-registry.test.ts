@@ -18,6 +18,7 @@ const room: RoomInfo = {
   openingRule: 'none',
   boardSize: 15,
   status: 'waiting',
+  turnSeconds: 0,
 }
 const view = viewFor(room, null)
 

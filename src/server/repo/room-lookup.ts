@@ -14,6 +14,7 @@ interface RoomRow {
   rule_set: string
   opening_rule: string
   board_size: number
+  turn_seconds: number
   status: string
 }
 
@@ -26,6 +27,9 @@ interface GameRow {
   move_log: string
   status: string
   is_ai: boolean
+  last_move_at_ms: string | null
+  started_at_ms: string
+  both_seated: boolean
 }
 
 function toRoomInfo(row: RoomRow): RoomInfo {
@@ -37,6 +41,7 @@ function toRoomInfo(row: RoomRow): RoomInfo {
     openingRule: row.opening_rule,
     boardSize: row.board_size as BoardSize,
     status: row.status,
+    turnSeconds: row.turn_seconds,
   }
 }
 
@@ -50,6 +55,9 @@ function toGameInfo(row: GameRow): GameInfo {
     moveLog: row.move_log,
     status: row.status,
     isAi: row.is_ai,
+    lastMoveAtMs: row.last_move_at_ms === null ? null : Number(row.last_move_at_ms),
+    startedAtMs: Number(row.started_at_ms),
+    bothSeated: row.both_seated === true,
   }
 }
 
@@ -64,7 +72,7 @@ function toGameInfo(row: GameRow): GameInfo {
  */
 export async function findRoomForCode(db: Db, code: string): Promise<RoomInfo | null> {
   const { rows } = await db.query<RoomRow>(
-    `SELECT id, code, mode, rule_set, opening_rule, board_size, status
+    `SELECT id, code, mode, rule_set, opening_rule, board_size, turn_seconds, status
        FROM rooms
       WHERE code = $1 AND status IN ('waiting', 'playing', 'finished', 'expired')
       ORDER BY CASE status WHEN 'playing' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
@@ -79,7 +87,10 @@ export async function findRoomForCode(db: Db, code: string): Promise<RoomInfo | 
 /** Lấy game gắn với phòng. Ưu tiên ván đang chơi, rồi ván gần nhất. */
 export async function findGameForRoom(db: Db, roomId: string): Promise<GameInfo | null> {
   const { rows } = await db.query<GameRow>(
-    `SELECT id, room_id, rule_set, opening_rule, board_size, move_log, status, is_ai
+    `SELECT id, room_id, rule_set, opening_rule, board_size, move_log, status, is_ai,
+            (EXTRACT(EPOCH FROM last_move_at) * 1000)::bigint::text AS last_move_at_ms,
+            (EXTRACT(EPOCH FROM started_at) * 1000)::bigint::text AS started_at_ms,
+            (black_player IS NOT NULL AND white_player IS NOT NULL) AS both_seated
        FROM games
       WHERE room_id = $1
       ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, started_at DESC
@@ -158,7 +169,10 @@ export async function findFinishedGamePlayers(
   readonly black: string | null
   readonly white: string | null
   readonly isAi: boolean
-  /** `games.end_reason` của ván đó — 'five' | 'draw' | 'disconnect' | null. */
+  /**
+   * `games.end_reason` của ván đó — thường gặp: 'five' | 'draw' | 'disconnect' |
+   * 'resign' | 'timeout' | null (vách 016 đã nới CHECK cho đủ các lý do).
+   */
   readonly endReason: string | null
 } | null> {
   const { rows } = await db.query<{
@@ -252,18 +266,28 @@ interface RoomWithGameRow extends RoomRow {
   game_move_log: string | null
   game_status: string | null
   game_is_ai: boolean | null
+  game_last_move_at_ms: string | null
+  game_started_at_ms: string | null
+  game_both_seated: boolean | null
 }
 
 /** Resolves view đầy đủ cho route SSR. Không ghi DB. */
 export async function buildRoomView(db: Db, code: string): Promise<RoomView> {
   const { rows } = await db.query<RoomWithGameRow>(
-    `SELECT r.id, r.code, r.mode, r.rule_set, r.opening_rule, r.board_size, r.status,
+    `SELECT r.id, r.code, r.mode, r.rule_set, r.opening_rule, r.board_size,
+            r.turn_seconds, r.status,
             g.id AS game_id, g.room_id AS game_room_id, g.rule_set AS game_rule_set,
             g.opening_rule AS game_opening_rule, g.board_size AS game_board_size,
-            g.move_log AS game_move_log, g.status AS game_status, g.is_ai AS game_is_ai
+            g.move_log AS game_move_log, g.status AS game_status, g.is_ai AS game_is_ai,
+            g.last_move_at_ms AS game_last_move_at_ms,
+            g.started_at_ms AS game_started_at_ms,
+            g.both_seated AS game_both_seated
        FROM rooms r
        LEFT JOIN LATERAL (
-         SELECT id, room_id, rule_set, opening_rule, board_size, move_log, status, is_ai
+         SELECT id, room_id, rule_set, opening_rule, board_size, move_log, status, is_ai,
+                (EXTRACT(EPOCH FROM last_move_at) * 1000)::bigint::text AS last_move_at_ms,
+                (EXTRACT(EPOCH FROM started_at) * 1000)::bigint::text AS started_at_ms,
+                (black_player IS NOT NULL AND white_player IS NOT NULL) AS both_seated
            FROM games
           WHERE room_id = r.id
           ORDER BY CASE WHEN status = 'playing' THEN 0 ELSE 1 END, started_at DESC
@@ -290,6 +314,11 @@ export async function buildRoomView(db: Db, code: string): Promise<RoomView> {
           moveLog: row.game_move_log!,
           status: row.game_status!,
           isAi: row.game_is_ai === true,
+          lastMoveAtMs:
+            row.game_last_move_at_ms === null ? null : Number(row.game_last_move_at_ms),
+          startedAtMs:
+            row.game_started_at_ms === null ? null : Number(row.game_started_at_ms),
+          bothSeated: row.game_both_seated === true,
         }
   return viewFor(room, game)
 }

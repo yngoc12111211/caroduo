@@ -33,10 +33,10 @@ export interface ResultCopy {
  * (R5), nhưng truyền vào để sau này tách "hòa thỏa thuận" mà không đổi chữ ký.
  *
  * `endReason` (tuỳ chọn) là `games.end_reason` đọc từ DB: `'five'` | `'draw'` |
- * `'disconnect'` | `'resign'` | `null`. Thắng do đối thủ RỜI VÁN mà vẫn nói
- * "5 quân liên tiếp" là sai sự thật — F-18 AC1 yêu cầu lý do đúng ("đối thủ
- * bỏ", "đối thủ xin thua"). Các caller cũ (dialog trong ván dựng từ replay)
- * không có cột này nên bỏ trống được.
+ * `'disconnect'` | `'resign'` | `'timeout'` | `null`. Thắng do đối thủ RỜI VÁN
+ * mà vẫn nói "5 quân liên tiếp" là sai sự thật — F-18 AC1 yêu cầu lý do đúng
+ * ("đối thủ bỏ", "đối thủ xin thua", "đối thủ hết giờ"). Các caller cũ (dialog
+ * trong ván dựng từ replay) không có cột này nên bỏ trống được.
  */
 export function describeResult(
   status: GameStatus,
@@ -75,13 +75,21 @@ export function describeResult(
           : viewer === winner
             ? 'Đối thủ đã xin thua'
             : 'Bạn đã xin thua'
-      const line = endReason === 'disconnect'
-        ? forfeitLine
-        : endReason === 'resign'
-          ? resignLine
-          : blocksBothEnds
-            ? '5 quân liên tiếp — hai đầu không bị chặn'
-            : '5 quân liên tiếp'
+      const timeoutLine =
+        viewer === null
+          ? 'Một bên đã hết giờ'
+          : viewer === winner
+            ? 'Đối thủ đã hết giờ'
+            : 'Bạn đã hết giờ'
+      const line = endReason === 'timeout'
+        ? timeoutLine
+        : endReason === 'disconnect'
+          ? forfeitLine
+          : endReason === 'resign'
+            ? resignLine
+            : blocksBothEnds
+              ? '5 quân liên tiếp — hai đầu không bị chặn'
+              : '5 quân liên tiếp'
       const boardNote =
         Number.isInteger(stoneCount) && stoneCount > 0
           ? ` · ${stoneCount} nước đã đi`

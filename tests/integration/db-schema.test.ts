@@ -148,6 +148,29 @@ describe('ràng buộc schema', () => {
       )
     })
 
+    it('turn_seconds: nhận 0/15/30/60, chặn giá trị khác (migration 017)', async () => {
+      for (const value of [0, 15, 30, 60]) {
+        const code = String(600_000 + value).padStart(6, '0')
+        expect(
+          await trySql(
+            ctx.db,
+            `INSERT INTO rooms (code, mode, turn_seconds) VALUES ($1, 'realtime', $2)`,
+            [code, value],
+          ),
+          `turn_seconds=${value} phải hợp lệ`,
+        ).toBeNull()
+      }
+      for (const bad of [-1, 1, 10, 45, 120]) {
+        const code = String(700_000 + Math.abs(bad) + 1000).padStart(6, '0')
+        await expectError(
+          ctx.db,
+          `INSERT INTO rooms (code, mode, turn_seconds) VALUES ($1, 'realtime', $2)`,
+          '23514',
+          [code, bad],
+        )
+      }
+    })
+
     it('chặn status gõ sai', async () => {
       await expectError(
         ctx.db,

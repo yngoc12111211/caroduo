@@ -18,6 +18,8 @@ export interface RoomInfo {
   readonly openingRule: string
   readonly boardSize: BoardSize
   readonly status: string
+  /** `rooms.turn_seconds` — 0 = tắt, 15/30/60 = số giây mỗi lượt. */
+  readonly turnSeconds: number
 }
 
 export interface GameInfo {
@@ -29,6 +31,16 @@ export interface GameInfo {
   readonly moveLog: string
   readonly status: string
   readonly isAi: boolean
+  /** Mốc nước đi cuối (epoch ms) — `null` khi chưa đi nước nào. */
+  readonly lastMoveAtMs: number | null
+  /** `games.started_at` (epoch ms) — mốc gốc cho lượt đầu tiên. */
+  readonly startedAtMs: number | null
+  /**
+   * Đủ 2 ghế chưa (`black_player` + `white_player` đều có). Ván riêng mới
+   * nhận 1 ghế của người tạo đang chờ đối thủ ⇒ `false`: KHÔNG có đồng hồ
+   * lượt (predicate trong `repo/timeout.ts` cũng đòi đủ 2 người).
+   */
+  readonly bothSeated: boolean
 }
 
 export type RoomView =
@@ -54,6 +66,18 @@ export type RoomView =
        * "`roomId` bị cấm, `gameId` được phép".
        */
       readonly isAi: boolean
+      /**
+       * Hạn lượt trên đồng hồ server (epoch ms) — `null` khi không có đồng hồ
+       * (tắt, ván AI, đánh theo lượt). Client KHÔNG dùng trực tiếp giá trị này
+       * để đếm vì đồng hồ máy người chơi có thể lệch; dùng `turnRemainingMs`.
+       */
+      readonly turnDeadlineMs: number | null
+      /**
+       * Thời gian còn lại của lượt (ms) tính tại thời điểm dựng view. Đây là
+       * thứ client dùng để tự đếm ngược (`Date.now() + remaining`) nên không
+       * phụ thuộc múi/độ lệch đồng hồ máy.
+       */
+      readonly turnRemainingMs: number | null
     }
   | {
       readonly kind: 'finished'
@@ -84,6 +108,29 @@ export function toGameState(game: GameInfo): GameState | 'unsupported_rule' | 'c
 }
 
 /**
+ * Hạn lượt (epoch ms) của ván đang chơi — `null` khi không áp dụng.
+ *
+ * ── Vì sao chỉ realtime PvP ────────────────────────────────────────────────
+ * Ván AI: không có người thứ hai để hết giờ, AI luôn trả lời trong ~80ms.
+ * Đánh theo lượt (`correspondence`): ván lưu nhiều ngày, người chơi rời tab
+ * là bình thường — đồng hồ 15/30/60 giây sẽ giết ván ngay lập tức.
+ * Chưa đủ 2 ghế (`bothSeated=false`): phòng riêng vừa mở chỉ có người tạo
+ * ngồi chờ đối thủ — không được đếm giờ khi chưa có ai đánh.
+ * Điều kiện phải khớp CHÍNH XÁC predicate trong `server/repo/timeout.ts`.
+ */
+export function turnDeadlineFor(
+  room: Pick<RoomInfo, 'mode' | 'turnSeconds'>,
+  game: Pick<GameInfo, 'isAi' | 'lastMoveAtMs' | 'startedAtMs' | 'bothSeated'>,
+): number | null {
+  if (room.mode !== 'realtime' || room.turnSeconds <= 0 || game.isAi || !game.bothSeated) {
+    return null
+  }
+  const base = game.lastMoveAtMs ?? game.startedAtMs
+  if (base === null) return null
+  return base + room.turnSeconds * 1000
+}
+
+/**
  * View SAU một nước đi đã commit — dựng từ `state` mà `commitMove` trả về
  * (đã replay + validate ở server) thay vì SELECT rồi replay lại `move_log` lần
  * nữa (tối ưu 2026-12-18).
@@ -91,26 +138,40 @@ export function toGameState(game: GameInfo): GameState | 'unsupported_rule' | 'c
  * Chỉ giữ nguyên `room` + `isAi` từ view trước; trạng thái ván lấy từ `status`
  * vừa ghi DB. `previous` không có `room` (not_found/expired) thì trả nguyên —
  * không xảy ra trên đường đi nước hợp lệ, nhưng không bịa ra room.
+ *
+ * ── Đồng hồ lượt ───────────────────────────────────────────────────────────
+ * Nước vừa commit đã ghi `last_move_at = now()` ⇒ lượt kế tiếp bắt đầu lại
+ * đủ `turn_seconds`. Hạn mới tính từ `nowMs` truyền vào (mặc định Date.now())
+ * thay vì SELECT lại DB — lệch vài ms với `now()` của DB là không đáng kể.
  */
 export function viewAfterMove(
   previous: RoomView,
   state: GameState,
   status: string,
+  nowMs: number = Date.now(),
 ): RoomView {
   if (!('room' in previous)) return previous
   if (status === 'playing') {
+    const isAi = previous.kind === 'playing' ? previous.isAi : false
+    const active = previous.room.mode === 'realtime' && previous.room.turnSeconds > 0 && !isAi
     return {
       kind: 'playing',
       room: previous.room,
       state,
-      isAi: previous.kind === 'playing' ? previous.isAi : false,
+      isAi,
+      turnDeadlineMs: active ? nowMs + previous.room.turnSeconds * 1000 : null,
+      turnRemainingMs: active ? previous.room.turnSeconds * 1000 : null,
     }
   }
   return { kind: 'finished', room: previous.room, state, gameStatus: status }
 }
 
 /** Quyết định view cuối cùng từ room + game đang chơi. Không đụng DB. */
-export function viewFor(room: RoomInfo | null, game: GameInfo | null): RoomView {
+export function viewFor(
+  room: RoomInfo | null,
+  game: GameInfo | null,
+  nowMs: number = Date.now(),
+): RoomView {
   if (room === null) return { kind: 'not_found' }
 
   // ── Vì sao 'finished' KHÔNG còn bị coi là 'expired' ──────────────────────
@@ -129,7 +190,16 @@ export function viewFor(room: RoomInfo | null, game: GameInfo | null): RoomView 
       const state = toGameState(game)
       if (state === 'unsupported_rule') return { kind: 'unsupported_rule', room }
       if (state === 'corrupt_log') return { kind: 'corrupt_log', room }
-      return { kind: 'playing', room, state, isAi: game.isAi }
+      const turnDeadlineMs = turnDeadlineFor(room, game)
+      return {
+        kind: 'playing',
+        room,
+        state,
+        isAi: game.isAi,
+        turnDeadlineMs,
+        turnRemainingMs:
+          turnDeadlineMs === null ? null : Math.max(0, turnDeadlineMs - nowMs),
+      }
     }
     // Ván đã kết thúc: vẫn dựng state để client hiện bàn cuối + kết quả.
     // Không có state ⇒ người đi nước quyết định không bao giờ thấy mình thắng.

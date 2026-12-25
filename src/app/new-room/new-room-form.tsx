@@ -15,11 +15,15 @@ import {
   ROOM_MODES,
   ROOM_OPENINGS,
   ROOM_RULESETS,
+  ROOM_TURN_SECONDS,
+  TURN_SECONDS_LABELS,
   roomLabel,
+  turnLimitLabel,
   type RoomMode,
   type RoomOpeningId,
   type RoomRulesetId,
   type RoomSettings,
+  type TurnSeconds,
 } from '../../shared/room-options'
 import { apiErrorMessage } from '../../shared/api-error-copy'
 import { BOARD_SIZES, type BoardSize } from '../../shared/types'
@@ -48,7 +52,13 @@ export function NewRoomForm() {
   const [message, setMessage] = useState('')
 
   function select<K extends keyof RoomSettings>(key: K, value: RoomSettings[K]): void {
-    setSettings((prev) => ({ ...prev, [key]: value }))
+    setSettings((prev) => {
+      const next = { ...prev, [key]: value }
+      // Đánh theo lượt lưu nhiều ngày — đồng hồ 15/30/60 giây vô nghĩa ở đó.
+      // Reset ngay ở client để payload gửi lên luôn nhất quán với server.
+      if (key === 'mode' && value !== 'realtime') next.turnSeconds = 0
+      return next
+    })
     if (phase === 'created') {
       setCreated(null)
       setPhase('editing')
@@ -170,6 +180,44 @@ export function NewRoomForm() {
         ))}
       </fieldset>
 
+      <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 8 }}>
+        <legend style={{ font: '700 15px/1.4 system-ui, sans-serif', color: '#1b2a22', padding: 0 }}>
+          Thời gian mỗi lượt
+        </legend>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {ROOM_TURN_SECONDS.map((value) => {
+            const disabled = settings.mode !== 'realtime'
+            return (
+              <label
+                key={value}
+                style={{
+                  ...labelStyle,
+                  flex: '1 1 64px',
+                  justifyContent: 'center',
+                  opacity: disabled ? 0.55 : 1,
+                  cursor: disabled ? 'default' : 'pointer',
+                }}
+              >
+                <input
+                  type="radio"
+                  name="turnSeconds"
+                  value={value}
+                  disabled={disabled}
+                  checked={settings.turnSeconds === value}
+                  onChange={() => select('turnSeconds', value as TurnSeconds)}
+                />
+                <span>{TURN_SECONDS_LABELS[value]}</span>
+              </label>
+            )
+          })}
+        </div>
+        <small style={{ color: '#5c6b61', font: '400 13px/1.5 system-ui, sans-serif' }}>
+          {settings.mode === 'realtime'
+            ? 'Hết giờ là thua lượt đó. Chỉ áp dụng khi đánh với người thật.'
+            : 'Chỉ có khi đánh ngay — đánh theo lượt không tính giờ.'}
+        </small>
+      </fieldset>
+
       <label style={{ display: 'grid', gap: 6 }}>
         <span style={{ font: '700 15px/1.4 system-ui, sans-serif', color: '#1b2a22' }}>
           Kích thước bàn
@@ -186,7 +234,11 @@ export function NewRoomForm() {
       </label>
 
       <p style={{ margin: 0, color: '#5c6b61', font: '400 14px/1.5 system-ui, sans-serif' }}>
-        Luật hiện tại: <strong>{roomLabel(settings)}</strong>
+        Luật hiện tại:{' '}
+        <strong>
+          {roomLabel(settings)}
+          {turnLimitLabel(settings) !== null ? ` · ${turnLimitLabel(settings)}` : ''}
+        </strong>
       </p>
 
       <button
@@ -227,6 +279,8 @@ const labelStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'flex-start',
   gap: 10,
+  minHeight: 44,
+  boxSizing: 'border-box',
   padding: '10px 12px',
   borderRadius: 8,
   border: '1px solid #d7ded8',

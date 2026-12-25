@@ -36,6 +36,8 @@ export interface WireRoomInfo {
   readonly openingRule: string
   readonly boardSize: number
   readonly status: string
+  /** `rooms.turn_seconds` — 0 = tắt; chỉ realtime PvP mới > 0. */
+  readonly turnSeconds: number
 }
 
 export type WireRoomView =
@@ -46,6 +48,10 @@ export type WireRoomView =
       readonly state: GameState
       /** `games.is_ai` — xem `RoomView` trong `repo/room-view.ts`. */
       readonly isAi: boolean
+      /** Hạn lượt (epoch ms server) — `null` khi không có đồng hồ. */
+      readonly turnDeadlineMs: number | null
+      /** Thời gian còn lại của lượt (ms) tại lúc gửi — client đếm từ đây. */
+      readonly turnRemainingMs: number | null
     }
   | {
       readonly kind: 'finished'
@@ -70,6 +76,7 @@ function toWireRoom(room: {
   readonly openingRule: string
   readonly boardSize: number
   readonly status: string
+  readonly turnSeconds: number
 }): WireRoomInfo {
   return {
     code: room.code,
@@ -78,6 +85,7 @@ function toWireRoom(room: {
     openingRule: room.openingRule,
     boardSize: room.boardSize,
     status: room.status,
+    turnSeconds: room.turnSeconds,
   }
 }
 
@@ -90,7 +98,14 @@ export function toWireView(view: RoomView): WireRoomView {
     case 'waiting':
       return { kind: 'waiting', room: toWireRoom(view.room) }
     case 'playing':
-      return { kind: 'playing', room: toWireRoom(view.room), state: view.state, isAi: view.isAi }
+      return {
+        kind: 'playing',
+        room: toWireRoom(view.room),
+        state: view.state,
+        isAi: view.isAi,
+        turnDeadlineMs: view.turnDeadlineMs,
+        turnRemainingMs: view.turnRemainingMs,
+      }
     case 'finished':
       return {
         kind: 'finished',

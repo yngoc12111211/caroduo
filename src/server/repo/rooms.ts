@@ -13,7 +13,7 @@
  */
 
 import type { Db } from '../db/types'
-import type { RoomSettings } from '../../shared/room-options'
+import type { RoomSettings, TurnSeconds } from '../../shared/room-options'
 import { STALE_AFTER_DAYS } from '../../shared/game-list'
 import type { RoomSource } from '../../shared/rate-limit'
 
@@ -26,13 +26,19 @@ export interface RoomRow {
   readonly rule_set: RoomSettings['ruleSet']
   readonly opening_rule: RoomSettings['opening']
   readonly board_size: RoomSettings['boardSize']
+  readonly turn_seconds: number
   readonly status: string
   readonly created_by: string | null
   readonly created_at: Date | string
   readonly expires_at: Date | string
 }
 
-export interface CreateRoomInput extends RoomSettings {
+export interface CreateRoomInput extends Omit<RoomSettings, 'turnSeconds'> {
+  /**
+   * Thời gian tối đa mỗi lượt (giây), 0 = tắt. Tuỳ chọn để caller cũ
+   * (ván AI, ghép trận, test) không phải sửa — mặc định 0.
+   */
+  readonly turnSeconds?: TurnSeconds
   readonly creatorId: string
   /** Injectable để test — production truyền `() => randomInt(0, 1_000_000)`. */
   readonly codeGenerator: () => number
@@ -79,12 +85,13 @@ export async function createRoom(db: Db, input: CreateRoomInput): Promise<RoomRo
     const code = formatCode(raw)
     try {
       const result = await db.query<RoomRow>(
-        `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, created_by, created_via)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING id, code, mode, rule_set, opening_rule, board_size, status,
+        `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, turn_seconds, created_by, created_via)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id, code, mode, rule_set, opening_rule, board_size, turn_seconds, status,
                    created_by, created_at, expires_at`,
         [
-          code, input.mode, input.ruleSet, input.opening, input.boardSize, input.creatorId,
+          code, input.mode, input.ruleSet, input.opening, input.boardSize,
+          input.turnSeconds ?? 0, input.creatorId,
           input.source ?? 'invite',
         ],
       )

@@ -34,6 +34,7 @@ const room = {
   openingRule: 'none',
   boardSize: 15 as const,
   status: 'playing',
+  turnSeconds: 30,
 }
 
 const state: GameState = {
@@ -52,8 +53,21 @@ function jsonOf(value: unknown): string {
 describe('toWireView — không rò UUID phòng', () => {
   const cases: ReadonlyArray<readonly [string, RoomView]> = [
     ['waiting', { kind: 'waiting', room }],
-    ['playing', { kind: 'playing', room, state, isAi: false }],
-    ['playing với AI', { kind: 'playing', room, state, isAi: true }],
+    [
+      'playing',
+      { kind: 'playing', room, state, isAi: false, turnDeadlineMs: null, turnRemainingMs: null },
+    ],
+    [
+      'playing có đồng hồ lượt',
+      {
+        kind: 'playing', room, state, isAi: false,
+        turnDeadlineMs: 1_700_000_030_000, turnRemainingMs: 12_345,
+      },
+    ],
+    [
+      'playing với AI',
+      { kind: 'playing', room, state, isAi: true, turnDeadlineMs: null, turnRemainingMs: null },
+    ],
     ['finished có state', { kind: 'finished', room, state, gameStatus: 'black_win' }],
     ['finished không state', { kind: 'finished', room, gameStatus: 'black_win' }],
     ['unsupported_rule', { kind: 'unsupported_rule', room }],
@@ -77,7 +91,10 @@ describe('toWireView — không rò UUID phòng', () => {
   })
 
   it('vẫn giữ đủ trường client cần để vẽ bàn', () => {
-    const wire = toWireView({ kind: 'playing', room, state, isAi: false })
+    const wire = toWireView({
+      kind: 'playing', room, state, isAi: false,
+      turnDeadlineMs: 1_700_000_030_000, turnRemainingMs: 12_345,
+    })
     expect(wire).toEqual({
       kind: 'playing',
       room: {
@@ -87,10 +104,28 @@ describe('toWireView — không rò UUID phòng', () => {
         openingRule: 'none',
         boardSize: 15,
         status: 'playing',
+        turnSeconds: 30,
       },
       state,
       isAi: false,
+      turnDeadlineMs: 1_700_000_030_000,
+      turnRemainingMs: 12_345,
     })
+  })
+
+  it('đồng hồ lượt: deadline/remaining tới client đúng giá trị, null khi tắt', () => {
+    const timed = toWireView({
+      kind: 'playing', room, state, isAi: false,
+      turnDeadlineMs: 1_700_000_030_000, turnRemainingMs: 0,
+    })
+    expect(timed).toHaveProperty('turnDeadlineMs', 1_700_000_030_000)
+    expect(timed).toHaveProperty('turnRemainingMs', 0)
+
+    const off = toWireView({
+      kind: 'playing', room, state, isAi: false, turnDeadlineMs: null, turnRemainingMs: null,
+    })
+    expect(off).toHaveProperty('turnDeadlineMs', null)
+    expect(off).toHaveProperty('turnRemainingMs', null)
   })
 
   /**
@@ -103,10 +138,14 @@ describe('toWireView — không rò UUID phòng', () => {
    * Test này khoá cả HAI chiều: `true` tới client, `false` không bị đảo.
    */
   it('isAi đi qua wire đúng giá trị (ván AI ⇒ true, PvP ⇒ false)', () => {
-    const ai = toWireView({ kind: 'playing', room, state, isAi: true })
+    const ai = toWireView({
+      kind: 'playing', room, state, isAi: true, turnDeadlineMs: null, turnRemainingMs: null,
+    })
     expect(ai).toHaveProperty('isAi', true)
 
-    const pvp = toWireView({ kind: 'playing', room, state, isAi: false })
+    const pvp = toWireView({
+      kind: 'playing', room, state, isAi: false, turnDeadlineMs: null, turnRemainingMs: null,
+    })
     expect(pvp).toHaveProperty('isAi', false)
   })
 

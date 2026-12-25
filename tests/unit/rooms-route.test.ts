@@ -58,6 +58,7 @@ function okRow(code = '123456') {
     rule_set: 'vn',
     opening_rule: 'none',
     board_size: 15,
+    turn_seconds: 0,
     status: 'waiting',
     created_by: ID,
     created_at: new Date(),
@@ -158,7 +159,42 @@ describe('AC2 — 2 mode × 3 ruleset × 2 opening × 2 board size', () => {
       ruleSet: 'freestyle',
       opening: 'none',
       boardSize: 19,
+      turnSeconds: 0,
     })
+  })
+})
+
+describe('turn timer — validate turnSeconds trong POST /api/rooms', () => {
+  it.each([0, 15, 30, 60])('realtime + turnSeconds=%s ⇒ truyền xuống repo + trả lại body', async (turnSeconds) => {
+    const response = await post({ mode: 'realtime', turnSeconds }, ID)
+    expect(response.status).toBe(200)
+    const call = createRoom.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(call.turnSeconds).toBe(turnSeconds)
+    const body = (await response.json()) as { settings: Record<string, unknown> }
+    expect(body.settings.turnSeconds).toBe(turnSeconds)
+  })
+
+  it('không gửi turnSeconds ⇒ mặc định 0 (tắt)', async () => {
+    await post({}, ID)
+    const call = createRoom.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(call.turnSeconds).toBe(0)
+  })
+
+  it('giá trị lạ ⇒ 400 invalid_settings, KHÔNG đụng DB', async () => {
+    for (const bad of [10, 45, 120, -1, '30', null, true, 15.5]) {
+      const response = await post({ turnSeconds: bad }, ID)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({ error: 'invalid_settings' })
+    }
+    expect(ensurePlayer).not.toHaveBeenCalled()
+    expect(createRoom).not.toHaveBeenCalled()
+  })
+
+  it('correspondence + turnSeconds > 0 ⇒ 400 invalid_settings (đánh theo lượt không có đồng hồ)', async () => {
+    const response = await post({ mode: 'correspondence', turnSeconds: 30 }, ID)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ error: 'invalid_settings' })
+    expect(createRoom).not.toHaveBeenCalled()
   })
 })
 
@@ -200,6 +236,7 @@ describe('AC5 — mặc định', () => {
     expect(call.ruleSet).toBe('vn')
     expect(call.opening).toBe('none')
     expect(call.boardSize).toBe(15)
+    expect(call.turnSeconds).toBe(0)
   })
 
   it('không có header ⇒ 401, không đụng DB', async () => {
