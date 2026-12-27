@@ -46,6 +46,11 @@ export interface RematchButtonProps {
    * vì không có gì để "đổi bên" (AI luôn Trắng, người luôn Đen).
    */
   readonly ai?: boolean
+  /**
+   * `true` ⇒ giữa loạt Bo3/Bo5 (loạt chưa ngã ngũ): nút tạo VÁN KẾ TIẾP trong
+   * cùng loạt (cùng `series_no`), không phải "Đấu lại" mở loạt mới.
+   */
+  readonly nextGame?: boolean
 }
 
 /**
@@ -61,7 +66,7 @@ const SSE_SILENCE_LIMIT_MS = 60_000
 /** Poll chậm khi SSE không dùng được — 2 request/phút, không phải 30. */
 const FALLBACK_POLL_MS = 30_000
 
-export function RematchButton({ code, ai = false }: RematchButtonProps) {
+export function RematchButton({ code, ai = false, nextGame = false }: RematchButtonProps) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState('')
   const mounted = useRef(true)
@@ -211,7 +216,11 @@ export function RematchButton({ code, ai = false }: RematchButtonProps) {
       }
       setPhase('done')
       setMessage(body.created === true
-        ? (ai ? 'Ván mới đã tạo — bạn vẫn đi Đen.' : 'Ván mới đã tạo — đổi bên đi trước.')
+        ? (ai
+            ? 'Ván mới đã tạo — bạn vẫn đi Đen.'
+            : nextGame
+              ? 'Ván tiếp theo đã tạo — đổi bên đi trước.'
+              : 'Ván mới đã tạo — đổi bên đi trước.')
         : 'Đang vào ván mới…')
       window.location.reload()
     } catch {
@@ -224,6 +233,7 @@ export function RematchButton({ code, ai = false }: RematchButtonProps) {
   const label = phase === 'busy' ? 'Đang tạo ván…'
     : phase === 'done' ? 'Ván mới sẵn sàng'
     : ai ? 'Đấu lại với AI'
+    : nextGame ? 'Ván tiếp theo (đổi bên)'
     : 'Đấu lại (đổi bên)'
 
   return (

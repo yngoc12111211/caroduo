@@ -14,7 +14,7 @@
 
 import Link from 'next/link'
 
-import { turnLimitLabel, type RoomSettings } from '../../shared/room-options'
+import { seriesLimitLabel, turnLimitLabel, type RoomSettings } from '../../shared/room-options'
 
 export interface CreatedRoom {
   readonly code: string
@@ -59,6 +59,9 @@ export function CreatedRoomPanel({ created, message, onCopy }: CreatedRoomPanelP
       </p>
       <p style={{ margin: 0, font: '400 14px/1.5 system-ui, sans-serif', color: '#3d4c42' }}>
         {created.label} · Bàn {created.settings.boardSize} × {created.settings.boardSize}
+        {seriesLimitLabel(created.settings) !== null
+          ? ` · ${seriesLimitLabel(created.settings)}`
+          : ''}
         {turnLimitLabel(created.settings) !== null
           ? ` · ${turnLimitLabel(created.settings)}`
           : ''}

@@ -36,12 +36,14 @@ import {
 import { originFromHeaders } from '../../../shared/public-origin'
 import {
   DEFAULT_ROOM_SETTINGS,
+  isBestOf,
   isImplementedSettings,
   ROOM_MODES,
   ROOM_OPENINGS,
   ROOM_RULESETS,
   roomLabel,
   isTurnSeconds,
+  type BestOf,
   type RoomMode,
   type RoomOpeningId,
   type RoomRulesetId,
@@ -56,6 +58,7 @@ interface CreateRoomBody {
   opening?: unknown
   boardSize?: unknown
   turnSeconds?: unknown
+  bestOf?: unknown
   /** Bị bỏ qua — KHÔNG phải cập nhật phòng cũ (D8). */
   roomId?: unknown
 }
@@ -70,12 +73,14 @@ function parseSettings(body: CreateRoomBody): RoomSettings | null {
   const opening = body.opening === undefined ? DEFAULT_ROOM_SETTINGS.opening : body.opening
   const boardSize = body.boardSize === undefined ? DEFAULT_ROOM_SETTINGS.boardSize : body.boardSize
   const turnSeconds = body.turnSeconds === undefined ? DEFAULT_ROOM_SETTINGS.turnSeconds : body.turnSeconds
+  const bestOf = body.bestOf === undefined ? DEFAULT_ROOM_SETTINGS.bestOf : body.bestOf
 
   if (!isOneOf<RoomMode>(mode, ROOM_MODES)) return null
   if (!isOneOf<RoomRulesetId>(ruleSet, ROOM_RULESETS)) return null
   if (!isOneOf<RoomOpeningId>(opening, ROOM_OPENINGS)) return null
   if (typeof boardSize !== 'number' || !BOARD_SIZES.includes(boardSize as BoardSize)) return null
   if (!isTurnSeconds(turnSeconds)) return null
+  if (!isBestOf(bestOf)) return null
 
   const settings: RoomSettings = {
     mode,
@@ -83,6 +88,7 @@ function parseSettings(body: CreateRoomBody): RoomSettings | null {
     opening,
     boardSize: boardSize as BoardSize,
     turnSeconds: turnSeconds as TurnSeconds,
+    bestOf: bestOf as BestOf,
   }
   return isImplementedSettings(settings) ? settings : null
 }

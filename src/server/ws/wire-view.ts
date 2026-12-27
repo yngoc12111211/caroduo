@@ -27,6 +27,7 @@
 
 import type { RoomView } from '../repo/room-view'
 import type { GameState } from '../../shared/types'
+import type { SeriesInfo } from '../../shared/series'
 
 /** `RoomInfo` đã bỏ UUID — chỉ còn thứ client thực sự cần để vẽ bàn. */
 export interface WireRoomInfo {
@@ -38,6 +39,8 @@ export interface WireRoomInfo {
   readonly status: string
   /** `rooms.turn_seconds` — 0 = tắt; chỉ realtime PvP mới > 0. */
   readonly turnSeconds: number
+  /** `rooms.best_of` — 1 = ván đơn, 3 = Bo3, 5 = Bo5. */
+  readonly bestOf: number
 }
 
 export type WireRoomView =
@@ -52,12 +55,16 @@ export type WireRoomView =
       readonly turnDeadlineMs: number | null
       /** Thời gian còn lại của lượt (ms) tại lúc gửi — client đếm từ đây. */
       readonly turnRemainingMs: number | null
+      /** Trạng thái đấu loạt (`null` khi ván đơn / ván AI). */
+      readonly series: SeriesInfo | null
     }
   | {
       readonly kind: 'finished'
       readonly room: WireRoomInfo
       readonly state?: GameState
       readonly gameStatus?: string
+      /** Trạng thái đấu loạt tại ván vừa xong. */
+      readonly series: SeriesInfo | null
     }
   | { readonly kind: 'not_found' }
   | { readonly kind: 'expired' }
@@ -77,6 +84,7 @@ function toWireRoom(room: {
   readonly boardSize: number
   readonly status: string
   readonly turnSeconds: number
+  readonly bestOf: number
 }): WireRoomInfo {
   return {
     code: room.code,
@@ -86,6 +94,7 @@ function toWireRoom(room: {
     boardSize: room.boardSize,
     status: room.status,
     turnSeconds: room.turnSeconds,
+    bestOf: room.bestOf,
   }
 }
 
@@ -105,6 +114,7 @@ export function toWireView(view: RoomView): WireRoomView {
         isAi: view.isAi,
         turnDeadlineMs: view.turnDeadlineMs,
         turnRemainingMs: view.turnRemainingMs,
+        series: view.series,
       }
     case 'finished':
       return {
@@ -112,6 +122,7 @@ export function toWireView(view: RoomView): WireRoomView {
         room: toWireRoom(view.room),
         ...(view.state === undefined ? {} : { state: view.state }),
         ...(view.gameStatus === undefined ? {} : { gameStatus: view.gameStatus }),
+        series: view.series,
       }
     case 'unsupported_rule':
       return { kind: 'unsupported_rule', room: toWireRoom(view.room) }

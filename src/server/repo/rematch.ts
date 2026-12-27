@@ -23,6 +23,7 @@
 import type { Db } from '../db/types'
 import { findActivePlayer } from './players'
 import { currentRoomIdForCode } from './room-lookup'
+import { loadSeriesInfo } from './series'
 
 export type RematchError =
   | 'room_not_found'
@@ -54,6 +55,7 @@ interface GameRow {
   /** `null` khi là ván AI (Trắng không có player row). */
   readonly white: string | null
   readonly is_ai: boolean
+  readonly series_no: number
 }
 
 /**
@@ -74,9 +76,10 @@ export async function createRematch(
       rule_set: string
       opening_rule: string
       board_size: number
+      best_of: number
       status: string
     }>(
-      `SELECT id, code, mode, rule_set, opening_rule, board_size, status
+      `SELECT id, code, mode, rule_set, opening_rule, board_size, best_of, status
          FROM rooms
         WHERE code = $1 AND status IN ('playing', 'waiting', 'finished')
         ORDER BY CASE status
@@ -114,7 +117,7 @@ export async function createRematch(
     // Ván trước: gần nhất đã kết thúc. Bao gồm cả ván AI (`white_player` NULL)
     // — xem ghi chú đầu file.
     const finished = await tx.query<GameRow>(
-      `SELECT id, black_player AS black, white_player AS white, is_ai
+      `SELECT id, black_player AS black, white_player AS white, is_ai, series_no
          FROM games
         WHERE room_id = $1
           AND status IN ('black_win', 'white_win', 'draw', 'abandoned')
@@ -157,6 +160,16 @@ export async function createRematch(
       }
     }
 
+    // Đấu loạt: loạt chưa xong ⇒ ván kế tiếp CÙNG `series_no`; loạt đã xong
+    // (đủ `winsNeeded` hoặc đủ `best_of` ván) ⇒ mở loạt mới `series_no + 1`.
+    // Ván đơn / ván AI luôn `series_no = 1`.
+    let nextSeriesNo = 1
+    if (room.best_of > 1 && !previous.is_ai) {
+      const series = await loadSeriesInfo(tx, room.id, room.best_of)
+      nextSeriesNo =
+        series !== null && series.complete ? series.seriesNo + 1 : previous.series_no
+    }
+
     // F-18 AC2: đổi bên — người đi sau ở ván trước thành Đen (đi trước) ở ván mới.
     // Dùng VALUES thay vì INSERT..SELECT: dữ liệu đã đọc từ room (đang bị khóa),
     // không cần query lại rooms trong cùng transaction.
@@ -166,17 +179,20 @@ export async function createRematch(
     const inserted = previous.is_ai
       ? await tx.query<{ id: string }>(
           `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
-                              board_size, status, started_at, is_ai)
-           VALUES ($1, $2, NULL, $3, $4, $5, 'playing', now(), true)
+                              board_size, status, started_at, is_ai, series_no)
+           VALUES ($1, $2, NULL, $3, $4, $5, 'playing', now(), true, 1)
            RETURNING id`,
           [room.id, previous.black, room.rule_set, room.opening_rule, room.board_size],
         )
       : await tx.query<{ id: string }>(
           `INSERT INTO games (room_id, black_player, white_player, rule_set, opening_rule,
-                              board_size, status, started_at, is_ai)
-           VALUES ($1, $2, $3, $4, $5, $6, 'playing', now(), false)
+                              board_size, status, started_at, is_ai, series_no)
+           VALUES ($1, $2, $3, $4, $5, $6, 'playing', now(), false, $7)
            RETURNING id`,
-          [room.id, previous.white, previous.black, room.rule_set, room.opening_rule, room.board_size],
+          [
+            room.id, previous.white, previous.black, room.rule_set, room.opening_rule,
+            room.board_size, nextSeriesNo,
+          ],
         )
     const gameId = inserted.rows[0]?.id
     if (gameId === undefined) throw new Error('createRematch: INSERT game trả về 0 row')

@@ -6,6 +6,7 @@
 import type { Db } from '../db/types'
 import type { BoardSize } from '../../shared/types'
 import { viewFor, type GameInfo, type RoomInfo, type RoomView } from './room-view'
+import { loadSeriesInfo } from './series'
 
 interface RoomRow {
   id: string
@@ -15,6 +16,7 @@ interface RoomRow {
   opening_rule: string
   board_size: number
   turn_seconds: number
+  best_of: number
   status: string
 }
 
@@ -42,6 +44,7 @@ function toRoomInfo(row: RoomRow): RoomInfo {
     boardSize: row.board_size as BoardSize,
     status: row.status,
     turnSeconds: row.turn_seconds,
+    bestOf: row.best_of,
   }
 }
 
@@ -72,7 +75,7 @@ function toGameInfo(row: GameRow): GameInfo {
  */
 export async function findRoomForCode(db: Db, code: string): Promise<RoomInfo | null> {
   const { rows } = await db.query<RoomRow>(
-    `SELECT id, code, mode, rule_set, opening_rule, board_size, turn_seconds, status
+    `SELECT id, code, mode, rule_set, opening_rule, board_size, turn_seconds, best_of, status
        FROM rooms
       WHERE code = $1 AND status IN ('waiting', 'playing', 'finished', 'expired')
       ORDER BY CASE status WHEN 'playing' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
@@ -275,7 +278,7 @@ interface RoomWithGameRow extends RoomRow {
 export async function buildRoomView(db: Db, code: string): Promise<RoomView> {
   const { rows } = await db.query<RoomWithGameRow>(
     `SELECT r.id, r.code, r.mode, r.rule_set, r.opening_rule, r.board_size,
-            r.turn_seconds, r.status,
+            r.turn_seconds, r.best_of, r.status,
             g.id AS game_id, g.room_id AS game_room_id, g.rule_set AS game_rule_set,
             g.opening_rule AS game_opening_rule, g.board_size AS game_board_size,
             g.move_log AS game_move_log, g.status AS game_status, g.is_ai AS game_is_ai,
@@ -320,5 +323,8 @@ export async function buildRoomView(db: Db, code: string): Promise<RoomView> {
             row.game_started_at_ms === null ? null : Number(row.game_started_at_ms),
           bothSeated: row.game_both_seated === true,
         }
-  return viewFor(room, game)
+  // Đấu loạt: chỉ query thêm khi phòng thực sự là Bo3/Bo5 (ván đơn giữ nguyên
+  // 1 roundtrip như trước).
+  const series = room.bestOf > 1 ? await loadSeriesInfo(db, room.id, room.bestOf) : null
+  return viewFor(room, game, Date.now(), series)
 }

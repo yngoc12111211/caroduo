@@ -67,7 +67,8 @@ describe('NewRoomForm — fieldset "Thời gian mỗi lượt"', () => {
 
   it('đổi sang đánh theo lượt ⇒ reset turnSeconds về 0 trong cùng setSettings', () => {
     const source = readFileSync(path.join(repoRoot, 'src/app/new-room/new-room-form.tsx'), 'utf8')
-    expect(source).toContain("if (key === 'mode' && value !== 'realtime') next.turnSeconds = 0")
+    expect(source).toContain("if (key === 'mode' && value !== 'realtime') {")
+    expect(source).toContain('next.turnSeconds = 0')
     expect(source).toContain("settings.mode !== 'realtime'")
   })
 

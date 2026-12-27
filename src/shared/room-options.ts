@@ -94,12 +94,49 @@ export function turnLimitLabel(
   return `Mỗi lượt ${turnSecondsLabel(settings.turnSeconds)}`
 }
 
+/**
+ * Đấu loạt: `1` = ván đơn, `3` = Bo3 (thắng 2 ván), `5` = Bo5 (thắng 3 ván).
+ * Chỉ áp dụng cho phòng `realtime` PvP (ván AI và đánh theo lượt luôn 1 ván).
+ *
+ * Source of truth cho CHECK `rooms.best_of` trong migration 018.
+ */
+export type BestOf = 1 | 3 | 5
+
+export const ROOM_BEST_OF: ReadonlyArray<BestOf> = [1, 3, 5] as const
+
+export const BEST_OF_LABELS: Readonly<Record<BestOf, string>> = {
+  1: '1 ván',
+  3: 'Bo3',
+  5: 'Bo5',
+}
+
+export function isBestOf(value: unknown): value is BestOf {
+  return typeof value === 'number' && ROOM_BEST_OF.includes(value as BestOf)
+}
+
+/** Nhãn hiển thị; dữ liệu lạ fallback `${n} ván` thay vì `undefined`. */
+export function bestOfLabel(value: number): string {
+  return BEST_OF_LABELS[value as BestOf] ?? `${value} ván`
+}
+
+/**
+ * Câu mô tả loạt cho settingsLine / panel sau khi tạo phòng. `null` khi ván
+ * đơn (mặc định) hoặc chế độ không áp dụng loạt (đánh theo lượt).
+ */
+export function seriesLimitLabel(
+  settings: Pick<RoomSettings, 'mode' | 'bestOf'>,
+): string | null {
+  if (settings.mode !== 'realtime' || settings.bestOf <= 1) return null
+  return bestOfLabel(settings.bestOf)
+}
+
 export interface RoomSettings {
   readonly mode: RoomMode
   readonly ruleSet: RoomRulesetId
   readonly opening: RoomOpeningId
   readonly boardSize: BoardSize
   readonly turnSeconds: TurnSeconds
+  readonly bestOf: BestOf
 }
 
 export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
@@ -108,6 +145,7 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
   opening: 'none',
   boardSize: 15,
   turnSeconds: 0,
+  bestOf: 1,
 }
 
 /**
@@ -143,8 +181,11 @@ export function isImplementedSettings(settings: RoomSettings): boolean {
     ROOM_OPENINGS.some((option) => option.id === settings.opening && option.implemented) &&
     BOARD_SIZES.includes(settings.boardSize) &&
     isTurnSeconds(settings.turnSeconds) &&
+    isBestOf(settings.bestOf) &&
     // Đồng hồ lượt chỉ có nghĩa ở phòng đánh ngay với người thật. Đánh theo
     // lượt (ván lưu nhiều ngày) và ván AI không bao giờ hết giờ.
-    (settings.mode === 'realtime' || settings.turnSeconds === 0)
+    (settings.mode === 'realtime' || settings.turnSeconds === 0) &&
+    // Đấu loạt Bo3/Bo5 cũng chỉ có nghĩa khi đánh ngay với người thật.
+    (settings.mode === 'realtime' || settings.bestOf === 1)
   )
 }

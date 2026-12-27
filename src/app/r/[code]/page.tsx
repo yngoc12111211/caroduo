@@ -35,7 +35,15 @@ import { seatAvailability } from '../../../server/repo/room-seat'
 import { COOKIE_NAME, createSessionConfig, verifyPlayerId } from '../../../server/session'
 import { originFromHeaders } from '../../../shared/public-origin'
 import { describeResult, resultAnnouncement, resultShareText } from '../../../shared/result-copy'
-import { roomLabel, turnLimitLabel, type RoomMode, type TurnSeconds } from '../../../shared/room-options'
+import { describeSeriesOutcome, seriesContinueLine } from '../../../shared/series-copy'
+import {
+  roomLabel,
+  seriesLimitLabel,
+  turnLimitLabel,
+  type BestOf,
+  type RoomMode,
+  type TurnSeconds,
+} from '../../../shared/room-options'
 import { isValidCode } from '../../../shared/join-code'
 import type { RulesetId } from '../../../core/rules/types'
 import type { RoomInfo } from '../../../server/repo/room-view'
@@ -101,11 +109,18 @@ function settingsLine(room: RoomInfo): string {
   const ruleSet = room.ruleSet as Parameters<typeof roomLabel>[0]['ruleSet']
   const opening = room.openingRule as Parameters<typeof roomLabel>[0]['opening']
   const base = `${roomLabel({ ruleSet, opening })} · Bàn ${room.boardSize as BoardSize} × ${room.boardSize as BoardSize}`
+  const series = seriesLimitLabel({
+    mode: room.mode as RoomMode,
+    bestOf: room.bestOf as BestOf,
+  })
   const turn = turnLimitLabel({
     mode: room.mode as RoomMode,
     turnSeconds: room.turnSeconds as TurnSeconds,
   })
-  return turn === null ? base : `${base} · ${turn}`
+  let line = base
+  if (series !== null) line = `${line} · ${series}`
+  if (turn !== null) line = `${line} · ${turn}`
+  return line
 }
 
 export default async function RoomPage({ params, searchParams }: PageProps) {
@@ -234,20 +249,56 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
             finished?.endReason ?? null,
           )
         : null
-    const nextStep = isParticipant
-      ? 'Bấm “Đấu lại” để chơi ván mới ngay, hoặc xem lại từng nước.'
-      : 'Bạn có thể xem lại từng nước hoặc tạo phòng mới.'
-    const bannerText = resultCopy === null
-      ? `Ván này đã kết thúc. ${nextStep}`
-      : `${resultCopy.title} — ${resultCopy.reason}. ${nextStep}`
+    /**
+     * Đấu loạt Bo3/Bo5:
+     *  - giữa loạt (`series.complete === false`): kết quả ván vừa xong + tỉ số,
+     *    nút "Ván tiếp theo" tạo ván kế tiếp (cùng loạt, đổi bên);
+     *  - hết loạt: kết quả LOẠT (`describeSeriesOutcome`) + kết quả ván cuối,
+     *    nút "Đấu lại" mở loạt mới.
+     * `null` với ván đơn / ván AI ⇒ giữ nguyên hành vi cũ.
+     */
+    const series = view.series
+    const seriesOutcome = series === null ? null : describeSeriesOutcome(series, viewerColor)
+    const midSeries = series !== null && !series.complete
+
+    let nextStep: string
+    if (midSeries) {
+      nextStep = isParticipant
+        ? 'Bấm “Ván tiếp theo” để chơi ván kế tiếp.'
+        : 'Bạn có thể xem lại từng nước hoặc chờ ván tiếp theo.'
+    } else if (seriesOutcome !== null) {
+      nextStep = isParticipant
+        ? 'Bấm “Đấu lại” để chơi loạt mới ngay, hoặc xem lại từng nước.'
+        : 'Bạn có thể xem lại từng nước hoặc tạo phòng mới.'
+    } else {
+      nextStep = isParticipant
+        ? 'Bấm “Đấu lại” để chơi ván mới ngay, hoặc xem lại từng nước.'
+        : 'Bạn có thể xem lại từng nước hoặc tạo phòng mới.'
+    }
+    const gameResultText = resultCopy === null
+      ? 'Ván này đã kết thúc.'
+      : `${resultCopy.title} — ${resultCopy.reason}.`
+    let bannerText: string
+    if (midSeries && series !== null) {
+      bannerText = `${gameResultText} ${seriesContinueLine(series, viewerColor)} ${nextStep}`
+    } else if (seriesOutcome !== null) {
+      bannerText = `${seriesOutcome.title}. Ván cuối: ${gameResultText} ${nextStep}`
+    } else {
+      bannerText = `${gameResultText} ${nextStep}`
+    }
     // Chia sẻ link xem lại ván (chỉ chứa mã phòng, không UUID), nói theo góc
     // nhìn người xem: người thắng mới được nói "Mình vừa thắng".
     const replayShareUrl = `${shareOrigin}/replay/${view.room.code}`
+    const shareText = seriesOutcome === null
+      ? resultShareText(resultCopy)
+      : `${seriesOutcome.title}. ${resultShareText(resultCopy)}`
     return (
       <main style={mainStyle}>
         <div style={cardStyle}>
           <Banner text={bannerText} />
-          {isParticipant ? <RematchButton code={view.room.code} ai={isAiGame} /> : null}
+          {isParticipant ? (
+            <RematchButton code={view.room.code} ai={isAiGame} nextGame={midSeries} />
+          ) : null}
           <RewardedHint code={view.room.code} />
           <Board
             state={finalState}
@@ -261,7 +312,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
           />
           <ShareResultButton
             url={replayShareUrl}
-            text={resultShareText(resultCopy)}
+            text={shareText}
           />
           <Link
             href={`/replay/${view.room.code}`}
@@ -369,6 +420,7 @@ export default async function RoomPage({ params, searchParams }: PageProps) {
               reuseQuickPlaySocket={reuseQuickPlaySocket}
               initialIsAi={view.isAi}
               initialTurnRemainingMs={view.turnRemainingMs}
+              initialSeries={view.series}
             />
           )
         ) : (

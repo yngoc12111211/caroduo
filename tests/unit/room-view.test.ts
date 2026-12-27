@@ -26,6 +26,7 @@ function room(overrides: Partial<RoomInfo> = {}): RoomInfo {
     boardSize: 15,
     status: 'waiting',
     turnSeconds: 0,
+    bestOf: 1,
     ...overrides,
   }
 }
@@ -232,6 +233,7 @@ describe('turn timer — turnDeadlineFor / viewFor / viewAfterMove', () => {
       isAi: false,
       turnDeadlineMs: NOW - 1000,
       turnRemainingMs: 1000,
+      series: null,
     }
     const next = viewAfterMove(prev, state, 'playing', NOW + 500)
     expect(next.kind).toBe('playing')
@@ -244,15 +246,15 @@ describe('turn timer — turnDeadlineFor / viewFor / viewAfterMove', () => {
     const cases: ReadonlyArray<RoomView> = [
       {
         kind: 'playing', room: room({ status: 'playing', turnSeconds: 30 }), state,
-        isAi: true, turnDeadlineMs: null, turnRemainingMs: null,
+        isAi: true, turnDeadlineMs: null, turnRemainingMs: null, series: null,
       },
       {
         kind: 'playing', room: room({ status: 'playing', turnSeconds: 0 }), state,
-        isAi: false, turnDeadlineMs: null, turnRemainingMs: null,
+        isAi: false, turnDeadlineMs: null, turnRemainingMs: null, series: null,
       },
       {
         kind: 'playing', room: room({ status: 'playing', mode: 'correspondence', turnSeconds: 30 }), state,
-        isAi: false, turnDeadlineMs: null, turnRemainingMs: null,
+        isAi: false, turnDeadlineMs: null, turnRemainingMs: null, series: null,
       },
     ]
     for (const prev of cases) {
@@ -272,6 +274,7 @@ describe('turn timer — turnDeadlineFor / viewFor / viewAfterMove', () => {
       isAi: false,
       turnDeadlineMs: NOW,
       turnRemainingMs: 0,
+      series: null,
     }
     const next = viewAfterMove(prev, state, 'white_win', NOW)
     expect(next.kind).toBe('finished')
@@ -292,6 +295,7 @@ describe('viewAfterMove — snapshot sau nước đi không build lại từ DB'
       isAi: true,
       turnDeadlineMs: null,
       turnRemainingMs: null,
+      series: null,
     }
     const next = viewAfterMove(prev, state, 'playing')
     expect(next.kind).toBe('playing')
@@ -311,6 +315,7 @@ describe('viewAfterMove — snapshot sau nước đi không build lại từ DB'
       isAi: false,
       turnDeadlineMs: null,
       turnRemainingMs: null,
+      series: null,
     }
     const next = viewAfterMove(prev, finalState, 'black_win')
     expect(next.kind).toBe('finished')

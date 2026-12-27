@@ -40,6 +40,7 @@ import type { Db } from '../db/types'
 import { recordLeaderboardForGame } from './leaderboard'
 import { recordWcm } from './wcm'
 import { flagSuspiciousWinStreak } from './suspicious'
+import { loadSeriesInfo } from './series'
 
 export type FinishedWinner = 'black' | 'white' | 'draw'
 
@@ -74,21 +75,36 @@ export interface GameFinishedEffects {
  * người khác. `abandonStaleGames` và `expireStaleRooms` đều đã có guard này.
  */
 export async function finishRoomForGame(db: Db, gameId: string): Promise<boolean> {
+  // ── Điều kiện 4: đấu loạt (Bo3/Bo5) chỉ đóng khi LOẠT đã ngã ngũ ────────
+  // Giữa hai ván của loạt, phòng vẫn `playing` (mã phòng không bị nhả, người
+  // chơi còn bấm "Ván tiếp theo"). Suy tỉ số bằng `deriveSeries` — cùng nguồn
+  // với UI — thay vì đếm lại trong SQL.
+  const meta = await db.query<{ room_id: string | null; best_of: number | null; status: string }>(
+    `SELECT g.room_id, r.best_of, g.status
+       FROM games g
+       LEFT JOIN rooms r ON r.id = g.room_id
+      WHERE g.id = $1`,
+    [gameId],
+  )
+  const game = meta.rows[0]
+  if (game === undefined || game.room_id === null) return false
+  if (!['black_win', 'white_win', 'draw', 'abandoned'].includes(game.status)) return false
+  if (game.best_of !== null && game.best_of > 1) {
+    const series = await loadSeriesInfo(db, game.room_id, game.best_of)
+    if (series === null || !series.complete) return false
+  }
+
   const { rows } = await db.query<{ id: string }>(
     `UPDATE rooms
         SET status = 'finished'
       WHERE status = 'playing'
-        AND id = (SELECT room_id FROM games WHERE id = $1)
-        AND EXISTS (
-          SELECT 1 FROM games g
-           WHERE g.id = $1 AND g.status IN ${FINISHED_STATUSES}
-        )
+        AND id = $1
         AND NOT EXISTS (
           SELECT 1 FROM games g
            WHERE g.room_id = rooms.id AND g.status = 'playing'
         )
       RETURNING id`,
-    [gameId],
+    [game.room_id],
   )
   return rows.length > 0
 }

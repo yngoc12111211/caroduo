@@ -49,10 +49,11 @@ describe('ShareResultButton — render SSR', () => {
 })
 
 describe('dây nối ở /r/[code] nhánh finished', () => {
-  it('truyền URL /replay/<mã phòng> + lời nhắn resultShareText(resultCopy)', () => {
+  it('truyền URL /replay/<mã phòng> + lời nhắn shareText (bắt đầu từ resultShareText)', () => {
     expect(pageSource).toContain('<ShareResultButton')
     expect(pageSource).toContain('url={replayShareUrl}')
-    expect(pageSource).toContain('text={resultShareText(resultCopy)}')
+    expect(pageSource).toContain('text={shareText}')
+    expect(pageSource).toContain('resultShareText(resultCopy)')
     expect(pageSource).toContain('const replayShareUrl = `${shareOrigin}/replay/${view.room.code}`')
   })
 

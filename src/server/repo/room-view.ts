@@ -8,6 +8,7 @@ import { replay } from '../../core/rules/engine'
 import { isImplementedRuleset } from '../../core/rules/rulesets'
 import type { RulesetId } from '../../core/rules/types'
 import type { BoardSize, GameState } from '../../shared/types'
+import type { SeriesInfo } from '../../shared/series'
 import { MoveLogCorruptError } from '../../core/rules/notation'
 
 export interface RoomInfo {
@@ -20,6 +21,8 @@ export interface RoomInfo {
   readonly status: string
   /** `rooms.turn_seconds` — 0 = tắt, 15/30/60 = số giây mỗi lượt. */
   readonly turnSeconds: number
+  /** `rooms.best_of` — 1 = ván đơn, 3 = Bo3, 5 = Bo5. */
+  readonly bestOf: number
 }
 
 export interface GameInfo {
@@ -78,6 +81,12 @@ export type RoomView =
        * phụ thuộc múi/độ lệch đồng hồ máy.
        */
       readonly turnRemainingMs: number | null
+      /**
+       * Trạng thái đấu loạt (Bo3/Bo5). `null` khi `rooms.best_of = 1` hoặc
+       * chưa đủ 2 người thật. Màu `black`/`white` tính theo ván NEO = ván mới
+       * nhất (chính là ván đang chơi / vừa xong người xem đang thấy).
+       */
+      readonly series: SeriesInfo | null
     }
   | {
       readonly kind: 'finished'
@@ -85,6 +94,8 @@ export type RoomView =
       readonly state?: GameState
       /** Status TỪ DB (`games.status`) — nguồn sự thật cho kết quả. */
       readonly gameStatus?: string
+      /** Trạng thái đấu loạt tại ván vừa xong — xem `playing.series`. */
+      readonly series: SeriesInfo | null
     }
   | { readonly kind: 'not_found' }
   | { readonly kind: 'expired' }
@@ -151,6 +162,9 @@ export function viewAfterMove(
   nowMs: number = Date.now(),
 ): RoomView {
   if (!('room' in previous)) return previous
+  const previousSeries = previous.kind === 'playing' || previous.kind === 'finished'
+    ? previous.series
+    : null
   if (status === 'playing') {
     const isAi = previous.kind === 'playing' ? previous.isAi : false
     const active = previous.room.mode === 'realtime' && previous.room.turnSeconds > 0 && !isAi
@@ -161,9 +175,13 @@ export function viewAfterMove(
       isAi,
       turnDeadlineMs: active ? nowMs + previous.room.turnSeconds * 1000 : null,
       turnRemainingMs: active ? previous.room.turnSeconds * 1000 : null,
+      // Nước đi giữa ván không đổi tỉ số loạt. Ván vừa xong ⇒ client tải lại
+      // trang kết quả SSR (series mới được tính từ DB), nên giữ nguyên giá trị
+      // cũ ở đây là đủ cho đường đi nước.
+      series: previousSeries,
     }
   }
-  return { kind: 'finished', room: previous.room, state, gameStatus: status }
+  return { kind: 'finished', room: previous.room, state, gameStatus: status, series: previousSeries }
 }
 
 /** Quyết định view cuối cùng từ room + game đang chơi. Không đụng DB. */
@@ -171,6 +189,7 @@ export function viewFor(
   room: RoomInfo | null,
   game: GameInfo | null,
   nowMs: number = Date.now(),
+  series: SeriesInfo | null = null,
 ): RoomView {
   if (room === null) return { kind: 'not_found' }
 
@@ -199,14 +218,15 @@ export function viewFor(
         turnDeadlineMs,
         turnRemainingMs:
           turnDeadlineMs === null ? null : Math.max(0, turnDeadlineMs - nowMs),
+        series,
       }
     }
     // Ván đã kết thúc: vẫn dựng state để client hiện bàn cuối + kết quả.
     // Không có state ⇒ người đi nước quyết định không bao giờ thấy mình thắng.
     const finalState = toGameState(game)
     return typeof finalState === 'string'
-      ? { kind: 'finished', room, gameStatus: game.status }
-      : { kind: 'finished', room, state: finalState, gameStatus: game.status }
+      ? { kind: 'finished', room, gameStatus: game.status, series }
+      : { kind: 'finished', room, state: finalState, gameStatus: game.status, series }
   }
 
   // Phòng đã đóng mà chưa từng có ván (vd. hủy trước khi ai vào).

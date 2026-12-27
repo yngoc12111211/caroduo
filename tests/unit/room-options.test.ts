@@ -9,17 +9,23 @@
 import { describe, it, expect } from 'vitest'
 
 import {
+  BEST_OF_LABELS,
+  bestOfLabel,
   DEFAULT_ROOM_SETTINGS,
+  isBestOf,
   isImplementedSettings,
   isTurnSeconds,
+  ROOM_BEST_OF,
   ROOM_MODES,
   ROOM_OPENINGS,
   ROOM_RULESETS,
   ROOM_TURN_SECONDS,
   roomLabel,
+  seriesLimitLabel,
   TURN_SECONDS_LABELS,
   turnLimitLabel,
   turnSecondsLabel,
+  type BestOf,
   type RoomSettings,
   type TurnSeconds,
 } from '../../src/shared/room-options'
@@ -102,6 +108,7 @@ describe('AC5 — mặc định', () => {
       opening: 'none',
       boardSize: 15,
       turnSeconds: 0,
+      bestOf: 1,
     })
   })
 
@@ -154,6 +161,46 @@ describe('turn timer — 0/15/30/60 giây', () => {
     }
     expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, turnSeconds: 10 as TurnSeconds })).toBe(false)
     expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'correspondence', turnSeconds: 30 })).toBe(false)
+  })
+})
+
+describe('đấu loạt — 1 ván / Bo3 / Bo5', () => {
+  it('ROOM_BEST_OF = [1, 3, 5], mặc định 1 (ván đơn)', () => {
+    expect(ROOM_BEST_OF).toEqual([1, 3, 5])
+    expect(DEFAULT_ROOM_SETTINGS.bestOf).toBe(1)
+  })
+
+  it('nhãn đủ 3 giá trị, không rỗng', () => {
+    expect(Object.keys(BEST_OF_LABELS).map(Number).sort((a, b) => a - b)).toEqual([1, 3, 5])
+    expect(BEST_OF_LABELS[1]).toBe('1 ván')
+    expect(BEST_OF_LABELS[3]).toBe('Bo3')
+    expect(BEST_OF_LABELS[5]).toBe('Bo5')
+    expect(bestOfLabel(3)).toBe('Bo3')
+    expect(bestOfLabel(7)).toBe('7 ván')
+  })
+
+  it('isBestOf: chỉ nhận 1/3/5 kiểu số', () => {
+    for (const value of ROOM_BEST_OF) expect(isBestOf(value)).toBe(true)
+    for (const bad of [0, 2, 4, 6, -1, '3', null, undefined, NaN, 3.5]) {
+      expect(isBestOf(bad)).toBe(false)
+    }
+  })
+
+  it('seriesLimitLabel: chỉ hiện khi realtime + bestOf > 1', () => {
+    expect(seriesLimitLabel({ mode: 'realtime', bestOf: 3 })).toBe('Bo3')
+    expect(seriesLimitLabel({ mode: 'realtime', bestOf: 5 })).toBe('Bo5')
+    expect(seriesLimitLabel({ mode: 'realtime', bestOf: 1 })).toBeNull()
+    expect(seriesLimitLabel({ mode: 'correspondence', bestOf: 3 })).toBeNull()
+  })
+
+  it('isImplementedSettings: nhận realtime + Bo3/Bo5, chặn correspondence + Bo3, chặn giá trị lạ', () => {
+    for (const bestOf of [1, 3, 5] as BestOf[]) {
+      expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'realtime', bestOf })).toBe(true)
+    }
+    expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'correspondence', bestOf: 1 })).toBe(true)
+    expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'correspondence', bestOf: 3 })).toBe(false)
+    expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, mode: 'correspondence', bestOf: 5 })).toBe(false)
+    expect(isImplementedSettings({ ...DEFAULT_ROOM_SETTINGS, bestOf: 2 as BestOf })).toBe(false)
   })
 })
 

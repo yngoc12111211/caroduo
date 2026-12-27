@@ -13,7 +13,7 @@
  */
 
 import type { Db } from '../db/types'
-import type { RoomSettings, TurnSeconds } from '../../shared/room-options'
+import type { BestOf, RoomSettings, TurnSeconds } from '../../shared/room-options'
 import { STALE_AFTER_DAYS } from '../../shared/game-list'
 import type { RoomSource } from '../../shared/rate-limit'
 
@@ -27,18 +27,25 @@ export interface RoomRow {
   readonly opening_rule: RoomSettings['opening']
   readonly board_size: RoomSettings['boardSize']
   readonly turn_seconds: number
+  /** `rooms.best_of` — 1 = ván đơn, 3 = Bo3, 5 = Bo5. */
+  readonly best_of: number
   readonly status: string
   readonly created_by: string | null
   readonly created_at: Date | string
   readonly expires_at: Date | string
 }
 
-export interface CreateRoomInput extends Omit<RoomSettings, 'turnSeconds'> {
+export interface CreateRoomInput extends Omit<RoomSettings, 'turnSeconds' | 'bestOf'> {
   /**
    * Thời gian tối đa mỗi lượt (giây), 0 = tắt. Tuỳ chọn để caller cũ
    * (ván AI, ghép trận, test) không phải sửa — mặc định 0.
    */
   readonly turnSeconds?: TurnSeconds
+  /**
+   * Đấu loạt 1/3/5 ván. Tuỳ chọn để caller cũ (ván AI, ghép trận, test)
+   * không phải sửa — mặc định 1 (ván đơn).
+   */
+  readonly bestOf?: BestOf
   readonly creatorId: string
   /** Injectable để test — production truyền `() => randomInt(0, 1_000_000)`. */
   readonly codeGenerator: () => number
@@ -85,13 +92,13 @@ export async function createRoom(db: Db, input: CreateRoomInput): Promise<RoomRo
     const code = formatCode(raw)
     try {
       const result = await db.query<RoomRow>(
-        `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, turn_seconds, created_by, created_via)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, code, mode, rule_set, opening_rule, board_size, turn_seconds, status,
+        `INSERT INTO rooms (code, mode, rule_set, opening_rule, board_size, turn_seconds, best_of, created_by, created_via)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id, code, mode, rule_set, opening_rule, board_size, turn_seconds, best_of, status,
                    created_by, created_at, expires_at`,
         [
           code, input.mode, input.ruleSet, input.opening, input.boardSize,
-          input.turnSeconds ?? 0, input.creatorId,
+          input.turnSeconds ?? 0, input.bestOf ?? 1, input.creatorId,
           input.source ?? 'invite',
         ],
       )
@@ -257,6 +264,14 @@ export async function abandonEmptyGame(db: Db, gameId: string): Promise<boolean>
  * Đánh dấu `abandoned` trước (không ai thắng — không được cộng leaderboard),
  * rồi đóng phòng để nhả mã.
  */
+/**
+ * Thời gian tối đa phòng đấu loạt được "đứng im" giữa hai ván (không có ván
+ * nào đang chơi). Quá ngưỡng ⇒ đóng phòng để nhả mã (`idx_rooms_code_active`).
+ * Không dùng `expires_at` (tạo phòng + 30 phút): một loạt Bo5 hợp lệ kéo dài
+ * hơn 30 phút là bình thường. Mốc tính từ ván CUỐI cùng kết thúc.
+ */
+export const SERIES_IDLE_AFTER_MS = 30 * 60 * 1000
+
 export async function expireStaleRooms(db: Db, now: Date): Promise<ExpireResult> {
   const result = await db.query<{ id: string }>(
     `UPDATE rooms
@@ -307,5 +322,26 @@ export async function expireStaleRooms(db: Db, now: Date): Promise<ExpireResult>
     roomsClosed = closed.rows.length
   }
 
-  return { expired: result.rows.length + roomsClosed }
+  // Phòng đấu loạt đứng im giữa hai ván: không còn ván `playing` nhưng loạt
+  // chưa xong nên `finishRoomForGame` cố ý không đóng phòng. Nếu không ai bấm
+  // "Ván tiếp theo", phòng giữ mã vĩnh viễn. Đóng khi ván cuối đã xong quá
+  // `SERIES_IDLE_AFTER_MS`. `createRematch` vẫn mở lại được phòng `finished`.
+  const idleSeries = await db.query<{ id: string }>(
+    `UPDATE rooms r
+        SET status = 'finished'
+      WHERE r.status = 'playing'
+        AND r.best_of > 1
+        AND EXISTS (SELECT 1 FROM games g WHERE g.room_id = r.id)
+        AND NOT EXISTS (
+              SELECT 1 FROM games g WHERE g.room_id = r.id AND g.status = 'playing'
+            )
+        AND (
+              SELECT max(COALESCE(g.ended_at, g.started_at))
+                FROM games g WHERE g.room_id = r.id
+            ) < $1
+      RETURNING r.id`,
+    [new Date(now.getTime() - SERIES_IDLE_AFTER_MS)],
+  )
+
+  return { expired: result.rows.length + roomsClosed + idleSeries.rows.length }
 }

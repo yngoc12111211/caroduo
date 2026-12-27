@@ -22,6 +22,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import type { GameState, Position } from '../../shared/types'
+import type { SeriesInfo } from '../../shared/series'
+import { seriesProgressLine } from '../../shared/series-copy'
 import { Board } from '../board/Board'
 import {
   createOptimisticBoard,
@@ -52,6 +54,8 @@ type WireMessage =
         readonly isAi?: boolean
         /** Thời gian còn lại của lượt (ms) — `null`/vắng = không có đồng hồ. */
         readonly turnRemainingMs?: number | null
+        /** Trạng thái đấu loạt — `null`/vắng = ván đơn. */
+        readonly series?: SeriesInfo | null
       }
     }
   | { readonly type: 'move' }
@@ -95,6 +99,12 @@ export interface LiveRoomProps {
    * (không dùng mốc tuyệt đối để tránh lệch giờ máy).
    */
   readonly initialTurnRemainingMs?: number | null
+  /**
+   * `RoomView.playing.series` từ SSR — Bo3/Bo5. `null`/vắng = ván đơn.
+   * Màu tính theo ván hiện tại nên `seriesProgressLine(series, myColor)` đúng
+   * ngay khi SSR và cập nhật theo snapshot.
+   */
+  readonly initialSeries?: SeriesInfo | null
 }
 
 const bannerStyle: React.CSSProperties = {
@@ -159,6 +169,7 @@ export function LiveRoom({
   reuseQuickPlaySocket,
   initialIsAi,
   initialTurnRemainingMs,
+  initialSeries,
 }: LiveRoomProps) {
   const [state, dispatch] = useReducer(optimisticReducer, initialState, createOptimisticBoard)
   const [connection, dispatchConnection] = useReducer(
@@ -171,6 +182,7 @@ export function LiveRoom({
   const peerCountRef = useRef(0)
   const [timedOut, setTimedOut] = useState(false)
   const [isAi, setIsAi] = useState(initialIsAi === true)
+  const [series, setSeries] = useState<SeriesInfo | null>(initialSeries ?? null)
   const [aiThinking, setAiThinking] = useState(false)
   /** 5-2: đối thủ đang rớt — chờ hết grace mới cho "Nhận thắng". */
   const [peerGone, setPeerGone] = useState(false)
@@ -357,6 +369,7 @@ export function LiveRoom({
         if (message.type === 'snapshot') {
           const fresh = message.view.state
           if (message.view.isAi !== undefined) setIsAi(message.view.isAi)
+          if (message.view.series !== undefined) setSeries(message.view.series)
           // Đồng hồ lượt: mỗi snapshot (join/sau nước đi) là mốc mới nhất từ
           // server — tính lại hạn theo đồng hồ máy. View `finished`/`waiting`
           // không có trường này ⇒ giữ nguyên (ván xong sẽ reload ngay dưới).
@@ -610,6 +623,11 @@ export function LiveRoom({
 
   return (
     <>
+      {series !== null ? (
+        <p style={{ margin: 0, font: '500 13px/1.5 system-ui, sans-serif', color: '#3d4c42' }}>
+          {seriesProgressLine(series, myColor)}
+        </p>
+      ) : null}
       {finished ? (
         <div style={bannerStyle} role="status">Ván đã kết thúc — đang mở kết quả…</div>
       ) : null}

@@ -11,14 +11,18 @@
 import { useState } from 'react'
 
 import {
+  BEST_OF_LABELS,
   DEFAULT_ROOM_SETTINGS,
+  ROOM_BEST_OF,
   ROOM_MODES,
   ROOM_OPENINGS,
   ROOM_RULESETS,
   ROOM_TURN_SECONDS,
   TURN_SECONDS_LABELS,
   roomLabel,
+  seriesLimitLabel,
   turnLimitLabel,
+  type BestOf,
   type RoomMode,
   type RoomOpeningId,
   type RoomRulesetId,
@@ -54,9 +58,13 @@ export function NewRoomForm() {
   function select<K extends keyof RoomSettings>(key: K, value: RoomSettings[K]): void {
     setSettings((prev) => {
       const next = { ...prev, [key]: value }
-      // Đánh theo lượt lưu nhiều ngày — đồng hồ 15/30/60 giây vô nghĩa ở đó.
-      // Reset ngay ở client để payload gửi lên luôn nhất quán với server.
-      if (key === 'mode' && value !== 'realtime') next.turnSeconds = 0
+      // Đánh theo lượt lưu nhiều ngày — đồng hồ 15/30/60 giây và đấu loạt vô
+      // nghĩa ở đó. Reset ngay ở client để payload gửi lên luôn nhất quán với
+      // server (`isImplementedSettings` từ chối correspondence + bestOf > 1).
+      if (key === 'mode' && value !== 'realtime') {
+        next.turnSeconds = 0
+        next.bestOf = 1
+      }
       return next
     })
     if (phase === 'created') {
@@ -218,6 +226,44 @@ export function NewRoomForm() {
         </small>
       </fieldset>
 
+      <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 8 }}>
+        <legend style={{ font: '700 15px/1.4 system-ui, sans-serif', color: '#1b2a22', padding: 0 }}>
+          Thể thức
+        </legend>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {ROOM_BEST_OF.map((value) => {
+            const disabled = settings.mode !== 'realtime'
+            return (
+              <label
+                key={value}
+                style={{
+                  ...labelStyle,
+                  flex: '1 1 64px',
+                  justifyContent: 'center',
+                  opacity: disabled ? 0.55 : 1,
+                  cursor: disabled ? 'default' : 'pointer',
+                }}
+              >
+                <input
+                  type="radio"
+                  name="bestOf"
+                  value={value}
+                  disabled={disabled}
+                  checked={settings.bestOf === value}
+                  onChange={() => select('bestOf', value as BestOf)}
+                />
+                <span>{BEST_OF_LABELS[value]}</span>
+              </label>
+            )
+          })}
+        </div>
+        <small style={{ color: '#5c6b61', font: '400 13px/1.5 system-ui, sans-serif' }}>
+          {settings.mode === 'realtime'
+            ? 'Đấu loạt nhiều ván, mỗi ván đổi bên đi trước. Bo3 thắng 2 ván, Bo5 thắng 3 ván. Chỉ áp dụng khi đánh với người thật.'
+            : 'Chỉ có khi đánh ngay — đánh theo lượt là 1 ván.'}
+        </small>
+      </fieldset>
+
       <label style={{ display: 'grid', gap: 6 }}>
         <span style={{ font: '700 15px/1.4 system-ui, sans-serif', color: '#1b2a22' }}>
           Kích thước bàn
@@ -237,6 +283,7 @@ export function NewRoomForm() {
         Luật hiện tại:{' '}
         <strong>
           {roomLabel(settings)}
+          {seriesLimitLabel(settings) !== null ? ` · ${seriesLimitLabel(settings)}` : ''}
           {turnLimitLabel(settings) !== null ? ` · ${turnLimitLabel(settings)}` : ''}
         </strong>
       </p>

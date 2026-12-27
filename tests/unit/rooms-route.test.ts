@@ -160,7 +160,52 @@ describe('AC2 — 2 mode × 3 ruleset × 2 opening × 2 board size', () => {
       opening: 'none',
       boardSize: 19,
       turnSeconds: 0,
+      bestOf: 1,
     })
+  })
+})
+
+describe('đấu loạt — validate bestOf trong POST /api/rooms', () => {
+  it.each([1, 3, 5])('realtime + bestOf=%s ⇒ truyền xuống repo + trả lại body', async (bestOf) => {
+    const response = await post({ mode: 'realtime', bestOf }, ID)
+    expect(response.status).toBe(200)
+    const call = createRoom.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(call.bestOf).toBe(bestOf)
+    const body = (await response.json()) as { settings: Record<string, unknown> }
+    expect(body.settings.bestOf).toBe(bestOf)
+  })
+
+  it('không gửi bestOf ⇒ mặc định 1 (ván đơn)', async () => {
+    await post({}, ID)
+    const call = createRoom.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(call.bestOf).toBe(1)
+  })
+
+  it('giá trị lạ ⇒ 400 invalid_settings, KHÔNG đụng DB', async () => {
+    for (const bad of [0, 2, 4, 7, '3', null, true, 3.5]) {
+      const response = await post({ bestOf: bad }, ID)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({ error: 'invalid_settings' })
+    }
+    expect(ensurePlayer).not.toHaveBeenCalled()
+    expect(createRoom).not.toHaveBeenCalled()
+  })
+
+  it('correspondence + bestOf > 1 ⇒ 400 invalid_settings', async () => {
+    for (const bestOf of [3, 5]) {
+      const response = await post({ mode: 'correspondence', bestOf }, ID)
+      expect(response.status).toBe(400)
+      expect(await response.json()).toMatchObject({ error: 'invalid_settings' })
+    }
+    expect(createRoom).not.toHaveBeenCalled()
+  })
+
+  it('realtime + bestOf + turnSeconds đi cùng nhau được', async () => {
+    const response = await post({ mode: 'realtime', bestOf: 3, turnSeconds: 30 }, ID)
+    expect(response.status).toBe(200)
+    const call = createRoom.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(call.bestOf).toBe(3)
+    expect(call.turnSeconds).toBe(30)
   })
 })
 
