@@ -117,6 +117,14 @@ export function gridLines(side: number, boardSize: number): number[] {
  * `Math.max(1, dpr)` vì `devicePixelRatio` có thể là `0` (một số môi trường
  * headless) hoặc `undefined`; cả hai sẽ làm canvas có kích thước 0 và không
  * bao giờ vẽ được.
+ *
+ * ── Chỉ gán khi kích thước ĐỔI (sửa 2026-12-31) ───────────────────────────
+ * Gán `canvas.width`/`canvas.height` — kể cả khi gán đúng giá trị cũ — luôn
+ * làm trình duyệt xoá sạch canvas và cấp phát lại backing store (vài trăm KB
+ * tới vài MB trên màn Retina). Mỗi lần đổi state cha (đồng hồ lượt mỗi giây,
+ * bong bóng chat…) lại gọi tầng vẽ ⇒ cấp phát lại liên tục dù bàn không đổi.
+ * Giữ nguyên backing store khi kích thước đích không đổi; tầng vẽ (`drawBoard`)
+ * luôn tự tô kín toàn bộ canvas nên không cần xoá thủ công.
  */
 export function syncCanvasSize(
   canvas: { width: number; height: number },
@@ -125,7 +133,7 @@ export function syncCanvasSize(
 ): number {
   const effective = Math.max(1, Number.isFinite(dpr) ? dpr : 1)
   const pixels = Math.max(1, Math.round(side * effective))
-  canvas.width = pixels
-  canvas.height = pixels
+  if (canvas.width !== pixels) canvas.width = pixels
+  if (canvas.height !== pixels) canvas.height = pixels
   return effective
 }

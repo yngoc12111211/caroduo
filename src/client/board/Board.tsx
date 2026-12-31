@@ -21,7 +21,7 @@
  * ResizeObserver đo đúng phần tử cần đo.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { Board as BoardState, Cell, GameState, Player, Position } from '../../shared/types'
 import { AccessibleGrid } from './AccessibleGrid'
@@ -87,7 +87,7 @@ export interface BoardProps {
   readonly highlight?: ReadonlyArray<Position>
 }
 
-export function Board({
+function BoardImpl({
   board: boardProp,
   lastMove: lastMoveProp = null,
   label = 'Bàn cờ',
@@ -109,7 +109,17 @@ export function Board({
   // State server thắng prop-local. Path cũ (board/lastMove) vẫn nguyên cho các
   // story 2-1…2-4 dùng state local để test tương tác — additive, không breaking.
   const board = state?.board ?? boardProp ?? EMPTY_BOARD
-  const lastMove = state !== undefined ? lastMoveOf(state) : lastMoveProp
+  /**
+   * `lastMoveOf` trả object MỚI mỗi lần gọi. Nếu tính thẳng trong thân render,
+   * mỗi lần cha re-render (đồng hồ lượt mỗi giây, bong bóng chat…) `lastMove`
+   * đổi identity ⇒ effect vẽ canvas chạy lại + `AccessibleGrid` (memo) bị vỡ
+   * memo dù bàn không đổi. `useMemo` neo theo `state` (bất biến giữa 2
+   * snapshot) để hai thứ đó đứng yên.
+   */
+  const lastMove = useMemo(
+    () => (state !== undefined ? lastMoveOf(state) : lastMoveProp),
+    [state, lastMoveProp],
+  )
   const announcement = state !== undefined && announcementProp === ''
     ? announcementOf(state)
     : announcementProp
@@ -202,22 +212,24 @@ export function Board({
   // Grid overlay: nhận focus từ bàn phím, cập nhật state để vẽ ring trên canvas.
   // Tab vào grid thì setHasFocus; mũi tên đổi ô ⇒ focus td mới. Dùng rAF để
   // chờ React render xong với tabIndex=0 ở ô mới (td cũ vừa mất tabIndex).
-  const handleGridFocusCell = (cell: Position): void => {
+  // Callback giữ identity ổn định để `AccessibleGrid` (React.memo) bỏ qua các
+  // lần cha re-render không liên quan tới bàn (đồng hồ lượt, thông báo…).
+  const handleGridFocusCell = useCallback((cell: Position): void => {
     setHasFocus(true)
     setFocusedCell(cell)
-  }
+  }, [])
 
-  const handleGridBlur = (): void => {
+  const handleGridBlur = useCallback((): void => {
     setHasFocus(false)
-  }
+  }, [])
 
-  const handleGridTap = (cell: Position): void => {
+  const handleGridTap = useCallback((cell: Position): void => {
     if (!enabled) return
     const existing: Cell | undefined = board[cell.row]?.[cell.col]
     if (existing === null || existing === undefined) {
       handleTap(cell, 'mouse')
     }
-  }
+  }, [enabled, board, handleTap])
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>): void => {
     if (inactive || !enabled) return
@@ -268,3 +280,11 @@ export function Board({
     </div>
   )
 }
+
+/**
+ * `React.memo`: cha (`LiveRoom`) re-render mỗi giây khi đồng hồ lượt chạy,
+ * còn props của bàn (state server, pending, onPlace…) không đổi giữa hai mốc
+ * giờ. So sánh nông chặn cả nhánh render của `Board` lẫn `AccessibleGrid`.
+ */
+export const Board = memo(BoardImpl)
+Board.displayName = 'Board'

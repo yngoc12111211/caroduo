@@ -260,6 +260,13 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
   let graphKey: string | null = null
   let fxNodes: AudioNode[] = []
   let impulseBuffer: AudioBuffer | null = null
+  /**
+   * `PeriodicWave` dùng chung theo bộ partials. Trước đây mỗi nốt lại cấp phát
+   * 2 `Float32Array` + một `PeriodicWave` mới (2–4 lần/giây khi phát nhạc) —
+   * rác GC định kỳ có thể gây khựng nhẹ lúc cuộn/chạm. Wave gắn với context
+   * nên xoá cache khi context đổi/đóng.
+   */
+  const periodicWaves = new Map<string, PeriodicWave>()
 
   /** Nhiễu dùng chung; tạo lười ở hit đầu tiên để trang không cấp phát sớm. */
   const noiseFor = (): AudioBuffer | null => {
@@ -279,12 +286,18 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
     // createPeriodicWave hoặc lỗi ⇒ giữ dạng sóng gốc, không làm hỏng nốt.
     if (timbre.partials !== undefined && typeof context.createPeriodicWave === 'function') {
       try {
-        const real = new Float32Array(timbre.partials.length + 1)
-        const imag = new Float32Array(timbre.partials.length + 1)
-        for (let i = 0; i < timbre.partials.length; i += 1) {
-          imag[i + 1] = timbre.partials[i] ?? 0
+        const key = timbre.partials.join(',')
+        let wave = periodicWaves.get(key)
+        if (wave === undefined) {
+          const real = new Float32Array(timbre.partials.length + 1)
+          const imag = new Float32Array(timbre.partials.length + 1)
+          for (let i = 0; i < timbre.partials.length; i += 1) {
+            imag[i + 1] = timbre.partials[i] ?? 0
+          }
+          wave = context.createPeriodicWave(real, imag)
+          periodicWaves.set(key, wave)
         }
-        oscillator.setPeriodicWave(context.createPeriodicWave(real, imag))
+        oscillator.setPeriodicWave(wave)
       } catch {
         oscillator.type = timbre.wave
       }
@@ -478,6 +491,7 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
       impulseBuffer = null
       graphKey = null
       fxNodes = []
+      periodicWaves.clear()
       ensureGraph()
     } else {
       ensureGraph()
@@ -544,6 +558,7 @@ export function createMusicEngine(options: MusicEngineOptions = {}): MusicEngine
     master = null
     noiseBuffer = null
     impulseBuffer = null
+    periodicWaves.clear()
     for (const node of fxNodes) {
       try {
         node.disconnect()

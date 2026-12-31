@@ -782,6 +782,17 @@ describe('music engine — bản ballad (reverb + lọc thông thấp + sóng h�
     for (const osc of h.ctx.oscillators) expect(osc.periodicWave).not.toBeNull()
   })
 
+  it('cache PeriodicWave theo bộ partials — không cấp phát lại mỗi nốt', () => {
+    const h = harness(undefined, 'ballad')
+    h.engine.start()
+    const afterStart = h.ctx.waves.length
+    expect(afterStart).toBeGreaterThan(0)
+    expect(afterStart).toBeLessThan(h.ctx.oscillators.length)
+    runSeconds(h, 6)
+    expect(h.ctx.oscillators.length).toBeGreaterThan(afterStart)
+    expect(h.ctx.waves).toHaveLength(afterStart)
+  })
+
   it('thiếu createPeriodicWave/createConvolver ⇒ rơi về sóng gốc + phát khô, không throw', () => {
     const ctx = new FakeContext()
     const mutable = ctx as unknown as { createPeriodicWave?: unknown; createConvolver?: unknown }

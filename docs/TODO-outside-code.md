@@ -1,10 +1,10 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-27.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-31.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **184 file / 2411 test pass** (sau đấu loạt Bo3/Bo5), coverage core rules 100/100/100/100; `pnpm lint` + `pnpm typecheck` exit 0. Trước Bo3: 180 file / 2343 test.
+- `pnpm.cmd verify`: **184 file / 2413 test pass** (sau tối ưu smoothness 2026-12-31), coverage core rules 100/100/100/100; `pnpm lint` + `pnpm typecheck` exit 0. Trước tối ưu: 184 file / 2411 test.
 - Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký), migration **018** đã áp (`rooms.best_of` smallint NOT NULL DEFAULT 1, CHECK `IN (1,3,5)`; `games.series_no` smallint NOT NULL DEFAULT 1, CHECK `>= 1`; image `caroduo-jobs:local` có đủ 18 file migration). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **17/19 suite đạt, 309 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Kiểm bằng **trình duyệt thật** (in-app browser):
   - 2026-12-27 (Caddy phụ HTTP `:8080`, đã dọn container sau khi kiểm) — **đấu loạt Bo3**:
@@ -679,6 +679,22 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
 - **Test**: `tests/unit/turn-timer-ui.test.ts` (13), `tests/integration/timeout.test.ts`, `tests/integration/ws-timeout.test.ts`, `tests/unit/room-view.test.ts` (+ case `bothSeated`), `wire-view.test.ts`, `rooms-route.test.ts`, `room-options.test.ts`, `result-copy.test.ts`, `db-migrate.test.ts` (17 migration), `db-schema.test.ts` (CHECK `turn_seconds`). Tổng verify 180 file / 2343 test + coverage 100%; E2E 17/19 (309 assert).
 - **Đã kiểm browser thật** (chi tiết ở "Trạng thái nhanh"): chọn 30s → tạo phòng → chờ đủ 2 người có đồng hồ → hết giờ thua (`Bạn thua — Bạn đã hết giờ.`) → "Đấu lại (đổi bên)" giữ 30s và đồng hồ reset; phòng 15s đi `H8` ⇒ đồng hồ reset 15s → đối thủ hết giờ ⇒ `Bạn thắng — Đối thủ đã hết giờ.`; recorder bắt `Sắp hết giờ` → `Hết giờ — đang chờ kết quả` + `Xin thua` disabled; 320/360/390px 0 tràn ngang, control ≥ 44px; correspondence từ chối `turnSeconds:30` (400) và không render đồng hồ.
 - **Còn lại (ngoài code)**: người dùng thử trên điện thoại thật (đồng hồ có dễ đọc không, 15s có quá gấp không); nhịp tab nền/throttle; cân nhắc **Bo3** làm ứng viên kế tiếp.
+
+### Tối ưu smoothness (2026-12-31)
+
+- **Mục tiêu**: “làm cho app chạy mượt nhất có thể” — cắt công việc lặp lại mỗi tick đồng hồ lượt, mỗi lần cha re-render và mỗi nốt nhạc; sửa nền trang bị margin mặc định của trình duyệt.
+- **Canvas — không reset backing store vô ích** (`src/client/board/geometry.ts`): `syncCanvasSize` chỉ gán `canvas.width`/`canvas.height` khi kích thước đích KHÁC giá trị hiện tại (trước đây gán lại mỗi lần vẽ ⇒ trình duyệt xoá + cấp phát lại backing store, trên Retina vài MB mỗi lần). Tầng vẽ luôn tô kín canvas nên không cần xoá thủ công. Thêm test đếm số lần ghi `width`/`height` (`tests/unit/board-geometry.test.ts`: lần đầu ghi 1, cùng đích ghi 0, đổi kích thước ghi tiếp).
+- **Board/AccessibleGrid — chặn re-render & redraw theo tick đồng hồ** (`src/client/board/Board.tsx`, `AccessibleGrid.tsx`):
+  - `lastMoveOf(state)` trả object MỚI mỗi lần gọi ⇒ trước đây nằm trong deps effect vẽ canvas, mỗi re-render cha (đồng hồ lượt mỗi giây, bong bóng chat, banner…) đều chạy lại `drawBoard` toàn bộ. Nay `lastMove` bọc `useMemo` theo `state`/`lastMoveProp`; `handleGridFocusCell`/`handleGridBlur`/`handleGridTap` bọc `useCallback`; `Board` và `AccessibleGrid` bọc `React.memo` (225 `<td>` + 225 closure + aria-label không còn bị đối chiếu lại mỗi giây).
+- **Nền toàn cục** (`src/app/globals.css`, import từ `src/app/layout.tsx`): trước đây không có stylesheet toàn cục, `<body>` vẫn mang `margin: 8px` mặc định ⇒ viền trắng 8px quanh trang và trang cao hơn màn hình 16px (cuộn dọc nhẹ trên mobile). Nay reset `html, body { margin:0; padding:0 }`, nền `#f5f3ec`, `color-scheme: light`, `text-size-adjust: 100%`; không đổi box-sizing/font form control.
+- **Nhạc nền — cache `PeriodicWave`** (`src/client/music/engine.ts`): mỗi nốt có `partials` trước đây cấp phát 2 `Float32Array` + `PeriodicWave` mới (2–4 lần/giây khi phát ⇒ rác GC định kỳ). Nay cache theo bộ partials trong Map, xoá cache khi tạo context mới / `dispose()`; thêm test trong `tests/unit/music-engine.test.ts` (start 6 giây, số `createPeriodicWave` không tăng dù số oscillator tăng).
+- **Đo bằng trình duyệt thật** (in-app browser, Docker `app` rebuild, phòng realtime 60s `507759`, 2 ghế đã nhận):
+  - SSR/hydrate hiện `Lượt này còn 43 giây` → sau ~5 giây `36 giây` (đồng hồ tự đếm).
+  - Trong suốt 5 giây đó: ghi `canvas.width` = **0**, ghi `canvas.height` = **0**, gọi `getContext` = **0**, mutation trên `<table role="grid">` = **0**, `longtask` = **0** (trước đây mỗi tick đổi giây sẽ vẽ lại canvas + gán lại width/height + đối chiếu 225 ô).
+  - `getComputedStyle(document.body)`: margin `0px`, padding `0px`, background `rgb(245,243,236)`.
+  - Iframe 320/360/390px × 9 route công khai (`/`, `/new-room`, `/join`, `/rules`, `/how-to-play`, `/leaderboard`, `/privacy`, `/board`, `/r/507759`) = **27/27 không tràn ngang**, body margin `0px`.
+- **Cổng kiểm**: `pnpm lint` + `pnpm typecheck` exit 0; `pnpm verify` **184 file / 2413 test pass, exit 0**, coverage 100%; Docker `app` build lại + `up -d`; `node scripts/e2e-all.mjs https://localhost wss://localhost/ws` **17/19 suite, 310 assert pass / 0 fail** (SKIP `ads`/`ads-ssv` do `ADS_PROVIDER=none`).
+- **Còn lại (ngoài code)**: chưa đo cảm giác trên điện thoại thật (máy yếu, Safari iOS, tab nền throttle); tunnel pinggy cũ đã hết hạn (chỉ test local `https://localhost` / Caddy phụ HTTP `:8081`). Khi có điện thoại/tunnel mới nên xem lại đồng hồ 15/30/60s + nhạc 4 bản.
 
 ---
 

@@ -291,4 +291,43 @@ describe('AC5 — syncCanvasSize', () => {
     syncCanvasSize(canvas, 10.6, 1)
     expect(canvas.width).toBe(11)
   })
+
+  it('kích thước đích KHÔNG đổi ⇒ không gán lại width/height (giữ backing store)', () => {
+    let widthWrites = 0
+    let heightWrites = 0
+    let width = 0
+    let height = 0
+    const canvas = {
+      get width() {
+        return width
+      },
+      set width(value: number) {
+        widthWrites += 1
+        width = value
+      },
+      get height() {
+        return height
+      },
+      set height(value: number) {
+        heightWrites += 1
+        height = value
+      },
+    }
+
+    syncCanvasSize(canvas, 360, 2)
+    expect(widthWrites).toBe(1)
+    expect(heightWrites).toBe(1)
+
+    // Cùng đích (360 CSS px × dpr 2) ⇒ trình duyệt không bị xoá/cấp phát lại
+    // backing store. Đây là đường chạy mỗi lần cha re-render (đồng hồ…).
+    syncCanvasSize(canvas, 360, 2)
+    expect(widthWrites).toBe(1)
+    expect(heightWrites).toBe(1)
+
+    // Đổi kích thước thật ⇒ vẫn cập nhật bình thường.
+    syncCanvasSize(canvas, 375, 2)
+    expect(widthWrites).toBe(2)
+    expect(heightWrites).toBe(2)
+    expect(canvas.width).toBe(750)
+  })
 })

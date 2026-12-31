@@ -1,0 +1,32 @@
+/*
+ * Reset tối thiểu toàn cục.
+ *
+ * ── Vì sao cần (sửa 2026-12-31) ──────────────────────────────────────────
+ * Trước đây app không có stylesheet toàn cục nào: mọi trang tự đặt
+ * `minHeight: 100svh` + `background` trên `<main>`, còn `<body>` vẫn giữ
+ * margin 8px mặc định của trình duyệt. Hậu quả trên mobile:
+ *   - viền trắng 8px quanh mọi trang (lộ nền body trắng sau `main` màu kem);
+ *   - trang cao hơn màn hình đúng 16px ⇒ lúc nào cũng cuộn dọc nhẹ, vuốt
+ *     kiểu "bounce" dù nội dung vừa khít.
+ * Chỉ reset đúng những gì cần: margin/padding body + nền + chống iOS tự
+ * phóng chữ khi xoay ngang (`text-size-adjust`). KHÔNG đổi box-sizing hay
+ * font của form control để không làm xê dịch các layout đã đo.
+ */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #f5f3ec;
+  color: #1b1f1c;
+  -webkit-tap-highlight-color: transparent;
+}

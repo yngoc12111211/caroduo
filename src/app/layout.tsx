@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 
+import './globals.css'
 import { ErrorReporter } from '../client/errors/ErrorReporter'
 import { MusicToggle } from '../client/music/MusicToggle'
 import { ogMetadata } from '../shared/og-meta'

@@ -21,7 +21,7 @@
  * mũi tên đi bên trong — không phải Tab 225 lần.
  */
 
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
 
 import type { Board, Cell, Player, Position } from '../../shared/types'
@@ -70,7 +70,7 @@ function cellLabel(
   return parts.join(', ')
 }
 
-export function AccessibleGrid({
+function AccessibleGridImpl({
   board,
   lastMove = null,
   preview = null,
@@ -153,6 +153,16 @@ export function AccessibleGrid({
     </>
   )
 }
+
+/**
+ * `React.memo`: lưới có 225 `<td>` + 225 closure `onKeyDown` + 225 `aria-label`.
+ * Trước đây mỗi lần `LiveRoom` re-render (đồng hồ lượt đổi mỗi giây, bong
+ * bóng chat, banner…) React đối chiếu lại toàn bộ 225 ô dù bàn không đổi.
+ * `Board` đã giữ callback + `lastMove` ổn định nên so sánh nông của `memo`
+ * chặn được các lần render không liên quan tới bàn.
+ */
+export const AccessibleGrid = memo(AccessibleGridImpl)
+AccessibleGrid.displayName = 'AccessibleGrid'
 
 /** Hiện overlay (dùng để test/host trong Board). */
 export const GRID_ROLE = 'grid'
