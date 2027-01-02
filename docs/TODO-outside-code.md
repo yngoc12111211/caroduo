@@ -1,10 +1,10 @@
 # Việc cần làm bên ngoài code (CaroDuo)
 
-Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2026-12-31.
+Tài liệu này tổng hợp các hạng mục **không thể hoặc không nên tự động “chốt” chỉ bằng sửa code** trong repo hiện tại. Cập nhật ngày: 2027-01-02.
 
 ## Trạng thái nhanh (tham khảo)
 
-- `pnpm.cmd verify`: **184 file / 2413 test pass** (sau tối ưu smoothness 2026-12-31), coverage core rules 100/100/100/100; `pnpm lint` + `pnpm typecheck` exit 0. Trước tối ưu: 184 file / 2411 test.
+- `pnpm.cmd verify`: **186 file / 2420 test pass** (sau tối ưu smoothness đợt 2 ngày 2027-01-02), coverage core rules 100/100/100/100; `pnpm lint` + `pnpm typecheck` exit 0. Trước đợt 2: 184 file / 2413 test.
 - Docker `app`/`ws`/`db`/`caddy` chạy qua Caddy (`https://localhost`, bỏ qua TLS tự ký), migration **018** đã áp (`rooms.best_of` smallint NOT NULL DEFAULT 1, CHECK `IN (1,3,5)`; `games.series_no` smallint NOT NULL DEFAULT 1, CHECK `>= 1`; image `caroduo-jobs:local` có đủ 18 file migration). `node scripts/e2e-all.mjs https://localhost wss://localhost/ws`: **17/19 suite đạt, 309 assert pass / 0 fail** — 2 SKIP là `ads`/`ads-ssv` vì `ADS_PROVIDER=none` (đúng AQ3). `load-200` (200 người) + `capacity` (200 socket idle) + `health-check` 4/4 đều pass.
 - Kiểm bằng **trình duyệt thật** (in-app browser):
   - 2026-12-27 (Caddy phụ HTTP `:8080`, đã dọn container sau khi kiểm) — **đấu loạt Bo3**:
@@ -695,6 +695,16 @@ Tài liệu này tổng hợp các hạng mục **không thể hoặc không nê
   - Iframe 320/360/390px × 9 route công khai (`/`, `/new-room`, `/join`, `/rules`, `/how-to-play`, `/leaderboard`, `/privacy`, `/board`, `/r/507759`) = **27/27 không tràn ngang**, body margin `0px`.
 - **Cổng kiểm**: `pnpm lint` + `pnpm typecheck` exit 0; `pnpm verify` **184 file / 2413 test pass, exit 0**, coverage 100%; Docker `app` build lại + `up -d`; `node scripts/e2e-all.mjs https://localhost wss://localhost/ws` **17/19 suite, 310 assert pass / 0 fail** (SKIP `ads`/`ads-ssv` do `ADS_PROVIDER=none`).
 - **Còn lại (ngoài code)**: chưa đo cảm giác trên điện thoại thật (máy yếu, Safari iOS, tab nền throttle); tunnel pinggy cũ đã hết hạn (chỉ test local `https://localhost` / Caddy phụ HTTP `:8081`). Khi có điện thoại/tunnel mới nên xem lại đồng hồ 15/30/60s + nhạc 4 bản.
+
+### Tối ưu smoothness đợt 2 (2027-01-02)
+
+- **Tách đồng hồ lượt khỏi `LiveRoom`** (`src/client/room/TurnClock.tsx` mới): trước đây `turnLeftSec` + `setInterval(250ms)` nằm trong `LiveRoom` ⇒ mỗi giây cả cây phòng (banner, chat nhanh, nút, bàn…) re-render dù chỉ một dòng chữ đổi. Nay `TurnClock` tự giữ `leftSec`/interval, nhận `deadlineMs` + `initialLeftSec` + `visible`; cha chỉ giữ boolean `turnExpired` (đổi một lần khi về 0 / có hạn mới) qua `onExpiredChange={setTurnExpired}` để khoá bàn, khoá "Xin thua" và câu thông báo. `LiveRoom` không còn `turnLeftSec`/`setInterval(tick)`; SSR vẫn giữ đúng chuỗi `Lượt này còn N giây` / `Sắp hết giờ — còn N giây` / `Hết giờ — đang chờ kết quả…` (test `turn-timer-ui.test.ts` cũ vẫn xanh). Thêm `tests/unit/turn-clock.test.ts` (6 test SSR + khoá nguồn: LiveRoom không tự đếm ngược, render TurnClock đúng props).
+- **`AccessibleGrid` — memo từng hàng** (`src/client/board/AccessibleGrid.tsx`): `GridRow` so sánh chuỗi `b/w/.` theo giá trị; mỗi hàng chỉ nhận `lastCol`/`previewCol` nếu ô vừa đi / quân mờ nằm ĐÚNG hàng đó (hàng khác nhận `-1`) ⇒ một nước mới chỉ re-render hàng chứa ô mới (và hàng mất đánh dấu cũ), 13–14 hàng còn lại bị `memo` bỏ qua. `moveFocus` bọc `useCallback`; `Board` giữ `handleGridTap` ổn định qua ref (`gridTapStateRef`) để memo hàng không vỡ theo `board`. Thêm `tests/unit/accessible-grid.test.ts` (225 gridcell, roving tabindex, aria-label nước vừa đi/quân mờ/live region).
+- **`QuickChat` bọc `React.memo`** (`src/client/room/QuickChat.tsx`): `sendChat` ổn định + props đổi ít ⇒ panel 8 nút khi đang mở không bị đối chiếu lại theo tick đồng hồ.
+- **Tải trước chunk SFX** (`src/client/music/sfx-player.ts`, `LiveRoom.tsx`): thêm `preloadSfx()` gọi trong effect vào phòng — chỉ tải module `sfx.ts` (KHÔNG tạo AudioContext, không chạy trước gesture), tôn trọng `caroduo_sfx` (đang tắt ⇒ không tải gì); `playSfx` dùng chung `modulePromise` để nước đi đầu tiên không bị trễ vì chờ chunk. Vẫn giữ lazy `import('./sfx')` (test `quick-chat-ui.test.ts` xanh).
+- **Đo bằng trình duyệt thật** (in-app browser, phòng realtime 60s `705281`, 2 ghế đã nhận, Caddy phụ `http://localhost:8081`): `Lượt này còn 55 giây → 48 giây`; trong ~7 giây: ghi `canvas.width` = **0**, ghi `canvas.height` = **0**, gọi `getContext` = **0**, `longtask` = **0**, mutation trên DOM = **7** — tất cả đều là text node trong thẻ `<p>` của đồng hồ (`nonClockMutations=0`), 225 `role=gridcell`. Iframe 320/360/390px × 6 route (`/`, `/new-room`, `/join`, `/how-to-play`, `/board`, `/r/511568`) = **18/18 không tràn ngang**, body margin `0px`; phần tử < 44px duy nhất là `<input type="radio">` 13px ẩn trong label 44px của `/new-room` (đúng thiết kế).
+- **Cổng kiểm**: `pnpm lint` + `pnpm typecheck` exit 0; `pnpm verify` **186 file / 2420 test pass, exit 0**, coverage 100%; Docker `app` build lại + `up -d` (container `caroduo-preview` cổng 8081 được tạo lại với `--restart unless-stopped` sau khi Docker Desktop khởi động lại); `node scripts/e2e-all.mjs https://localhost wss://localhost/ws` **17/19 suite, 310 assert pass / 0 fail** (SKIP `ads`/`ads-ssv` do `ADS_PROVIDER=none`).
+- **Còn lại (ngoài code)**: vẫn chưa đo trên điện thoại thật (máy yếu/Safari iOS/tab nền) và chưa có tunnel công khai mới (pinggy cũ hết hạn); `.env` local vẫn đang trỏ origin pinggy cũ.
 
 ---
 

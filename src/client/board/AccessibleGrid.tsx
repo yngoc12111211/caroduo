@@ -21,7 +21,7 @@
  * mũi tên đi bên trong — không phải Tab 225 lần.
  */
 
-import { memo, useRef } from 'react'
+import { memo, useCallback, useRef } from 'react'
 import type { KeyboardEvent } from 'react'
 
 import type { Board, Cell, Player, Position } from '../../shared/types'
@@ -43,25 +43,45 @@ export interface AccessibleGridProps {
   readonly onGridBlur?: () => void
 }
 
-function cellLabel(
-  board: Board,
+/**
+ * Mã hoá một hàng bàn cờ thành chuỗi 1 ký tự/ô: `b` đen, `w` trắng, `.` trống.
+ *
+ * ── Vì sao chuỗi thay vì mảng `Cell[]` ────────────────────────────────────
+ * `GridRow` bọc `React.memo`; so sánh chuỗi theo giá trị nghĩa là hàng không
+ * đổi nội dung sẽ bị bỏ qua dù state server trả mảng `board` mới toanh sau mỗi
+ * nước đi. Nhờ vậy chỉ 1–2 hàng (hàng nước mới, hàng focus cũ/mới) render
+ * lại thay vì cả 15 hàng × 15 `<td>`.
+ */
+function encodeRow(line: ReadonlyArray<Cell>): string {
+  let out = ''
+  for (let col = 0; col < line.length; col += 1) {
+    const cell = line[col]
+    out += cell === 'black' ? 'b' : cell === 'white' ? 'w' : '.'
+  }
+  return out
+}
+
+function cellContents(key: string, col: number): string {
+  const ch = key[col]
+  return ch === 'b' ? 'quân đen' : ch === 'w' ? 'quân trắng' : 'trống'
+}
+
+function cellLabelFromKey(
+  cells: string,
   row: number,
   col: number,
-  lastMove: Position | null | undefined,
-  preview: Position | null | undefined,
+  size: number,
+  lastCol: number,
+  previewCol: number,
   previewPlayer: Player,
 ): string {
-  const name = coordinateLabel(row, col, board.length) ?? `ô ${row + 1},${col + 1}`
-  const cell: Cell | undefined = board[row]?.[col]
-  const contents =
-    cell === 'black' ? 'quân đen' : cell === 'white' ? 'quân trắng' : 'trống'
+  const name = coordinateLabel(row, col, size) ?? `ô ${row + 1},${col + 1}`
+  const parts = [`ô ${name}, ${cellContents(cells, col)}`]
 
-  const parts = [`ô ${name}, ${contents}`]
-
-  if (lastMove && lastMove.row === row && lastMove.col === col) {
+  if (lastCol === col) {
     parts.push('nước vừa đi')
   }
-  if (preview && preview.row === row && preview.col === col) {
+  if (previewCol === col) {
     parts.push(
       `quân ${previewPlayer === 'black' ? 'đen' : 'trắng'} mờ, chạm lần nữa để đặt`,
     )
@@ -69,6 +89,79 @@ function cellLabel(
 
   return parts.join(', ')
 }
+
+interface GridRowProps {
+  readonly rowIndex: number
+  /** Chuỗi `b`/`w`/`.` của hàng này (so sánh theo giá trị). */
+  readonly cells: string
+  readonly size: number
+  /** Cột nước vừa đi NẾU nằm ở hàng này, `-1` nếu không. */
+  readonly lastCol: number
+  /** Cột quân mờ NẾU nằm ở hàng này, `-1` nếu không. */
+  readonly previewCol: number
+  readonly previewPlayer: Player
+  /** Cột đang focus nếu focus nằm ở hàng này, `-1` nếu không. */
+  readonly focusedCol: number
+  readonly interactive: boolean
+  readonly focusCell: (cell: Position) => void
+  readonly moveFocus: (cell: Position) => void
+  readonly onTap: (cell: Position) => void
+}
+
+const GridRow = memo(function GridRow({
+  rowIndex,
+  cells,
+  size,
+  lastCol,
+  previewCol,
+  previewPlayer,
+  focusedCol,
+  interactive,
+  focusCell,
+  moveFocus,
+  onTap,
+}: GridRowProps) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLTableCellElement>, col: number): void => {
+    const handled = focusKeyDown(event.key, { row: rowIndex, col }, size, moveFocus)
+    if (handled) {
+      event.preventDefault()
+      return
+    }
+
+    if (!interactive) return
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      if (cells[col] !== 'b' && cells[col] !== 'w') onTap({ row: rowIndex, col })
+    }
+  }
+
+  const tds = []
+  for (let col = 0; col < cells.length; col += 1) {
+    const isFocused = focusedCol === col
+    tds.push(
+      <td
+        key={col}
+        role="gridcell"
+        tabIndex={isFocused ? 0 : -1}
+        className={styles.cell}
+        aria-label={cellLabelFromKey(
+          cells,
+          rowIndex,
+          col,
+          size,
+          lastCol,
+          previewCol,
+          previewPlayer,
+        )}
+        onFocus={() => focusCell({ row: rowIndex, col })}
+        onKeyDown={(event) => handleKeyDown(event, col)}
+      />,
+    )
+  }
+
+  return <tr role="row">{tds}</tr>
+})
 
 function AccessibleGridImpl({
   board,
@@ -90,28 +183,29 @@ function AccessibleGridImpl({
    * focusKeyDown chỉ cập nhật state. Phải focus lại td thật sau khi React render
    * với tabIndex=0 ở ô mới — nếu không, focus vẫn nằm ở ô cũ và lần mũi tên tiếp
    * theo lại tính từ ô cũ.
+   *
+   * Callback ổn định (chỉ phụ thuộc `tableRef` + `onFocusCell`) để row memo
+   * không bị vỡ khi lưới cha render lại.
    */
-  const handleKeyDown = (event: KeyboardEvent<HTMLTableCellElement>, row: number, col: number) => {
-    const handled = focusKeyDown(event.key, { row, col }, size, (next) => {
+  const moveFocus = useCallback(
+    (next: Position): void => {
       onFocusCell(next)
       requestAnimationFrame(() => {
         const cell = tableRef.current?.rows[next.row]?.cells[next.col]
         cell?.focus()
       })
-    })
-    if (handled) {
-      event.preventDefault()
-      return
-    }
+    },
+    [onFocusCell],
+  )
 
-    if (!interactive) return
-
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      const cell: Cell | undefined = board[row]?.[col]
-      if (cell === null || cell === undefined) onTap({ row, col })
-    }
+  const rowKeys: string[] = []
+  for (let row = 0; row < board.length; row += 1) {
+    rowKeys.push(encodeRow(board[row] ?? []))
   }
+  const lastRow = lastMove?.row ?? -1
+  const lastCol = lastMove?.col ?? -1
+  const previewRow = preview?.row ?? -1
+  const previewCol = preview?.col ?? -1
 
   return (
     <>
@@ -127,23 +221,23 @@ function AccessibleGridImpl({
       }}
     >
       <tbody>
-        {board.map((line, row) => (
-          <tr key={row} role="row">
-            {line.map((_cell, col) => {
-              const isFocused = focusedCell.row === row && focusedCell.col === col
-              return (
-                <td
-                  key={col}
-                  role="gridcell"
-                  tabIndex={isFocused ? 0 : -1}
-                  className={styles.cell}
-                  aria-label={cellLabel(board, row, col, lastMove, preview, previewPlayer)}
-                  onFocus={() => onFocusCell({ row, col })}
-                  onKeyDown={(event) => handleKeyDown(event, row, col)}
-                />
-              )
-            })}
-          </tr>
+        {rowKeys.map((cells, row) => (
+          <GridRow
+            key={row}
+            rowIndex={row}
+            cells={cells}
+            size={size}
+            // Chỉ hàng chứa ô vừa đi / quân mờ nhận cột khác `-1`; 13–14 hàng
+            // còn lại giữ nguyên props ⇒ `memo` bỏ qua khi có nước mới.
+            lastCol={lastRow === row ? lastCol : -1}
+            previewCol={previewRow === row ? previewCol : -1}
+            previewPlayer={previewPlayer}
+            focusedCol={focusedCell.row === row ? focusedCell.col : -1}
+            interactive={interactive}
+            focusCell={onFocusCell}
+            moveFocus={moveFocus}
+            onTap={onTap}
+          />
         ))}
       </tbody>
     </table>
@@ -155,7 +249,7 @@ function AccessibleGridImpl({
 }
 
 /**
- * `React.memo`: lưới có 225 `<td>` + 225 closure `onKeyDown` + 225 `aria-label`.
+ * `React.memo`: lưới có 225 `<td>` + closure `onKeyDown` + 225 `aria-label`.
  * Trước đây mỗi lần `LiveRoom` re-render (đồng hồ lượt đổi mỗi giây, bong
  * bóng chat, banner…) React đối chiếu lại toàn bộ 225 ô dù bàn không đổi.
  * `Board` đã giữ callback + `lastMove` ổn định nên so sánh nông của `memo`

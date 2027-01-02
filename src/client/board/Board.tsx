@@ -223,13 +223,22 @@ function BoardImpl({
     setHasFocus(false)
   }, [])
 
+  /**
+   * Giữ ref tới giá trị mới nhất để `handleGridTap` có identity bất biến. Nếu
+   * đưa `board`/`enabled` vào deps, mỗi nước đi (board mới) callback đổi ⇒
+   * `GridRow` memo vỡ hết dù phần lớn hàng không đổi.
+   */
+  const gridTapStateRef = useRef({ enabled, board, handleTap })
+  gridTapStateRef.current = { enabled, board, handleTap }
+
   const handleGridTap = useCallback((cell: Position): void => {
-    if (!enabled) return
-    const existing: Cell | undefined = board[cell.row]?.[cell.col]
+    const current = gridTapStateRef.current
+    if (!current.enabled) return
+    const existing: Cell | undefined = current.board[cell.row]?.[cell.col]
     if (existing === null || existing === undefined) {
-      handleTap(cell, 'mouse')
+      current.handleTap(cell, 'mouse')
     }
-  }, [enabled, board, handleTap])
+  }, [])
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>): void => {
     if (inactive || !enabled) return

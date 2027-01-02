@@ -15,7 +15,7 @@
  * Khán giả (`myColor === null`) KHÔNG thấy nút gửi nhưng vẫn thấy bong bóng.
  */
 
-import { useState } from 'react'
+import { memo, useState } from 'react'
 
 import { QUICK_CHAT_MESSAGES, quickChatLine } from '../../shared/quick-chat'
 import { tapButton } from '../ui/tap'
@@ -74,7 +74,7 @@ const phraseStyle: React.CSSProperties = {
   cursor: 'pointer',
 }
 
-export function QuickChat({ myColor, incoming, onSend, disabled = false }: QuickChatProps) {
+function QuickChatImpl({ myColor, incoming, onSend, disabled = false }: QuickChatProps) {
   const [open, setOpen] = useState(false)
   const announce = incoming === null
     ? null
@@ -131,3 +131,11 @@ export function QuickChat({ myColor, incoming, onSend, disabled = false }: Quick
     </div>
   )
 }
+
+/**
+ * `React.memo`: cha (`LiveRoom`) re-render mỗi giây khi đồng hồ lượt chạy.
+ * Callback `sendChat` + các props khác ổn định giữa hai tick ⇒ không đối chiếu
+ * lại nút/panel 8 câu chat mỗi giây (nhất là khi panel đang mở).
+ */
+export const QuickChat = memo(QuickChatImpl)
+QuickChat.displayName = 'QuickChat'

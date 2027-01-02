@@ -20,12 +20,30 @@ import type { SfxEngine, SfxKind } from './sfx'
  */
 export const RESULT_SFX_DELAY_MS = 700
 
+let modulePromise: Promise<typeof import('./sfx')> | null = null
 let enginePromise: Promise<SfxEngine> | null = null
+
+/**
+ * Nạp trước CHUNK `sfx.ts` (không tạo AudioContext) khi vào phòng.
+ *
+ * Vì sao: nước đi đầu tiên của đối thủ (hoặc chính mình) kích hoạt `playSfx`
+ * từ message WS — nếu chờ tới lúc đó mới `import()` thì tiếng đặt quân có thể
+ * trễ/mất trong lúc chunk đang tải. Chỉ tải khi người chơi đang bật hiệu ứng;
+ * tắt hiệu ứng ⇒ không tải, không network.
+ */
+export function preloadSfx(): void {
+  if (!readSfxPreference()) return
+  modulePromise ??= import('./sfx').catch((error: unknown) => {
+    modulePromise = null
+    throw error
+  })
+  void modulePromise.catch(() => undefined)
+}
 
 /** Phát một hiệu ứng nếu người chơi đang bật (mặc định bật). Không ném lỗi. */
 export function playSfx(kind: SfxKind): void {
   if (!readSfxPreference()) return
-  enginePromise ??= import('./sfx').then((mod) => mod.createSfxEngine())
+  enginePromise ??= (modulePromise ?? import('./sfx')).then((mod) => mod.createSfxEngine())
   void enginePromise
     .then((engine) => engine.play(kind))
     .catch(() => undefined)

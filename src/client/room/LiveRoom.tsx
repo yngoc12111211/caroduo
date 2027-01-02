@@ -36,10 +36,11 @@ import {
   createConnectionState,
 } from './reconnect'
 import { SfxToggle } from '../music/SfxToggle'
-import { playSfx, RESULT_SFX_DELAY_MS, stopSfx } from '../music/sfx-player'
+import { playSfx, preloadSfx, RESULT_SFX_DELAY_MS, stopSfx } from '../music/sfx-player'
 import { takeQuickPlaySocket } from './quick-play'
 import { QuickChat, type IncomingChat } from './QuickChat'
 import { ResignButton } from './ResignButton'
+import { TurnClock } from './TurnClock'
 import { tapButton } from '../ui/tap'
 /**
  * Chỉ các message client CẦN — định nghĩa lại ở đây để giữ I1 (client không
@@ -121,32 +122,6 @@ const offlineBannerStyle: React.CSSProperties = {
   color: '#7a1c12',
 }
 
-/** Đồng hồ lượt — chữ số + câu chữ, không dựa vào màu (NFR-A5). */
-const turnClockStyle: React.CSSProperties = {
-  padding: '8px 12px',
-  borderRadius: 8,
-  border: '1px solid #c7d2c9',
-  background: '#eef4ef',
-  color: '#1b2a22',
-  font: '500 14px/1.4 system-ui, sans-serif',
-}
-
-const turnLowStyle: React.CSSProperties = {
-  ...turnClockStyle,
-  border: '1px solid #d7b36a',
-  background: '#fff8e6',
-  color: '#5a430c',
-  fontWeight: 600,
-}
-
-const expiredBannerStyle: React.CSSProperties = {
-  ...turnClockStyle,
-  border: '1px solid #d7b36a',
-  background: '#fff8e6',
-  color: '#5a430c',
-  fontWeight: 600,
-}
-
 /**
  * Nút TRONG banner (match_timeout / peerGone) — trước đây dùng chung
  * `bannerStyle` của div nên chỉ cao ~40px (14px chữ + 20px padding), dưới
@@ -192,18 +167,27 @@ export function LiveRoom({
    * Đồng hồ lượt: hạn CUỐI trên đồng hồ máy (epoch ms), tính lại mỗi khi
    * snapshot tới. Server gửi `turnRemainingMs` TƯƠNG ĐỐI ⇒ không phụ thuộc
    * lệch giờ máy người chơi. `null` = phòng không bật đồng hồ.
+   *
+   * Số giây HIỂN THỊ sống trong `TurnClock` — nếu để ở đây thì mỗi tick mỗi
+   * giây cả cây phòng re-render. Ở đây chỉ giữ boolean `turnExpired` (đổi một
+   * lần) để khoá bàn / nút "Xin thua" / câu thông báo.
    */
   const [turnDeadlineMs, setTurnDeadlineMs] = useState<number | null>(() =>
     initialTurnRemainingMs === undefined || initialTurnRemainingMs === null
       ? null
       : Date.now() + initialTurnRemainingMs,
   )
-  /** Số giây còn lại làm tròn LÊN để hiện — `0` = đã hết (chờ server xử). */
-  const [turnLeftSec, setTurnLeftSec] = useState<number | null>(() =>
+  const [turnExpired, setTurnExpired] = useState(
+    () =>
+      initialTurnRemainingMs !== undefined &&
+      initialTurnRemainingMs !== null &&
+      initialTurnRemainingMs <= 0,
+  )
+  /** Giây ban đầu cho `TurnClock` lần render đầu (giữ đúng số SSR). */
+  const initialTurnLeftSec =
     initialTurnRemainingMs === undefined || initialTurnRemainingMs === null
       ? null
-      : Math.max(0, Math.ceil(initialTurnRemainingMs / 1000)),
-  )
+      : Math.max(0, Math.ceil(initialTurnRemainingMs / 1000))
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Bong bóng chat tự tắt — hủy khi có câu mới / unmount. */
   const chatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -245,25 +229,12 @@ export function LiveRoom({
     expectedRef.current = state.serverState.moves.length
   }, [state.serverState.moves.length])
 
-  // Đếm ngược đồng hồ lượt: tính lại từ hạn tuyệt đối mỗi 250ms, chỉ setState
-  // khi số giây HIỂN THỊ đổi (tránh re-render 4 lần/giây).
-  useEffect(() => {
-    if (turnDeadlineMs === null) {
-      setTurnLeftSec((prev) => (prev === null ? prev : null))
-      return
-    }
-    const tick = () => {
-      const sec = Math.max(0, Math.ceil((turnDeadlineMs - Date.now()) / 1000))
-      setTurnLeftSec((prev) => (prev === sec ? prev : sec))
-    }
-    tick()
-    const timer = setInterval(tick, 250)
-    return () => clearInterval(timer)
-  }, [turnDeadlineMs])
-
   useEffect(() => {
     let disposed = false
     let attempt = 0
+    // Tải trước chunk hiệu ứng để tiếng đặt quân đầu tiên không trễ vì mạng;
+    // tôn trọng `caroduo_sfx` (tắt ⇒ không tải gì).
+    preloadSfx()
     // Chỉ nhận socket quick-play ở LẦN MỞ ĐẦU. Các lần reconnect sau phải mở
     // socket mới — socket cũ đã thuộc về ván trước đó sau khi rời phòng.
     let canReuse = reuseQuickPlaySocketRef.current === true
@@ -377,10 +348,10 @@ export function LiveRoom({
             const remaining = message.view.turnRemainingMs
             if (remaining === null) {
               setTurnDeadlineMs(null)
-              setTurnLeftSec(null)
+              setTurnExpired(false)
             } else {
               setTurnDeadlineMs(Date.now() + remaining)
-              setTurnLeftSec(Math.max(0, Math.ceil(remaining / 1000)))
+              setTurnExpired(remaining <= 0)
             }
           }
           if (fresh !== undefined) {
@@ -611,8 +582,6 @@ export function LiveRoom({
     socket.send(JSON.stringify({ type: 'chat', id }))
   }, [])
 
-  const turnExpired = turnDeadlineMs !== null && turnLeftSec === 0
-
   const announcement = useMemo(() => {
     if (finished) return 'Ván đã kết thúc, đang mở kết quả…'
     if (turnExpired) return 'Hết giờ — đang chờ kết quả…'
@@ -700,20 +669,12 @@ export function LiveRoom({
           <SfxToggle />
         </div>
       ) : null}
-      {turnLeftSec !== null && turnDeadlineMs !== null && !finished && state.serverState.status === 'playing' ? (
-        turnLeftSec === 0 ? (
-          <div style={expiredBannerStyle} role="alert">
-            Hết giờ — đang chờ kết quả…
-          </div>
-        ) : (
-          <p style={turnLeftSec <= 5 ? turnLowStyle : turnClockStyle}>
-            <span aria-hidden="true">⏱ </span>
-            {turnLeftSec <= 5
-              ? `Sắp hết giờ — còn ${turnLeftSec} giây`
-              : `Lượt này còn ${turnLeftSec} giây`}
-          </p>
-        )
-      ) : null}
+      <TurnClock
+        deadlineMs={turnDeadlineMs}
+        initialLeftSec={initialTurnLeftSec}
+        visible={!finished && state.serverState.status === 'playing'}
+        onExpiredChange={setTurnExpired}
+      />
       <Board
         state={state.serverState}
         pending={state.pending}
